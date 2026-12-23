@@ -11,9 +11,10 @@ echo "==> UI: lint, test and build"
 npm run lint --prefix ui & lint=$!
 npm test --prefix ui -- --watch=false & test=$!
 npm run build --prefix ui & build=$!
-wait "$lint"
-wait "$test"
-wait "$build"
+# Waits for all three before failing, so that none is left running.
+failed=0
+for job in "$lint" "$test" "$build"; do wait "$job" || failed=1; done
+[ "$failed" -eq 0 ]
 
 # After the UI build, because the server serves its output.
 echo "==> Server: build and lint"
