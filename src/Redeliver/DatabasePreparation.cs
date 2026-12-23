@@ -12,7 +12,7 @@ public sealed partial class DatabasePreparation(
 {
     private static readonly TimeSpan TimeBetweenChecks = TimeSpan.FromSeconds(2);
 
-    private string? _loggedProblem;
+    private readonly LatestProblem _latestProblem = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -36,16 +36,14 @@ public sealed partial class DatabasePreparation(
             context.Database.SetCommandTimeout(TimeSpan.Zero);
             await context.Database.MigrateAsync(cancellationToken);
             LogPrepared();
-            _loggedProblem = null;
+            _latestProblem.IsNew(null);
         }
         catch (Exception problem) when (DatabaseCheck.IsFromPostgres(problem))
         {
-            if (problem.Message != _loggedProblem)
+            if (_latestProblem.IsNew(problem.Message))
             {
                 LogProblem(problem);
             }
-
-            _loggedProblem = problem.Message;
         }
     }
 

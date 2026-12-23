@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Sockets;
 
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,10 @@ using Npgsql;
 
 namespace Redeliver;
 
-/// <summary>Asks PostgreSQL, each time, whether it answers and holds a database this version can use.</summary>
+/// <summary>
+/// Asks PostgreSQL whether it answers and holds a database this version can use. Callers that ask at the same time
+/// share one check, and so one connection, however many pages are open.
+/// </summary>
 public sealed partial class DatabaseCheck(
     IDbContextFactory<RedeliverDbContext> contexts, ILogger<DatabaseCheck> logger)
 {
@@ -15,17 +19,47 @@ public sealed partial class DatabaseCheck(
     /// <summary>As long as NATS gets, because the page waits for both.</summary>
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(2);
 
-    private string? _loggedProblem;
+    /// <summary>
+    /// Asks on a new connection after this long, because the network may have lost the old one without closing it.
+    /// </summary>
+    private static readonly TimeSpan TimeToAskAgain = TimeSpan.FromSeconds(5);
 
-    public async Task<DatabaseStatus> RunAsync(CancellationToken cancellationToken)
+    private readonly Lock _lock = new();
+    private readonly LatestProblem _latestProblem = new();
+
+    private Task<DatabaseStatus>? _check;
+    private Task<DatabaseStatus>? _question;
+    private long _askedAt;
+
+    public Task<DatabaseStatus> RunAsync(CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (_check is null or { IsCompleted: true })
+            {
+                _check = CheckAsync();
+            }
+
+            return _check.WaitAsync(cancellationToken);
+        }
+    }
+
+    private async Task<DatabaseStatus> CheckAsync()
     {
         Exception? problem = null;
         DatabaseStatus status;
         try
         {
             // Stops waiting rather than cancelling. To cancel, Npgsql first asks the server to, which takes it 30
-            // seconds or more when the server has frozen.
-            status = await ReadStatusAsync().WaitAsync(TimeToAnswer, cancellationToken);
+            // seconds or more when the server has frozen. The next checks wait for the same question, because asking
+            // again each time would use up the connections.
+            if (_question is null or { IsCompleted: true } || Stopwatch.GetElapsedTime(_askedAt) > TimeToAskAgain)
+            {
+                _askedAt = Stopwatch.GetTimestamp();
+                _question = ReadStatusAsync();
+            }
+
+            status = await _question.WaitAsync(TimeToAnswer);
         }
         catch (Exception caught) when (IsFromPostgres(caught))
         {
@@ -80,17 +114,14 @@ public sealed partial class DatabaseCheck(
         return state;
     }
 
-    /// <summary>This runs every few seconds, so a problem is logged when it starts or changes, not each time.</summary>
     private void LogIfChanged(Exception? problem, DatabaseStatus status)
     {
         var usable = status.State is DatabaseState.Connected or DatabaseState.Preparing;
         var description = usable ? null : $"{status}: {problem?.Message}";
-        if (description is not null && description != _loggedProblem)
+        if (_latestProblem.IsNew(description))
         {
             LogProblem(problem, status.State, status.ServerVersion);
         }
-
-        _loggedProblem = description;
     }
 
     [LoggerMessage(LogLevel.Warning, "Redeliver can't use its database: {State} (PostgreSQL version: {ServerVersion})")]
