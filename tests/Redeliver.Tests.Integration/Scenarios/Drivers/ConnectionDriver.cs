@@ -17,7 +17,7 @@ public sealed class ConnectionDriver(RedeliverApp app)
         await app.Nats.StartAsync(NatsServer.WithoutJetStream);
     }
 
-    /// <summary>Starts NATS with JetStream if an earlier scenario left it stopped or without.</summary>
+    /// <summary>Restarts NATS with JetStream, whatever state an earlier scenario left it in.</summary>
     public async Task RestoreNatsAsync()
     {
         await app.Nats.StopAsync();
