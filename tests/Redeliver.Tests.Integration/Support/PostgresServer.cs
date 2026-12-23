@@ -61,15 +61,14 @@ public sealed class PostgresServer : IAsyncDisposable
     /// <summary>Leaves the processes and their connections in place, but PostgreSQL no longer answers.</summary>
     public Task FreezeAsync() => RunAsync("pkill -STOP postgres");
 
+    public Task ThawAsync() => RunAsync("pkill -CONT postgres");
+
     public async Task<string> ReadVersionAsync() =>
         (await RunAsync("postgres --version")).Trim().Replace("postgres (PostgreSQL) ", "", StringComparison.Ordinal);
 
-    /// <summary>Runs SQL as the app's user and returns the rows as plain text.</summary>
-    public async Task<string> QueryAsync(string sql)
-    {
-        var quoted = sql.Replace("\"", "\\\"", StringComparison.Ordinal);
-        return (await RunAsync($"psql -U postgres -v ON_ERROR_STOP=1 -Atc \"{quoted}\"")).Trim();
-    }
+    /// <summary>Runs SQL as a superuser and returns the rows as plain text.</summary>
+    public async Task<string> QueryAsync(string sql) =>
+        (await RunAsync("psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", sql)).Trim();
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
@@ -80,12 +79,14 @@ public sealed class PostgresServer : IAsyncDisposable
         return server;
     }
 
-    private async Task<string> RunAsync(string command)
+    private Task<string> RunAsync(string shellCommand) => RunAsync("sh", "-c", shellCommand);
+
+    private async Task<string> RunAsync(params string[] command)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var result = await _container.ExecAsync(["sh", "-c", command], timeout.Token);
+        var result = await _container.ExecAsync(command, timeout.Token);
         return result.ExitCode == 0
             ? result.Stdout
-            : throw new InvalidOperationException($"'{command}' failed in the PostgreSQL container: {result.Stderr}");
+            : throw new InvalidOperationException($"'{string.Join(' ', command)}' failed in the PostgreSQL container: {result.Stderr}");
     }
 }

@@ -81,8 +81,7 @@ public sealed class NatsConnectionTests
         var connections = await app.ReadConnectionsAsync(TestContext.Current.CancellationToken);
 
         connections.Nats.State.ShouldBe("notConnected");
-        // The page asks every 3 seconds and must show the change within 10.
-        asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        asked.Elapsed.ShouldBeLessThan(RedeliverApp.TimeToAnswer);
         app.Log.ShouldContain(entry =>
             entry.Category == "Redeliver.ConnectionCheck" && entry.Exception is TimeoutException);
     }

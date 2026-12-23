@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -19,6 +20,9 @@ public sealed class RedeliverApp(
     /// it asks.
     /// </summary>
     private static readonly TimeSpan TimeToReport = TimeSpan.FromSeconds(7);
+
+    /// <summary>How long the page waits for each answer before it says it can't reach Redeliver.</summary>
+    public static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
 
     public NatsServer Nats { get; } = nats;
 
@@ -45,6 +49,22 @@ public sealed class RedeliverApp(
     /// <summary>Does the same for the app's own database.</summary>
     public Task<ReportedConnection> WaitForDatabaseStateAsync(string state) =>
         WaitForStateAsync(state, connections => connections.Database);
+
+    /// <summary>Waits without sending the app a request, and fails if the entry doesn't appear in time.</summary>
+    public async Task WaitForLogAsync(string category, Func<FakeLogRecord, bool> isWanted)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!Log.Any(entry => entry.Category == category && isWanted(entry)))
+        {
+            if (waited.Elapsed > TimeToReport)
+            {
+                throw new TimeoutException(
+                    $"{category} didn't log the expected entry within {TimeToReport.TotalSeconds} seconds.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+    }
 
     public override async ValueTask DisposeAsync()
     {

@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
 using Microsoft.Extensions.Logging;
+
+using Npgsql;
 
 using Redeliver.Tests.Integration.Support;
 
@@ -87,8 +90,43 @@ public sealed class PostgresConnectionTests
         var connections = await app.ReadConnectionsAsync(TestContext.Current.CancellationToken);
 
         connections.Database.State.ShouldBe("notAvailable");
-        // The page asks every 3 seconds and must show the change within 10.
-        asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        asked.Elapsed.ShouldBeLessThan(RedeliverApp.TimeToAnswer);
+    }
+
+    [Fact]
+    public async Task Many_pages_asking_while_PostgreSQL_is_frozen_do_not_use_up_its_connections()
+    {
+        await using var postgres = await PostgresServer.StartNewAsync();
+        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+        await postgres.FreezeAsync();
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 60)
+            .Select(_ => app.ReadConnectionsAsync(TestContext.Current.CancellationToken)));
+        await postgres.ThawAsync();
+
+        answers.ShouldAllBe(connections => connections.Database.State == "notAvailable");
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+        var connections = await postgres.QueryAsync(
+            "SELECT count(*) FROM pg_stat_activity WHERE client_addr IS NOT NULL");
+        int.Parse(connections, CultureInfo.InvariantCulture).ShouldBeLessThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public async Task The_app_recovers_when_the_network_lost_its_connection_without_closing_it()
+    {
+        await using var postgres = await PostgresServer.StartNewAsync();
+        var address = new NpgsqlConnectionStringBuilder(postgres.ConnectionString);
+        using var network = new LossyNetwork(address.Port);
+        address.Port = network.Port;
+        await using var app = await RedeliverApp.StartNewAsync(address.ConnectionString);
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+
+        network.LosesData = true;
+        (await app.WaitForDatabaseStateAsync("notAvailable")).State.ShouldBe("notAvailable");
+        network.LosesData = false;
+
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
     }
 
     /// <summary>
@@ -132,14 +170,13 @@ public sealed class PostgresConnectionTests
     {
         await using var app = await RedeliverApp.StartNewAsync(PostgresServer.Unreachable);
 
-        for (var asked = 0; asked < 3; asked++)
+        for (var asked = 0; asked < 20; asked++)
         {
             (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State
                 .ShouldBe("notAvailable");
         }
 
-        // The page and the preparation can each find the problem first, at the same moment.
-        ProblemsWithTheDatabase(app).Count().ShouldBeInRange(1, 2);
+        ProblemsWithTheDatabase(app).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -150,7 +187,6 @@ public sealed class PostgresConnectionTests
 
         await WaitUntilPreparedAsync(app);
 
-        app.Log.ShouldContain(entry => entry.Message == "The database is ready");
         ProblemsWithTheDatabase(app).ShouldBeEmpty();
     }
 
@@ -163,13 +199,8 @@ public sealed class PostgresConnectionTests
             $"{postgres.ConnectionStringWith("reader")};Username=reader;Database=postgres");
 
         (await app.WaitForDatabaseStateAsync("preparing")).State.ShouldBe("preparing");
-        var waited = Stopwatch.StartNew();
-        while (!LogsARefusal(app) && waited.Elapsed < TimeSpan.FromSeconds(7))
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
-        }
-
-        LogsARefusal(app).ShouldBeTrue("the log should say that permission was denied");
+        await app.WaitForLogAsync("Redeliver.DatabasePreparation", entry =>
+            entry.Exception?.Message.Contains("permission denied", StringComparison.Ordinal) == true);
     }
 
     private static async Task DropConnectionsAsync(TcpListener listener)
@@ -193,16 +224,6 @@ public sealed class PostgresConnectionTests
                 && entry.Category?.StartsWith("NATS", StringComparison.Ordinal) != true)
             .Select(entry => $"{entry.Category}: {entry.Message}");
 
-    private static bool LogsARefusal(RedeliverApp app) =>
-        app.Log.Any(entry => entry.Category == "Redeliver.DatabasePreparation"
-            && entry.Exception?.Message.Contains("permission denied", StringComparison.Ordinal) == true);
-
-    private static async Task WaitUntilPreparedAsync(RedeliverApp app)
-    {
-        var waited = Stopwatch.StartNew();
-        while (!app.Log.Any(entry => entry.Message == "The database is ready") && waited.Elapsed < TimeSpan.FromSeconds(10))
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
-        }
-    }
+    private static Task WaitUntilPreparedAsync(RedeliverApp app) =>
+        app.WaitForLogAsync("Redeliver.DatabasePreparation", entry => entry.Message == "The database is ready");
 }

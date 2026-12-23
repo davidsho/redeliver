@@ -5,8 +5,8 @@ using Reqnroll;
 namespace Redeliver.Tests.Integration.Scenarios.Support;
 
 /// <summary>
-/// Gives each feature an app, a NATS server and a PostgreSQL server of its own, so features can run at the same time. A feature's
-/// scenarios share them and run in order.
+/// Gives each feature an app, a NATS server and a PostgreSQL server of its own, so features can run at the same time.
+/// A feature's scenarios share them and run in order.
 /// </summary>
 [Binding]
 public static class Hooks
