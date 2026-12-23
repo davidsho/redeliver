@@ -50,18 +50,6 @@
           },
           "defaultConfiguration": "production"
         },
-        "serve": {
-          "builder": "@angular/build:dev-server",
-          "configurations": {
-            "production": {
-              "buildTarget": "redeliver-ui:build:production"
-            },
-            "development": {
-              "buildTarget": "redeliver-ui:build:development"
-            }
-          },
-          "defaultConfiguration": "development"
-        },
         "test": {
           "builder": "@angular/build:unit-test"
         },

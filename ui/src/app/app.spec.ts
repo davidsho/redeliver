@@ -48,6 +48,8 @@ describe('App', () => {
     answer('jetStreamNotAvailable', '2.15.4');
 
     expect(pageText()).toContain("JetStream isn't available");
+    expect(pageText()).toContain('permission');
+    expect(pageText()).toContain('log');
   });
 
   it('shows that NATS stopped, then that it came back, without a reload', () => {

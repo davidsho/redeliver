@@ -9,8 +9,9 @@
       @case ('jetStreamNotAvailable') {
         <p class="state bad">JetStream isn't available</p>
         <p>
-          NATS {{ connection()?.serverVersion }} is running, but Redeliver needs JetStream. Turn it
-          on for the server and for the account Redeliver uses.
+          NATS {{ connection()?.serverVersion }} is running, but Redeliver can't use JetStream.
+          Check that it's on for the server and the account, and that Redeliver's user has
+          permission to publish to <code>$JS.API.&gt;</code>. Redeliver's log says more.
         </p>
       }
       @case ('notConnected') {
