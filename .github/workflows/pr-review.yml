@@ -105,13 +105,14 @@ jobs:
           prompt: >-
             /ds:pr-review ${{ env.PR }} --post
             (This job's token can't post. Write ci-scratch/review.json and stop: the next job posts it.)
+          # git fetch and gh api are kept to this repo and GitHub, so they can't send what Claude reads elsewhere.
           claude_args: >-
             --plugin-dir .ds-skills/plugins/ds
             --setting-sources user
             --strict-mcp-config
             --permission-mode default
-            --allowedTools "Skill,Agent,Read,Grep,Glob,Edit(./ci-scratch/*.json),Bash(git fetch *),Bash(git diff *),Bash(git show *),Bash(git log *),Bash(git rev-parse *),Bash(git range-diff *),Bash(gh pr view *),Bash(gh pr checks *),Bash(gh run view *),Bash(gh api *)"
-            --disallowedTools "Bash(git *--output*),Bash(git fetch *--upl*),Read(//proc/**)"
+            --allowedTools "Skill,Agent,Read,Grep,Glob,Edit(./ci-scratch/*.json),Bash(git fetch origin *),Bash(git diff *),Bash(git show *),Bash(git log *),Bash(git rev-parse *),Bash(git range-diff *),Bash(gh pr view *),Bash(gh pr checks *),Bash(gh run view *),Bash(gh api *)"
+            --disallowedTools "Bash(git *--output*),Bash(git fetch *--upl*),Bash(gh api *://*),Bash(gh api *--hostname*),Read(//proc/**)"
 
       # The action hides why Claude failed or what it was refused.
       - name: Explain problems
