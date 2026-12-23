@@ -16,46 +16,75 @@ public sealed class NatsConnectionTests
     [Fact]
     public async Task The_app_signs_in_to_NATS_with_the_credentials_file()
     {
-        var (config, credentials) = CreateServerThatNeedsCredentials();
-        var credentialsFile = Path.GetTempFileName();
-        await File.WriteAllTextAsync(credentialsFile, credentials, TestContext.Current.CancellationToken);
-        try
-        {
-            await using var app = new RedeliverApp(await NatsServer.StartNewWithConfigAsync(config), credentialsFile);
+        var (config, _, credentials) = CreateServerThatNeedsCredentials();
+        using var credentialsFile = new TemporaryFile(credentials);
+        await using var app = new RedeliverApp(
+            await NatsServer.StartNewWithConfigAsync(config), credentialsFile.Path);
 
-            (await app.WaitForConnectionStateAsync("connected")).State.ShouldBe("connected");
-        }
-        finally
+        (await app.WaitForConnectionStateAsync("connected")).State.ShouldBe("connected");
+    }
+
+    [Fact]
+    public async Task The_app_connects_again_after_NATS_refused_its_credentials_for_a_while()
+    {
+        var (config, refusingConfig, credentials) = CreateServerThatNeedsCredentials();
+        using var credentialsFile = new TemporaryFile(credentials);
+        await using var app = new RedeliverApp(
+            await NatsServer.StartNewWithConfigAsync(config), credentialsFile.Path);
+        (await app.WaitForConnectionStateAsync("connected")).State.ShouldBe("connected");
+
+        // By default the NATS client gives up for good at the second refusal in a row.
+        await app.Nats.RestartWithConfigAsync(refusingConfig);
+        while (await app.Nats.CountRefusalsAsync() < 2)
         {
-            File.Delete(credentialsFile);
+            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         }
+
+        await app.Nats.RestartWithConfigAsync(config);
+
+        (await app.WaitForConnectionStateAsync("connected")).State.ShouldBe("connected");
+    }
+
+    [Fact]
+    public async Task The_log_says_once_why_the_app_cannot_use_a_malformed_credentials_file()
+    {
+        using var credentialsFile = new TemporaryFile("not a credentials file");
+        await using var app = new RedeliverApp(await NatsServer.StartNewAsync(), credentialsFile.Path);
+
+        (await app.ReadConnectionAsync(TestContext.Current.CancellationToken)).State.ShouldBe("notConnected");
+        (await app.ReadConnectionAsync(TestContext.Current.CancellationToken)).State.ShouldBe("notConnected");
+
+        app.Log.Where(entry => entry.Category == "Redeliver.ConnectionCheck")
+            .ShouldHaveSingleItem().Exception.ShouldNotBeNull();
     }
 
     [Fact]
     public async Task Without_the_credentials_NATS_asks_for_the_app_is_not_connected()
     {
-        var (config, _) = CreateServerThatNeedsCredentials();
+        var (config, _, _) = CreateServerThatNeedsCredentials();
         await using var app = new RedeliverApp(await NatsServer.StartNewWithConfigAsync(config));
 
-        (await app.ReadConnectionAsync()).State.ShouldBe("notConnected");
+        (await app.ReadConnectionAsync(TestContext.Current.CancellationToken)).State.ShouldBe("notConnected");
+        (await app.Nats.CountRefusalsAsync()).ShouldBeGreaterThan(0, "NATS should have been reached, and refused the app");
     }
 
     [Fact]
     public async Task When_NATS_stops_answering_the_app_says_so_in_time_for_the_page_to_show_it()
     {
         await using var app = await RedeliverApp.StartNewAsync();
-        (await app.ReadConnectionAsync()).State.ShouldBe("connected");
+        (await app.WaitForConnectionStateAsync("connected")).State.ShouldBe("connected");
         await app.Nats.FreezeAsync();
 
         var asked = Stopwatch.StartNew();
-        var connection = await app.ReadConnectionAsync();
+        var connection = await app.ReadConnectionAsync(TestContext.Current.CancellationToken);
 
         connection.State.ShouldBe("notConnected");
         // The page asks every 3 seconds and must show the change within 10.
         asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
-    private static (string Config, string Credentials) CreateServerThatNeedsCredentials()
+    /// <summary>The refusing config is the same server before it knows the account the credentials belong to.</summary>
+    private static (string Config, string RefusingConfig, string Credentials) CreateServerThatNeedsCredentials()
     {
         var operatorKey = KeyPair.CreatePair(PrefixByte.Operator);
         var systemKey = KeyPair.CreatePair(PrefixByte.Account);
@@ -70,16 +99,17 @@ public sealed class NatsConnectionTests
         accountClaims.Account.Limits.MemoryStorage = -1;
         var userClaims = NatsJwt.NewUserClaims(userKey.GetPublicKey());
 
-        var config =
+        string ConfigWith(string account) =>
             $$"""
               operator: {{NatsJwt.EncodeOperatorClaims(operatorClaims, operatorKey)}}
               resolver: MEMORY
               resolver_preload: {
                 {{systemKey.GetPublicKey()}}: {{NatsJwt.EncodeAccountClaims(systemClaims, operatorKey)}}
-                {{accountKey.GetPublicKey()}}: {{NatsJwt.EncodeAccountClaims(accountClaims, operatorKey)}}
+                {{account}}
               }
               jetstream: enabled
               """;
+        var account = $"{accountKey.GetPublicKey()}: {NatsJwt.EncodeAccountClaims(accountClaims, operatorKey)}";
         var credentials =
             $"""
              -----BEGIN NATS USER JWT-----
@@ -90,6 +120,6 @@ public sealed class NatsConnectionTests
              {userKey.GetSeed()}
              ------END USER NKEY SEED------
              """;
-        return (config, credentials);
+        return (ConfigWith(account), ConfigWith(account: ""), credentials);
     }
 }

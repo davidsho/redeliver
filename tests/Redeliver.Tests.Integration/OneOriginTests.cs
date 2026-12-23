@@ -22,6 +22,6 @@ public sealed class OneOriginTests
         page.StatusCode.ShouldBe(HttpStatusCode.OK, "build the UI first, with ./verify.sh or 'npm run build' in ui/");
         (await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("<app-root");
         api.StatusCode.ShouldBe(HttpStatusCode.OK);
-        api.Content.Headers.ContentType?.MediaType.ShouldBe("application/json");
+        api.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/json");
     }
 }

@@ -11,18 +11,10 @@ public sealed class ConnectionDriver(RedeliverApp app)
 
     public Task StartNatsAsync() => app.Nats.StartAsync(NatsServer.WithJetStream);
 
-    public async Task RestartNatsWithoutJetStreamAsync()
-    {
-        await app.Nats.StopAsync();
-        await app.Nats.StartAsync(NatsServer.WithoutJetStream);
-    }
+    public Task RestartNatsWithoutJetStreamAsync() => app.Nats.RestartAsync(NatsServer.WithoutJetStream);
 
     /// <summary>Restarts NATS with JetStream, whatever state an earlier scenario left it in.</summary>
-    public async Task RestoreNatsAsync()
-    {
-        await app.Nats.StopAsync();
-        await app.Nats.StartAsync(NatsServer.WithJetStream);
-    }
+    public Task RestoreNatsAsync() => app.Nats.RestartAsync(NatsServer.WithJetStream);
 
     public async Task RequireConnectedAsync() =>
         (await app.WaitForConnectionStateAsync("connected")).State

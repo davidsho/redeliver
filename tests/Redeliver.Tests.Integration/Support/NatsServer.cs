@@ -19,6 +19,7 @@ public sealed class NatsServer : IAsyncDisposable
 
     private const int Port = 4222;
     private const string ConfigPath = "/tmp/nats.conf";
+    private const string WithConfig = $"--config {ConfigPath}";
     private const string ArgumentsPath = "/tmp/nats-arguments";
 
     /// <summary>Runs NATS for as long as the arguments file exists.</summary>
@@ -42,12 +43,25 @@ public sealed class NatsServer : IAsyncDisposable
     public static Task<NatsServer> StartNewAsync() => StartNewAsync(WithJetStream, config: "");
 
     public static Task<NatsServer> StartNewWithConfigAsync(string config) =>
-        StartNewAsync($"--config {ConfigPath}", config);
+        StartNewAsync(WithConfig, config);
 
     public async Task StartAsync(string arguments)
     {
         await RunAsync($"echo '{arguments}' > {ArgumentsPath}");
         await RunAsync($"until nc -z 127.0.0.1 {Port}; do sleep 0.1; done");
+    }
+
+    public async Task RestartAsync(string arguments)
+    {
+        await StopAsync();
+        await StartAsync(arguments);
+    }
+
+    public async Task RestartWithConfigAsync(string config)
+    {
+        await StopAsync();
+        await _container.CopyAsync(Encoding.UTF8.GetBytes(config), ConfigPath);
+        await StartAsync(WithConfig);
     }
 
     public Task StopAsync() =>
@@ -58,6 +72,13 @@ public sealed class NatsServer : IAsyncDisposable
 
     public async Task<string> ReadVersionAsync() =>
         (await RunAsync("nats-server --version")).Trim().Replace("nats-server: v", "", StringComparison.Ordinal);
+
+    /// <summary>How many times this server has refused a client's credentials.</summary>
+    public async Task<int> CountRefusalsAsync()
+    {
+        var (stdout, stderr) = await _container.GetLogsAsync();
+        return (stdout + stderr).Split("authentication error").Length - 1;
+    }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 

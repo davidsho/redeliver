@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
+
+using Redeliver.Tests.Integration.Support;
 
 using Shouldly;
 
@@ -26,6 +29,31 @@ public sealed class SettingsTests
         exitCode.ShouldBe(1);
         error.ShouldContain("NATS_CREDS_FILE");
         error.ShouldContain("/no/such/file.creds");
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task With_a_credentials_file_it_may_not_read_the_app_exits_with_an_error_naming_the_setting()
+    {
+        using var credentialsFile = new TemporaryFile("credentials");
+        File.SetUnixFileMode(credentialsFile.Path, UnixFileMode.None);
+
+        var (exitCode, error) = await RunAppAsync("nats://localhost:4222", credentialsFile.Path);
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("NATS_CREDS_FILE");
+    }
+
+    [Theory]
+    [InlineData("nats://user:secret@localhost:notaport")]
+    [InlineData("http://user:secret@localhost:4222")]
+    public async Task With_an_address_NATS_cannot_use_the_app_exits_with_an_error_naming_the_setting(string natsUrl)
+    {
+        var (exitCode, error) = await RunAppAsync(natsUrl, credentialsFile: "");
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("NATS_URL");
+        error.ShouldNotContain("secret");
     }
 
     private static async Task<(int ExitCode, string Error)> RunAppAsync(string natsUrl, string credentialsFile)
