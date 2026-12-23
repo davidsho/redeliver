@@ -83,7 +83,7 @@ public sealed class NatsConnectionTests
         connection.State.ShouldBe("notConnected");
         // The page asks every 3 seconds and must show the change within 10.
         asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
-        app.Log.Select(entry => entry.Exception?.Message).ShouldContain("NATS didn't answer within 2 seconds.");
+        app.Log.ShouldContain(entry => entry.Exception is TimeoutException);
     }
 
     /// <summary>The refusing config is the same server before it knows the account the credentials belong to.</summary>
