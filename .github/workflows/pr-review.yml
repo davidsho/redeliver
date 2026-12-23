@@ -7,10 +7,11 @@ on:
   pull_request:
     types: [opened, ready_for_review, labeled]
 
-# The hard limit on what the review can do: with no write access to contents, it can't push or merge.
+# The hard limit on what Claude can do. Text in a PR might talk it into calling the API, so its token
+# can only read. The post job has write access instead, and Claude doesn't run there.
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
   issues: read
   checks: read
   statuses: read
@@ -32,8 +33,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
-      COUNT_REVIEWS: >-
-        .[] | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- ds-pr-review -->"))) | .id
     steps:
       # The PR's own commit, not the merge commit GitHub checks out by default, so line numbers match.
       - uses: actions/checkout@v7
@@ -61,12 +60,9 @@ jobs:
           fi
           bwrap --ro-bind / / --proc /proc --dev /dev --unshare-pid true
 
-      - name: Count earlier reviews
-        id: before
-        run: |
-          set -euo pipefail
-          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq "$COUNT_REVIEWS")
-          echo "count=$(printf '%s' "$ids" | grep -c . || true)" >> "$GITHUB_OUTPUT"
+      # So that a file committed in the PR can't be posted as the review.
+      - name: Clear the scratch folder
+        run: rm -rf ci-scratch
 
       - name: Review
         id: review
@@ -81,7 +77,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, so that the permissions above apply to everything Claude does.
           github_token: ${{ github.token }}
-          prompt: "/ds:pr-review ${{ github.event.pull_request.number }} --post"
+          prompt: >-
+            /ds:pr-review ${{ github.event.pull_request.number }} --post
+            (This job's token can't post. Write ci-scratch/review.json and stop: the next job posts it.)
           claude_args: >-
             --plugin-dir .ds-skills/plugins/ds
             --setting-sources user
@@ -100,18 +98,45 @@ jobs:
             | ((.permission_denials // [])[] | "::warning::Claude was refused \(.tool_name)"),
               (select(.is_error) | "::error::\(.result // "no message")")' "$LOG" || true
 
-      # The action succeeds whenever Claude finishes, even if it posted nothing.
-      - name: Check a review was posted
-        env:
-          BEFORE: ${{ steps.before.outputs.count }}
+      # The action succeeds whenever Claude finishes, so this fails the job if it wrote no review.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: review
+          path: ci-scratch/review.json
+          if-no-files-found: error
+
+  post:
+    needs: review
+    # Also runs after a failed review, to remove the label.
+    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/download-artifact@v8
+        if: needs.review.result == 'success'
+        with:
+          name: review
+
+      # Sets the event itself, so a review can only ever be a comment, never an approval.
+      - name: Post the review
+        if: needs.review.result == 'success'
         run: |
           set -euo pipefail
-          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq "$COUNT_REVIEWS")
-          after=$(printf '%s' "$ids" | grep -c . || true)
-          if [ "$after" -le "$BEFORE" ]; then
-            echo "::error::Claude finished without posting a review."
-            exit 1
-          fi
+          post() { gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input "$1" --jq .html_url 2>&1; }
+          jq '{event: "COMMENT", commit_id, body, comments: (.comments // [])}' review.json > comment.json
+          if out=$(post comment.json); then echo "$out"; exit; fi
+          echo "$out"
+          grep -q 'HTTP 422' <<< "$out" || exit 1
+          # GitHub rejects the whole review if one comment is on a line outside the diff.
+          jq '.body += "\n\n**Comments GitHub would not place on their lines**\n\n"
+              + ([.comments[] | "`\(.path):\(.line)` \(.body)"] | join("\n\n"))
+            | .comments = []' comment.json > body-only.json
+          post body-only.json
 
       - name: Remove the re-review label
         if: always() && github.event.action == 'labeled'
