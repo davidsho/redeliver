@@ -1,0 +1,79 @@
+# Redeliver for NATS
+
+## Goal
+
+An open-source, self-hosted web tool for finding, fixing and replaying messages in NATS JetStream. A team can see what failed and send it again, without changing their services.
+
+## Out of scope for 1.0
+
+- Managing servers, streams or consumers
+- Deleting messages from users' streams
+- More than one environment or NATS account per installation
+- More than one running copy of the app
+- Per-stream permissions
+- Bulk editing, searching message contents, and built-in alerts
+
+## Acceptance criteria
+
+### Stage 1: capture, inspect, replay
+
+1. A message that hits its delivery limit or is terminated appears as a failure with its stream, consumer, sequence, delivery count, time and any termination reason. No service, stream or consumer needs changing.
+2. Failures announced while the app is stopped appear after it restarts. Failures from before its first start do not.
+3. The failure keeps its own copy of the message, which survives the original being removed. Failures are kept for 30 days by default, configurable.
+4. If the message was gone before it could be copied, the failure is still listed, marked "message no longer available", and can't be replayed.
+5. An administrator can turn on "keep a copy" for a stream in configuration. Terminated messages from that stream can then be read and replayed, even in work-queue and interest streams. It is off by default, and the docs explain its storage cost and the extra consumer it adds.
+6. If another stream already records NATS failure announcements, the app says which one and that capture isn't running.
+7. Failures can be filtered by stream, consumer, subject, time and status (open, replayed, discarded).
+8. A Viewer can browse messages in any stream, with headers and body, without affecting its consumers.
+9. Before a replay, the user sees the streams and consumers that will receive it, including streams that copy from others, and a note that receivers outside this NATS account can't be shown.
+10. A replay sends the original body to the original subject. It reports success only once JetStream confirms storage, and shows the resulting stream and sequence. Otherwise the failure stays open and shows the error.
+11. A replay or edited copy keeps every header. Those starting with `Nats-` are renamed with an `Original-` prefix, such as `Original-Nats-Msg-Id`, and all others are unchanged. If the `Original-` header already exists from an earlier replay, its value is kept.
+12. Discarding marks the failure as discarded. The original message is not touched.
+13. Subjects starting with `$` or `_INBOX.`, and the app's own streams, must be refused for every kind of send.
+14. Every replay, discard, publish, sign-in and user change is recorded with who, what, when and the result. If the record can't be written, the action must not happen.
+15. On first start, a one-time code in the container log creates the first Admin. There is no default password.
+16. The server checks the role on every request. Each role includes the one before it:
+
+| Role | Can also |
+|---|---|
+| Viewer | See failures and messages |
+| Operator | Replay and discard |
+| Publisher | Edit and publish |
+| Admin | Manage users and read the audit log |
+
+### Stage 2: edit and publish
+
+17. A Publisher can edit and send a copy of any message, or write a new one, with the preview from criterion 9.
+18. Edited and new messages can go only to subjects on the allow list, which is empty by default and set only in configuration.
+19. Sending to a subject that no stream stores shows a warning first that delivery can't be confirmed. If nobody is listening, the result says so.
+
+### Stage 3: SSO
+
+20. Users can sign in through an OpenID Connect provider, tested with Entra. Roles come from the provider's groups or roles, and someone with no match is refused.
+
+### Stage 4: bulk replay
+
+21. An Operator can replay a filtered set of failures as a background job with a rate limit. It shows sent, failed and remaining counts, and can be cancelled.
+22. If the app restarts mid-job, the job shows as interrupted and can be resumed. It must not resume by itself.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| Replay goes to every matching consumer | An ordinary publish can't target only the consumer that failed. Consumers are expected to be idempotent. |
+| Replay ignores the allow list | The body and subject are unchanged, and Operators would otherwise be blocked by default. |
+| `Nats-*` headers are renamed, not removed | Nothing is lost, and NATS no longer acts on them. Tested: under their own names, `Nats-Msg-Id` made NATS drop the replay as a duplicate and `Nats-Rollup` wiped other messages. Renamed, neither happened. |
+| All `$` subjects are blocked | Tested: a plain publish to `$KV.…` overwrites key-value data. |
+| Everything is stored in JetStream, in the monitored account | One container and no database. Failure announcements stay within an account. |
+| The audit log is not described as tamper-proof | Anyone with full access to the NATS account can change it. |
+| One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
+| Apache 2.0, public from the start | Same licence as the NATS server. |
+| Named "Redeliver", described as "for NATS" | Linux Foundation policy says a mark such as NATS should not be part of a product name. |
+
+NATS behaviour marked "Tested" was checked on a single 2.15.4 server.
+
+## Open questions
+
+- **"Keep a copy" when the mirror falls behind or is offline.** Test whether messages are missed or held in the user's stream, before building criterion 5.
+- **Oldest supported NATS version.** Decide in the first issue, by running the tests against the versions considered.
+- **Late failures.** After a NAK on the final attempt, NATS announces the failure only when the consumer next asks for messages. Document this as a known limit.
