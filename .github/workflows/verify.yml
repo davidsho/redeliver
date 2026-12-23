@@ -35,3 +35,29 @@ jobs:
         env:
           NATS_VERSION: ${{ matrix.nats }}
           POSTGRES_VERSION: ${{ matrix.postgres }}
+
+  container:
+    name: container image and compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build
+      - run: docker compose up --detach
+      - name: Check that Redeliver reaches NATS and PostgreSQL
+        run: |
+          set -euo pipefail
+          # The app starts before the servers are ready, so this gives it a minute or so.
+          for _ in {1..30}; do
+            if curl -sS --fail --max-time 10 http://localhost:8080/api/connection | tee connection.json \
+              | jq -e '.nats.state == "connected" and .database.state == "connected"' > /dev/null; then
+              cat connection.json
+              exit
+            fi
+            sleep 2
+          done
+          echo "::error::Not connected to both. Last answer: $(cat connection.json)"
+          exit 1
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs

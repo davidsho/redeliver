@@ -48,6 +48,8 @@ You need .NET 10, Node 22 (22.22.3 or later) and Docker. One command builds, lin
 ./verify.sh
 ```
 
+CI also builds the container image, starts `compose.yaml` and checks that Redeliver connects to both servers.
+
 The tests start their own servers in containers, NATS 2.15 and PostgreSQL 19 unless you choose others:
 
 ```bash
