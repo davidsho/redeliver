@@ -24,6 +24,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   PR: ${{ github.event.pull_request.number || github.event.issue.number }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  STATUS_NAME: PR review
 
 jobs:
   target:
@@ -57,11 +58,12 @@ jobs:
       # GitHub ties a comment's run to main, so the PR's checks wouldn't show it.
       - name: Show the review in the PR's checks
         if: github.event_name == 'issue_comment' && steps.pr.outputs.sha != ''
+        continue-on-error: true
         env:
           SHA: ${{ steps.pr.outputs.sha }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
-            -f state=pending -f context='PR review' -f target_url="$RUN_URL"
+            -f state=pending -f context="$STATUS_NAME" -f target_url="$RUN_URL"
 
   review:
     needs: target
@@ -197,4 +199,4 @@ jobs:
           state=failure
           if [ "$REVIEW" = success ] && [ "$JOB" = success ]; then state=success; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
-            -f state="$state" -f context='PR review' -f target_url="$RUN_URL"
+            -f state="$state" -f context="$STATUS_NAME" -f target_url="$RUN_URL"
