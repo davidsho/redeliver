@@ -5,15 +5,19 @@ using Reqnroll;
 namespace Redeliver.Tests.Integration.Scenarios.Support;
 
 /// <summary>
-/// Gives each feature an app and a NATS server of its own, so features can run at the same time. A feature's
+/// Gives each feature an app, a NATS server and a PostgreSQL server of its own, so features can run at the same time. A feature's
 /// scenarios share them and run in order.
 /// </summary>
 [Binding]
 public static class Hooks
 {
     [BeforeFeature]
-    public static async Task StartTheAppAsync(FeatureContext feature) =>
-        feature.FeatureContainer.RegisterInstanceAs(await RedeliverApp.StartNewAsync());
+    public static async Task StartTheAppAsync(FeatureContext feature)
+    {
+        var postgres = await PostgresServer.StartNewAsync();
+        feature.FeatureContainer.RegisterInstanceAs(postgres);
+        feature.FeatureContainer.RegisterInstanceAs(await RedeliverApp.StartNewAsync(postgres.ConnectionString));
+    }
 
     [AfterFeature]
     public static async Task StopTheAppAsync(FeatureContext feature)
@@ -22,6 +26,11 @@ public static class Hooks
         if (feature.FeatureContainer.IsRegistered<RedeliverApp>())
         {
             await feature.FeatureContainer.Resolve<RedeliverApp>().DisposeAsync();
+        }
+
+        if (feature.FeatureContainer.IsRegistered<PostgresServer>())
+        {
+            await feature.FeatureContainer.Resolve<PostgresServer>().DisposeAsync();
         }
     }
 }

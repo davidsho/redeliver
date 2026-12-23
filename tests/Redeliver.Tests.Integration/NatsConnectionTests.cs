@@ -53,8 +53,8 @@ public sealed class NatsConnectionTests
         using var credentialsFile = new TemporaryFile("not a credentials file");
         await using var app = new RedeliverApp(await NatsServer.StartNewAsync(), credentialsFile.Path);
 
-        (await app.ReadConnectionAsync(TestContext.Current.CancellationToken)).State.ShouldBe("notConnected");
-        (await app.ReadConnectionAsync(TestContext.Current.CancellationToken)).State.ShouldBe("notConnected");
+        (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
+        (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
 
         app.Log.Where(entry => entry.Category == "Redeliver.ConnectionCheck")
             .ShouldHaveSingleItem().Exception.ShouldNotBeNull();
@@ -66,7 +66,7 @@ public sealed class NatsConnectionTests
         var (config, _, _) = CreateServerThatNeedsCredentials();
         await using var app = new RedeliverApp(await NatsServer.StartNewWithConfigAsync(config));
 
-        (await app.ReadConnectionAsync(TestContext.Current.CancellationToken)).State.ShouldBe("notConnected");
+        (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
         (await app.Nats.CountRefusalsAsync()).ShouldBeGreaterThan(0, "NATS should have been reached, and refused the app");
     }
 
@@ -78,12 +78,13 @@ public sealed class NatsConnectionTests
         await app.Nats.FreezeAsync();
 
         var asked = Stopwatch.StartNew();
-        var connection = await app.ReadConnectionAsync(TestContext.Current.CancellationToken);
+        var connections = await app.ReadConnectionsAsync(TestContext.Current.CancellationToken);
 
-        connection.State.ShouldBe("notConnected");
+        connections.Nats.State.ShouldBe("notConnected");
         // The page asks every 3 seconds and must show the change within 10.
         asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
-        app.Log.ShouldContain(entry => entry.Exception is TimeoutException);
+        app.Log.ShouldContain(entry =>
+            entry.Category == "Redeliver.ConnectionCheck" && entry.Exception is TimeoutException);
     }
 
     /// <summary>The refusing config is the same server before it knows the account the credentials belong to.</summary>
