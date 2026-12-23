@@ -1,10 +1,15 @@
+using Microsoft.EntityFrameworkCore;
+
 using NATS.Client.Core;
+
+using Npgsql;
 
 using Redeliver;
 
 var builder = WebApplication.CreateBuilder(args);
-// Otherwise Npgsql logs every command, and the database is checked every few seconds.
+// Otherwise they log every command, and the database is checked every few seconds.
 builder.Logging.AddFilter("Npgsql", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
 
 WebApplication app;
 try
@@ -15,6 +20,8 @@ try
         natsSettings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
     builder.Services.AddSingleton(services =>
         postgresSettings.CreateDataSource(services.GetRequiredService<ILoggerFactory>()));
+    builder.Services.AddDbContextFactory<RedeliverDbContext>((services, options) =>
+        options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
     builder.Services.AddSingleton<ConnectionCheck>();
     builder.Services.AddSingleton<DatabaseCheck>();
     builder.Services.AddHostedService<DatabasePreparation>();

@@ -1,4 +1,4 @@
-using Npgsql;
+using Microsoft.EntityFrameworkCore;
 
 namespace Redeliver;
 
@@ -7,7 +7,8 @@ namespace Redeliver;
 /// the check because a check has 2 seconds, and preparing a large database can take longer.
 /// </summary>
 public sealed partial class DatabasePreparation(
-    NpgsqlDataSource database, DatabaseCheck check, ILogger<DatabasePreparation> logger) : BackgroundService
+    IDbContextFactory<RedeliverDbContext> contexts, DatabaseCheck check, ILogger<DatabasePreparation> logger)
+    : BackgroundService
 {
     private static readonly TimeSpan TimeBetweenChecks = TimeSpan.FromSeconds(2);
 
@@ -30,9 +31,11 @@ public sealed partial class DatabasePreparation(
     {
         try
         {
-            await using var connection = await database.OpenConnectionAsync(cancellationToken);
-            await DatabaseSchema.PrepareAsync(connection, cancellationToken);
-            LogPrepared(DatabaseSchema.LatestVersion);
+            await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+            // A migration can take a while on a large database, so it has no time limit.
+            context.Database.SetCommandTimeout(TimeSpan.Zero);
+            await context.Database.MigrateAsync(cancellationToken);
+            LogPrepared();
             _loggedProblem = null;
         }
         catch (Exception problem) when (DatabaseCheck.IsFromPostgres(problem))
@@ -46,8 +49,8 @@ public sealed partial class DatabasePreparation(
         }
     }
 
-    [LoggerMessage(LogLevel.Information, "The database is ready, at version {Version}")]
-    private partial void LogPrepared(int version);
+    [LoggerMessage(LogLevel.Information, "The database is ready")]
+    private partial void LogPrepared();
 
     [LoggerMessage(LogLevel.Error, "Redeliver couldn't prepare its database, and keeps trying")]
     private partial void LogProblem(Exception problem);

@@ -54,6 +54,16 @@ The tests start their own servers in containers, NATS 2.15 and PostgreSQL 19 unl
 NATS_VERSION=2.14 POSTGRES_VERSION=16 ./verify.sh
 ```
 
+To change the database, change `RedeliverDbContext` and add a migration. The app applies it when it next starts. The settings only need to look valid, because this doesn't contact either server:
+
+```bash
+dotnet tool restore
+```
+
+```bash
+NATS_URL=nats://localhost:4222 POSTGRES_CONNECTION_STRING=Host=localhost dotnet ef migrations add <Name> --project src/Redeliver && dotnet format Redeliver.slnx
+```
+
 The server is in `src/`, the Angular UI in `ui/` and the tests in `tests/`. The server serves the built UI, so build the UI before running the server's tests on their own. [How the scenarios work](tests/Redeliver.Tests.Integration/Scenarios/README.md) explains the Reqnroll tests.
 
 ## Licence

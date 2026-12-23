@@ -65,8 +65,11 @@ public sealed class PostgresServer : IAsyncDisposable
         (await RunAsync("postgres --version")).Trim().Replace("postgres (PostgreSQL) ", "", StringComparison.Ordinal);
 
     /// <summary>Runs SQL as the app's user and returns the rows as plain text.</summary>
-    public async Task<string> QueryAsync(string sql) =>
-        (await RunAsync($"psql -U postgres -v ON_ERROR_STOP=1 -Atc \"{sql}\"")).Trim();
+    public async Task<string> QueryAsync(string sql)
+    {
+        var quoted = sql.Replace("\"", "\\\"", StringComparison.Ordinal);
+        return (await RunAsync($"psql -U postgres -v ON_ERROR_STOP=1 -Atc \"{quoted}\"")).Trim();
+    }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 

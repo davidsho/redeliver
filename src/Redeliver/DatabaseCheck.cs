@@ -1,11 +1,14 @@
 using System.Net.Sockets;
 
+using Microsoft.EntityFrameworkCore;
+
 using Npgsql;
 
 namespace Redeliver;
 
 /// <summary>Asks PostgreSQL, each time, whether it answers and holds a database this version can use.</summary>
-public sealed partial class DatabaseCheck(NpgsqlDataSource database, ILogger<DatabaseCheck> logger)
+public sealed partial class DatabaseCheck(
+    IDbContextFactory<RedeliverDbContext> contexts, ILogger<DatabaseCheck> logger)
 {
     private const int OldestSupportedVersion = 16;
 
@@ -24,7 +27,7 @@ public sealed partial class DatabaseCheck(NpgsqlDataSource database, ILogger<Dat
             // seconds or more when the server has frozen.
             status = await ReadStatusAsync().WaitAsync(TimeToAnswer, cancellationToken);
         }
-        catch (Exception caught) when (IsFromPostgres(caught) || caught is TimeoutException)
+        catch (Exception caught) when (IsFromPostgres(caught))
         {
             problem = caught is TimeoutException
                 ? new TimeoutException($"PostgreSQL didn't answer within {TimeToAnswer.TotalSeconds} seconds.", caught)
@@ -36,29 +39,46 @@ public sealed partial class DatabaseCheck(NpgsqlDataSource database, ILogger<Dat
         return status;
     }
 
-    /// <summary>Npgsql lets the socket's own errors through when a connection is dropped while it opens.</summary>
+    /// <summary>
+    /// Npgsql lets the socket's own errors through when a connection is dropped while it opens, and EF Core wraps
+    /// errors that might go away by themselves.
+    /// </summary>
     internal static bool IsFromPostgres(Exception problem) =>
-        problem is NpgsqlException or SocketException or IOException;
+        problem is NpgsqlException or SocketException or IOException or TimeoutException
+        || (problem is InvalidOperationException { InnerException: { } cause } && IsFromPostgres(cause));
 
     private async Task<DatabaseStatus> ReadStatusAsync()
     {
-        await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
-        var server = connection.PostgreSqlVersion;
+        await using var context = await contexts.CreateDbContextAsync(CancellationToken.None);
+        // Opened here because EF Core can take a server it can't reach for one with an empty database.
+        await context.Database.OpenConnectionAsync(CancellationToken.None);
+        var server = ((NpgsqlConnection)context.Database.GetDbConnection()).PostgreSqlVersion;
         var state = DatabaseState.TooOld;
         if (server.Major >= OldestSupportedVersion)
         {
-            state = StateOf(await DatabaseSchema.ReadVersionAsync(connection, CancellationToken.None));
+            state = StateOf(
+                applied: await context.Database.GetAppliedMigrationsAsync(CancellationToken.None),
+                known: context.Database.GetMigrations());
         }
 
         return new DatabaseStatus(state, server.ToString());
     }
 
-    private static DatabaseState StateOf(int schemaVersion) => schemaVersion.CompareTo(DatabaseSchema.LatestVersion) switch
+    private static DatabaseState StateOf(IEnumerable<string> applied, IEnumerable<string> known)
     {
-        < 0 => DatabaseState.Preparing,
-        0 => DatabaseState.Connected,
-        > 0 => DatabaseState.PreparedByNewerRedeliver
-    };
+        var appliedMigrations = applied.ToHashSet();
+        var state = DatabaseState.Connected;
+        if (appliedMigrations.Except(known).Any())
+        {
+            state = DatabaseState.PreparedByNewerRedeliver;
+        }
+        else if (known.Except(appliedMigrations).Any())
+        {
+            state = DatabaseState.Preparing;
+        }
+
+        return state;
+    }
 
     /// <summary>This runs every few seconds, so a problem is logged when it starts or changes, not each time.</summary>
     private void LogIfChanged(Exception? problem, DatabaseStatus status)

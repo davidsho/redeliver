@@ -67,6 +67,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | PostgreSQL holds the app's own data: failures and their message copies, users, sessions, the audit log and jobs | Filtering failures needs indexed queries. Access to the NATS account must not give control over users or the audit log. Sign-in and history must survive a NATS outage. The cost is a second service to run. |
 | JetStream, in the monitored account, holds only the stream that catches failure announcements and the optional "keep a copy" streams | Failure announcements stay within an account, and NATS has to hold them while the app or its database is down. An announcement is acknowledged only after it is saved in PostgreSQL. |
 | PostgreSQL 16 is the oldest supported version, and no other database is supported | CI runs every test against 16 and 19. Each extra kind of database would add tests and upgrade steps. |
+| EF Core reads and writes the app's own data, and its migrations upgrade the database | Several tables, combined filters and "someone else changed it first" checks need little code, and upgrades use a standard tool. |
 | The audit log is not described as tamper-proof | Anyone with full access to the database can change it. |
 | One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
 | NATS 2.14 is the oldest supported version | CI runs every test against 2.14 and 2.15. |

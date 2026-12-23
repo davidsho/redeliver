@@ -12,7 +12,7 @@ namespace Redeliver.Tests.Integration;
 
 public sealed class PostgresConnectionTests
 {
-    private const string ReadPreparations = "SELECT * FROM redeliver_schema ORDER BY version";
+    private const string ReadPreparations = """SELECT * FROM "__EFMigrationsHistory" ORDER BY 1""";
 
     [Fact]
     public async Task The_app_prepares_an_empty_database_without_being_asked_and_a_restart_keeps_it()
@@ -20,9 +20,8 @@ public sealed class PostgresConnectionTests
         await using var postgres = await PostgresServer.StartNewAsync();
         await using (var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString))
         {
-            // Starts the app without sending it a request.
-            _ = app.Services;
-            await WaitUntilPreparedAsync(postgres);
+            // Reading the log starts the app without sending it a request.
+            await WaitUntilPreparedAsync(app);
         }
 
         var prepared = await postgres.QueryAsync(ReadPreparations);
@@ -54,7 +53,8 @@ public sealed class PostgresConnectionTests
             (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
         }
 
-        await postgres.QueryAsync("INSERT INTO redeliver_schema (version) VALUES (1000)");
+        await postgres.QueryAsync(
+            """INSERT INTO "__EFMigrationsHistory" VALUES ('99990101000000_FromANewerVersion', '99.0.0')""");
         var before = await postgres.QueryAsync(ReadPreparations);
         await using var older = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
 
@@ -163,11 +163,10 @@ public sealed class PostgresConnectionTests
         app.Log.Any(entry => entry.Category == "Redeliver.DatabasePreparation"
             && entry.Exception?.Message.Contains("permission denied", StringComparison.Ordinal) == true);
 
-    private static async Task WaitUntilPreparedAsync(PostgresServer postgres)
+    private static async Task WaitUntilPreparedAsync(RedeliverApp app)
     {
-        const string isPrepared = "SELECT to_regclass('redeliver_schema') IS NOT NULL";
         var waited = Stopwatch.StartNew();
-        while (await postgres.QueryAsync(isPrepared) != "t" && waited.Elapsed < TimeSpan.FromSeconds(10))
+        while (!app.Log.Any(entry => entry.Message == "The database is ready") && waited.Elapsed < TimeSpan.FromSeconds(10))
         {
             await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         }
