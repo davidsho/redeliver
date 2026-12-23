@@ -23,6 +23,7 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
   target:
@@ -36,6 +37,9 @@ jobs:
         && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      statuses: write
     outputs:
       sha: ${{ steps.pr.outputs.sha }}
     steps:
@@ -49,6 +53,15 @@ jobs:
               and .user.login != "dependabot[bot]")
             | .head.sha')
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # GitHub ties a comment's run to main, so the PR's checks wouldn't show it.
+      - name: Show the review in the PR's checks
+        if: github.event_name == 'issue_comment' && steps.pr.outputs.sha != ''
+        env:
+          SHA: ${{ steps.pr.outputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
+            -f state=pending -f context='PR review' -f target_url="$RUN_URL"
 
   review:
     needs: target
@@ -135,12 +148,13 @@ jobs:
 
   post:
     needs: [target, review]
-    # Also runs after a failed review, to remove the label.
-    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    # Also runs after a failed or cancelled review, to remove the label and finish the status.
+    if: always() && needs.review.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write
+      statuses: write
     steps:
       - uses: actions/download-artifact@v8
         if: needs.review.result == 'success'
@@ -172,3 +186,15 @@ jobs:
           echo "$out"
           # Fine if someone has already removed it.
           grep -q 'Label does not exist' <<< "$out"
+
+      - name: Show the result in the PR's checks
+        if: always() && github.event_name == 'issue_comment'
+        env:
+          SHA: ${{ needs.target.outputs.sha }}
+          REVIEW: ${{ needs.review.result }}
+          JOB: ${{ job.status }}
+        run: |
+          state=failure
+          if [ "$REVIEW" = success ] && [ "$JOB" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
+            -f state="$state" -f context='PR review' -f target_url="$RUN_URL"
