@@ -65,6 +65,7 @@ public sealed class RedeliverApp(NatsServer nats, string credentialsFile = "") :
     {
         builder.UseSetting("NATS_URL", Nats.Url);
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
+        builder.UseSetting("POSTGRES_CONNECTION_STRING", "Host=127.0.0.1;Port=1");
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
     }
 }

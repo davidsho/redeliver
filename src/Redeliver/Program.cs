@@ -7,9 +7,12 @@ var builder = WebApplication.CreateBuilder(args);
 WebApplication app;
 try
 {
-    var settings = NatsSettings.Read(builder.Configuration);
+    var natsSettings = NatsSettings.Read(builder.Configuration);
+    var postgresSettings = PostgresSettings.Read(builder.Configuration);
     builder.Services.AddSingleton(services =>
-        settings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
+        natsSettings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
+    builder.Services.AddSingleton(services =>
+        postgresSettings.CreateDataSource(services.GetRequiredService<ILoggerFactory>()));
     builder.Services.AddSingleton<ConnectionCheck>();
     app = builder.Build();
 
