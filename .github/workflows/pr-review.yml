@@ -140,4 +140,8 @@ jobs:
 
       - name: Remove the re-review label
         if: always() && github.event.action == 'labeled'
-        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/re-review"
+        run: |
+          out=$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/re-review" 2>&1) && exit
+          echo "$out"
+          # Fine if someone has already removed it.
+          grep -q 'Label does not exist' <<< "$out"
