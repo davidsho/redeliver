@@ -3,6 +3,8 @@ using NATS.Client.Core;
 using Redeliver;
 
 var builder = WebApplication.CreateBuilder(args);
+// Otherwise Npgsql logs every command, and the database is checked every few seconds.
+builder.Logging.AddFilter("Npgsql", LogLevel.Warning);
 
 WebApplication app;
 try

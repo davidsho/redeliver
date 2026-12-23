@@ -35,7 +35,7 @@ public sealed partial class DatabasePreparation(
             LogPrepared(DatabaseSchema.LatestVersion);
             _loggedProblem = null;
         }
-        catch (NpgsqlException problem)
+        catch (Exception problem) when (DatabaseCheck.IsFromPostgres(problem))
         {
             if (problem.Message != _loggedProblem)
             {

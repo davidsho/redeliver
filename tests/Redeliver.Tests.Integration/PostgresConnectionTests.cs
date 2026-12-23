@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 
 using Redeliver.Tests.Integration.Support;
 
@@ -87,6 +89,29 @@ public sealed class PostgresConnectionTests
         asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>
+    /// A proxy in front of a stopped PostgreSQL does this. Depending on the moment, Npgsql lets the socket's own error
+    /// through, which once stopped the whole app.
+    /// </summary>
+    [Fact]
+    public async Task The_app_keeps_running_when_connections_are_dropped_as_they_open()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, port: 0);
+        listener.Start();
+        var dropping = DropConnectionsAsync(listener);
+        await using var app = await RedeliverApp.StartNewAsync(
+            $"Host=127.0.0.1;Port={((IPEndPoint)listener.LocalEndpoint).Port};Username=redeliver");
+
+        for (var asked = 0; asked < 300; asked++)
+        {
+            (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State
+                .ShouldBe("notAvailable");
+        }
+
+        listener.Stop();
+        await dropping;
+    }
+
     [Fact]
     public async Task The_log_says_why_PostgreSQL_refused_the_app_but_never_holds_the_password()
     {
@@ -116,6 +141,22 @@ public sealed class PostgresConnectionTests
         }
 
         LogsARefusal(app).ShouldBeTrue("the log should say that permission was denied");
+    }
+
+    private static async Task DropConnectionsAsync(TcpListener listener)
+    {
+        try
+        {
+            while (true)
+            {
+                using var connection = await listener.AcceptSocketAsync();
+                connection.LingerState = new LingerOption(enable: true, seconds: 0);
+            }
+        }
+        catch (Exception stopped) when (stopped is SocketException or ObjectDisposedException)
+        {
+            // The test has finished with the listener.
+        }
     }
 
     private static bool LogsARefusal(RedeliverApp app) =>

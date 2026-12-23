@@ -1,3 +1,5 @@
+using System.Net.Sockets;
+
 using Npgsql;
 
 namespace Redeliver;
@@ -22,7 +24,7 @@ public sealed partial class DatabaseCheck(NpgsqlDataSource database, ILogger<Dat
             // seconds or more when the server has frozen.
             status = await ReadStatusAsync().WaitAsync(TimeToAnswer, cancellationToken);
         }
-        catch (Exception caught) when (caught is NpgsqlException or TimeoutException)
+        catch (Exception caught) when (IsFromPostgres(caught) || caught is TimeoutException)
         {
             problem = caught is TimeoutException
                 ? new TimeoutException($"PostgreSQL didn't answer within {TimeToAnswer.TotalSeconds} seconds.", caught)
@@ -33,6 +35,10 @@ public sealed partial class DatabaseCheck(NpgsqlDataSource database, ILogger<Dat
         LogIfChanged(problem, status);
         return status;
     }
+
+    /// <summary>Npgsql lets the socket's own errors through when a connection is dropped while it opens.</summary>
+    internal static bool IsFromPostgres(Exception problem) =>
+        problem is NpgsqlException or SocketException or IOException;
 
     private async Task<DatabaseStatus> ReadStatusAsync()
     {
