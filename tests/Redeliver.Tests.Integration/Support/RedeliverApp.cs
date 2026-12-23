@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -7,10 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 
+using Xunit;
+
 namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>The real app, as Program.cs builds it, with a NATS server of its own.</summary>
-public sealed class RedeliverApp(NatsServer nats, string credentialsFile = "") : WebApplicationFactory<Program>
+public sealed class RedeliverApp(
+    NatsServer nats, string credentialsFile = "", string postgres = PostgresServer.Unreachable)
+    : WebApplicationFactory<Program>
 {
     /// <summary>
     /// How soon the API must report a change: the 10 seconds the page has to show it, less the 3 it can wait before
@@ -18,16 +23,21 @@ public sealed class RedeliverApp(NatsServer nats, string credentialsFile = "") :
     /// </summary>
     private static readonly TimeSpan TimeToReport = TimeSpan.FromSeconds(7);
 
+    /// <summary>How long the page waits for each answer before it says it can't reach Redeliver.</summary>
+    public static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
+
     public NatsServer Nats { get; } = nats;
 
     public IReadOnlyList<FakeLogRecord> Log => Services.GetFakeLogCollector().GetSnapshot();
 
-    public static async Task<RedeliverApp> StartNewAsync() => new(await NatsServer.StartNewAsync());
+    public static async Task<RedeliverApp> StartNewAsync(string postgres = PostgresServer.Unreachable) =>
+        new(await NatsServer.StartNewAsync(), postgres: postgres);
 
-    public async Task<ReportedConnection> ReadConnectionAsync(CancellationToken cancellationToken = default)
+    public async Task<ReportedConnections> ReadConnectionsAsync(CancellationToken cancellationToken = default)
     {
         using var client = CreateClient();
-        return await client.GetFromJsonAsync<ReportedConnection>("/api/connection", JsonSerializerOptions.Web, cancellationToken)
+        return await client.GetFromJsonAsync<ReportedConnections>(
+                "/api/connection", JsonSerializerOptions.Web, cancellationToken)
             ?? throw new InvalidOperationException("The app returned no connection status.");
     }
 
@@ -35,24 +45,27 @@ public sealed class RedeliverApp(NatsServer nats, string credentialsFile = "") :
     /// Asks as the page does, again and again, until the app reports the state or the time to report it has passed.
     /// Returns the last answer, for the caller to assert on.
     /// </summary>
-    public async Task<ReportedConnection> WaitForConnectionStateAsync(string state)
-    {
-        using var timeout = new CancellationTokenSource(TimeToReport);
-        var connection = await ReadConnectionAsync(timeout.Token);
-        try
-        {
-            while (connection.State != state)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
-                connection = await ReadConnectionAsync(timeout.Token);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Out of time, so the last answer stands.
-        }
+    public Task<ReportedConnection> WaitForConnectionStateAsync(string state) =>
+        WaitForStateAsync(state, connections => connections.Nats);
 
-        return connection;
+    /// <summary>Does the same for the app's own database.</summary>
+    public Task<ReportedConnection> WaitForDatabaseStateAsync(string state) =>
+        WaitForStateAsync(state, connections => connections.Database);
+
+    /// <summary>Waits without sending the app a request, and fails if the entry doesn't appear in time.</summary>
+    public async Task WaitForLogAsync(string category, Func<FakeLogRecord, bool> isWanted)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!Log.Any(entry => entry.Category == category && isWanted(entry)))
+        {
+            if (waited.Elapsed > TimeToReport)
+            {
+                throw new TimeoutException(
+                    $"{category} didn't log the expected entry within {TimeToReport.TotalSeconds} seconds.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        }
     }
 
     public override async ValueTask DisposeAsync()
@@ -65,9 +78,33 @@ public sealed class RedeliverApp(NatsServer nats, string credentialsFile = "") :
     {
         builder.UseSetting("NATS_URL", Nats.Url);
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
+        builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
+    }
+
+    private async Task<ReportedConnection> WaitForStateAsync(
+        string state, Func<ReportedConnections, ReportedConnection> select)
+    {
+        using var timeout = new CancellationTokenSource(TimeToReport);
+        var connection = select(await ReadConnectionsAsync(timeout.Token));
+        try
+        {
+            while (connection.State != state)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+                connection = select(await ReadConnectionsAsync(timeout.Token));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Out of time, so the last answer stands.
+        }
+
+        return connection;
     }
 }
 
-/// <summary>What the app tells the page about its connection to NATS, read from the raw JSON.</summary>
+/// <summary>What the app tells the page about its connections, read from the raw JSON.</summary>
+public sealed record ReportedConnections(ReportedConnection Nats, ReportedConnection Database);
+
 public sealed record ReportedConnection(string State, string? ServerVersion);

@@ -1,6 +1,6 @@
 # Scenarios
 
-Reqnroll scenarios that run the real app against a real NATS server in a container. The feature files are the spec for what users see. Settings, credentials and other technical details are tested in plain xUnit tests, next to this folder.
+Reqnroll scenarios that run the real app against real NATS and PostgreSQL servers in containers. The feature files are the spec for what users see. Settings, credentials and other technical details are tested in plain xUnit tests, next to this folder.
 
 | Folder | Holds |
 |---|---|
@@ -9,8 +9,8 @@ Reqnroll scenarios that run the real app against a real NATS server in a contain
 | `Drivers/` | How to act on and check each part of the system. `Require*` methods back a `Given`, `Assert*` methods back a `Then` |
 | `Support/` | Starting and stopping the app, and the check for unused steps |
 
-- **Each feature gets an app and a NATS server of its own**, so features run at the same time. Scenarios in one feature share them and run in order, so each one starts by putting NATS in the state it needs.
-- **Stopping NATS** stops the server inside its container, which keeps its address the same when it returns.
+- **Each feature gets an app, a NATS server and a PostgreSQL server of its own**, so features run at the same time. Scenarios in one feature share them and run in order, so each one starts by putting the servers in the state it needs.
+- **Stopping NATS or PostgreSQL** stops the server inside its container, which keeps its address the same when it returns.
 - **Waiting:** the connection steps ask again until the expected state appears, for up to the 10 seconds the page has to show it.
 - A step definition that no feature uses fails the run. After renaming or deleting a feature file, delete `bin/`, because the old copy there still counts.
 

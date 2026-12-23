@@ -10,13 +10,17 @@ permissions:
 
 jobs:
   verify:
-    name: verify (NATS ${{ matrix.nats }})
+    name: verify (NATS ${{ matrix.nats }}, PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        nats: ["2.14", "2.15"]
+        include:
+          - nats: "2.14"
+            postgres: "16"
+          - nats: "2.15"
+            postgres: "19"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -30,3 +34,4 @@ jobs:
       - run: ./verify.sh
         env:
           NATS_VERSION: ${{ matrix.nats }}
+          POSTGRES_VERSION: ${{ matrix.postgres }}

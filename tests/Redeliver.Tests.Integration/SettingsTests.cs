@@ -56,7 +56,23 @@ public sealed class SettingsTests
         error.ShouldNotContain("secret");
     }
 
-    private static async Task<(int ExitCode, string Error)> RunAppAsync(string natsUrl, string credentialsFile)
+    [Theory]
+    [InlineData("")]
+    [InlineData("postgres://redeliver:secret@localhost:5432/redeliver")]
+    [InlineData("Host=localhost;Port=notaport;Password=secret")]
+    [InlineData("Host=localhost;Pasword=secret")]
+    [InlineData("Username=redeliver;Password=secret")]
+    public async Task With_a_database_it_cannot_use_the_app_exits_with_an_error_naming_the_setting(string postgres)
+    {
+        var (exitCode, error) = await RunAppAsync("nats://localhost:4222", credentialsFile: "", postgres);
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("POSTGRES_CONNECTION_STRING");
+        error.ShouldNotContain("secret");
+    }
+
+    private static async Task<(int ExitCode, string Error)> RunAppAsync(
+        string natsUrl, string credentialsFile, string postgres = "Host=localhost")
     {
         var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Redeliver.dll")])
         {
@@ -65,6 +81,7 @@ public sealed class SettingsTests
             {
                 ["NATS_URL"] = natsUrl,
                 ["NATS_CREDS_FILE"] = credentialsFile,
+                ["POSTGRES_CONNECTION_STRING"] = postgres,
                 ["ASPNETCORE_URLS"] = "http://127.0.0.1:0"
             }
         };
