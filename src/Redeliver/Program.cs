@@ -10,6 +10,9 @@ var builder = WebApplication.CreateBuilder(args);
 // Otherwise they log every command, and the database is checked every few seconds.
 builder.Logging.AddFilter("Npgsql", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+// EF Core logs these each time and then throws them. Redeliver logs what it catches, once.
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Connection", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None);
 
 WebApplication app;
 try

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 
+using Microsoft.Extensions.Logging;
+
 using Redeliver.Tests.Integration.Support;
 
 using Shouldly;
@@ -126,6 +128,33 @@ public sealed class PostgresConnectionTests
     }
 
     [Fact]
+    public async Task The_log_says_once_that_PostgreSQL_cannot_be_reached()
+    {
+        await using var app = await RedeliverApp.StartNewAsync(PostgresServer.Unreachable);
+
+        for (var asked = 0; asked < 3; asked++)
+        {
+            (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State
+                .ShouldBe("notAvailable");
+        }
+
+        // The page and the preparation can each find the problem first, at the same moment.
+        ProblemsWithTheDatabase(app).Count().ShouldBeInRange(1, 2);
+    }
+
+    [Fact]
+    public async Task Preparing_an_empty_database_logs_no_problems()
+    {
+        await using var postgres = await PostgresServer.StartNewAsync();
+        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
+
+        await WaitUntilPreparedAsync(app);
+
+        app.Log.ShouldContain(entry => entry.Message == "The database is ready");
+        ProblemsWithTheDatabase(app).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task The_log_says_why_the_app_may_not_prepare_the_database()
     {
         await using var postgres = await PostgresServer.StartNewAsync();
@@ -158,6 +187,11 @@ public sealed class PostgresConnectionTests
             // The test has finished with the listener.
         }
     }
+
+    private static IEnumerable<string> ProblemsWithTheDatabase(RedeliverApp app) =>
+        app.Log.Where(entry => entry.Level >= LogLevel.Warning && entry.Category != "Redeliver.ConnectionCheck"
+                && entry.Category?.StartsWith("NATS", StringComparison.Ordinal) != true)
+            .Select(entry => $"{entry.Category}: {entry.Message}");
 
     private static bool LogsARefusal(RedeliverApp app) =>
         app.Log.Any(entry => entry.Category == "Redeliver.DatabasePreparation"
