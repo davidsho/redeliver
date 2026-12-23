@@ -1,0 +1,174 @@
+# Reviews each PR once when it opens, and again when you add the `re-review` label or comment `/review`.
+# Based on extras/pr-review.workflow.example.yml in davidsho/claude-skills, whose README covers set-up.
+# Several safeguards are adapted from https://github.com/FrankRay78/gaffer-claude (MIT).
+name: PR review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, labeled]
+  # Runs the workflow on main, not the PR's.
+  issue_comment:
+    types: [created]
+
+# The hard limit on what Claude can do. Text in a PR might talk it into calling the API, so its token
+# can only read. The post job has write access instead, and Claude doesn't run there.
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  statuses: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+
+jobs:
+  target:
+    if: >-
+      (github.event_name == 'pull_request'
+        && (github.event.label.name == 're-review'
+          || (github.event.action != 'labeled' && !github.event.pull_request.draft)))
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.comment.body == '/review'
+        && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+    steps:
+      # Leaves the commit empty, which skips the review, for forks and Dependabot. Forks matter most:
+      # a comment on a fork's PR runs with this repo's secrets.
+      - name: Find the commit to review
+        id: pr
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '
+            select(.head.repo.full_name == env.GITHUB_REPOSITORY
+              and .user.login != "dependabot[bot]")
+            | .head.sha')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: target
+    if: needs.target.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: pr-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      # The PR's own commit, not the merge commit GitHub checks out by default, so line numbers match.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.target.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Get the ds plugin
+        uses: actions/checkout@v7
+        with:
+          repository: davidsho/claude-skills
+          ssh-key: ${{ secrets.DS_SKILLS_DEPLOY_KEY }}
+          path: .ds-skills
+          persist-credentials: false
+
+      # Lets the scrub below run each command where it can't see Claude's own process, and so its token.
+      # The last line fails the job here if that isolation can't start.
+      - name: Install the subprocess sandbox
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --ro-bind / / --proc /proc --dev /dev --unshare-pid true
+
+      # So that a file committed in the PR can't be posted as the review.
+      - name: Clear the scratch folder
+        run: rm -rf ci-scratch
+
+      - name: Review
+        id: review
+        uses: anthropics/claude-code-action@v1
+        env:
+          # Keeps the Claude token out of every command Claude runs. GH_TOKEN stays, because gh needs it.
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
+          # The action stops at Claude's first result. A subagent still running in the background
+          # would end the job before anything is posted.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The job's own token, so that the permissions above apply to everything Claude does.
+          github_token: ${{ github.token }}
+          prompt: >-
+            /ds:pr-review ${{ env.PR }} --post
+            (This job's token can't post. Write ci-scratch/review.json and stop: the next job posts it.)
+          # git fetch and gh api are kept to this repo and GitHub, to stop Claude sending what it reads elsewhere.
+          # Known limit: these rules match text, so shell quoting might get round them. What limits the risk is
+          # that only people with write access can create the branches this reviews.
+          claude_args: >-
+            --plugin-dir .ds-skills/plugins/ds
+            --setting-sources user
+            --strict-mcp-config
+            --permission-mode default
+            --allowedTools "Skill,Agent,Read,Grep,Glob,Edit(./ci-scratch/*.json),Bash(git fetch origin *),Bash(git diff *),Bash(git show *),Bash(git log *),Bash(git rev-parse *),Bash(git range-diff *),Bash(gh pr view *),Bash(gh pr checks *),Bash(gh run view *),Bash(gh api *)"
+            --disallowedTools "Bash(git *--output*),Bash(git fetch *--upl*),Bash(gh api *://*),Bash(gh api *--hostname*),Read(//proc/**)"
+
+      # The action hides why Claude failed or what it was refused.
+      - name: Explain problems
+        if: always() && steps.review.outputs.execution_file != ''
+        env:
+          LOG: ${{ steps.review.outputs.execution_file }}
+        run: |
+          jq -rs 'flatten | map(select(.type == "result")) | last
+            | ((.permission_denials // [])[] | "::warning::Claude was refused \(.tool_name)"),
+              (select(.is_error) | "::error::\(.result // "no message")")' "$LOG" || true
+
+      # The action succeeds whenever Claude finishes, so this fails the job if it wrote no review.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: review
+          path: ci-scratch/review.json
+          if-no-files-found: error
+
+  post:
+    needs: [target, review]
+    # Also runs after a failed review, to remove the label.
+    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        if: needs.review.result == 'success'
+        with:
+          name: review
+
+      # Sets the event itself, so a review can only ever be a comment, never an approval.
+      - name: Post the review
+        if: needs.review.result == 'success'
+        env:
+          SHA: ${{ needs.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          post() { gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input "$1" --jq .html_url 2>&1; }
+          jq '{event: "COMMENT", commit_id: (.commit_id // env.SHA), body, comments: (.comments // [])}' review.json > comment.json
+          if out=$(post comment.json); then echo "$out"; exit; fi
+          echo "$out"
+          grep -q 'HTTP 422' <<< "$out" || exit 1
+          # GitHub rejects the whole review if one comment is on a line outside the diff.
+          jq '.body += "\n\n**Comments GitHub would not place on their lines**\n\n"
+              + ([.comments[] | "`\(.path):\(.line)` \(.body)"] | join("\n\n"))
+            | .comments = []' comment.json > body-only.json
+          post body-only.json
+
+      - name: Remove the re-review label
+        if: always() && github.event.action == 'labeled'
+        run: |
+          out=$(gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/re-review" 2>&1) && exit
+          echo "$out"
+          # Fine if someone has already removed it.
+          grep -q 'Label does not exist' <<< "$out"
