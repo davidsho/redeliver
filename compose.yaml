@@ -1,0 +1,20 @@
+# Redeliver next to a NATS server with JetStream, for trying it out.
+services:
+  nats:
+    image: nats:2.15
+    command: ["--jetstream", "--store_dir", "/data"]
+    volumes:
+      - nats-data:/data
+
+  redeliver:
+    build: .
+    environment:
+      NATS_URL: nats://nats:4222
+    # Only this machine can reach it, because Redeliver has no sign-in yet.
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - nats
+
+volumes:
+  nats-data:

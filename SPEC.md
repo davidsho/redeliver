@@ -67,6 +67,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | Everything is stored in JetStream, in the monitored account | One container and no database. Failure announcements stay within an account. |
 | The audit log is not described as tamper-proof | Anyone with full access to the NATS account can change it. |
 | One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
+| NATS 2.14 is the oldest supported version | CI runs every test against 2.14 and 2.15. |
 | Apache 2.0, public from the start | Same licence as the NATS server. |
 | Named "Redeliver", described as "for NATS" | Linux Foundation policy says a mark such as NATS should not be part of a product name. |
 
@@ -75,5 +76,4 @@ NATS behaviour marked "Tested" was checked on a single 2.15.4 server.
 ## Open questions
 
 - **"Keep a copy" when the mirror falls behind or is offline.** Test whether messages are missed or held in the user's stream, before building criterion 5.
-- **Oldest supported NATS version.** Decide in the first issue, by running the tests against the versions considered.
 - **Late failures.** After a NAK on the final attempt, NATS announces the failure only when the consumer next asks for messages. Document this as a known limit.

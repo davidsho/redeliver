@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Redeliver/Redeliver.csproj" />
+  <Project Path="tests/Redeliver.Tests.Integration/Redeliver.Tests.Integration.csproj" />
+</Solution>

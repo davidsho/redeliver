@@ -1,0 +1,30 @@
+<main>
+  <h1>Redeliver for NATS</h1>
+  <div role="status">
+    @switch (connection()?.state) {
+      @case ('connected') {
+        <p class="state good">Connected to NATS</p>
+        <p>Server version {{ connection()?.serverVersion }}</p>
+      }
+      @case ('jetStreamNotAvailable') {
+        <p class="state bad">JetStream isn't available</p>
+        <p>
+          NATS {{ connection()?.serverVersion }} is running, but Redeliver can't use JetStream.
+          Check that it's on for the server and the account, and that Redeliver's user has
+          permission to publish to <code>$JS.API.&gt;</code>. Redeliver's log says more.
+        </p>
+      }
+      @case ('notConnected') {
+        <p class="state bad">Not connected to NATS</p>
+        <p>Redeliver keeps trying. Its log says what went wrong.</p>
+      }
+      @case ('redeliverNotReachable') {
+        <p class="state bad">Can't reach Redeliver</p>
+        <p>This page keeps trying.</p>
+      }
+      @default {
+        <p class="state">Checking the connection to NATS…</p>
+      }
+    }
+  </div>
+</main>
