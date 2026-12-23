@@ -27,9 +27,16 @@ public sealed class LossyNetwork : IDisposable
 
     private async Task AcceptAsync()
     {
-        while (true)
+        try
         {
-            _ = ConnectAsync(await _listener.AcceptTcpClientAsync());
+            while (true)
+            {
+                _ = ConnectAsync(await _listener.AcceptTcpClientAsync());
+            }
+        }
+        catch (Exception stopped) when (stopped is SocketException or ObjectDisposedException)
+        {
+            // Disposed, because the test has finished.
         }
     }
 

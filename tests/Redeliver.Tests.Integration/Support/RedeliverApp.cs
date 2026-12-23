@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 
+using Xunit;
+
 namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>The real app, as Program.cs builds it, with a NATS server of its own.</summary>
@@ -62,7 +64,7 @@ public sealed class RedeliverApp(
                     $"{category} didn't log the expected entry within {TimeToReport.TotalSeconds} seconds.");
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         }
     }
 

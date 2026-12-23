@@ -28,6 +28,8 @@ public sealed partial class DatabaseCheck(
     private readonly LatestProblem _latestProblem = new();
 
     private Task<DatabaseStatus>? _check;
+
+    // Only CheckAsync uses these. They need no lock, because RunAsync never starts a check until the last one ends.
     private Task<DatabaseStatus>? _question;
     private long _askedAt;
 
@@ -52,7 +54,8 @@ public sealed partial class DatabaseCheck(
         {
             // Stops waiting rather than cancelling. To cancel, Npgsql first asks the server to, which takes it 30
             // seconds or more when the server has frozen. The next checks wait for the same question, because asking
-            // again each time would use up the connections.
+            // again each time would use up the connections. If a question fails after its check has given up, nothing
+            // sees the error, which is harmless: the next check asks again, and logs what it finds.
             if (_question is null or { IsCompleted: true } || Stopwatch.GetElapsedTime(_askedAt) > TimeToAskAgain)
             {
                 _askedAt = Stopwatch.GetTimestamp();

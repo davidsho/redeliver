@@ -96,12 +96,16 @@ public sealed class PostgresConnectionTests
     [Fact]
     public async Task Many_pages_asking_while_PostgreSQL_is_frozen_do_not_use_up_its_connections()
     {
+        const int pages = 60;
+        // Without sharing there is one for each page. With it, there is one for every 5 seconds of the freeze, plus
+        // the few in the pool, so this leaves room for a slow machine.
+        const int fewConnections = 10;
         await using var postgres = await PostgresServer.StartNewAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
         await postgres.FreezeAsync();
 
-        var answers = await Task.WhenAll(Enumerable.Range(0, 60)
+        var answers = await Task.WhenAll(Enumerable.Range(0, pages)
             .Select(_ => app.ReadConnectionsAsync(TestContext.Current.CancellationToken)));
         await postgres.ThawAsync();
 
@@ -109,7 +113,7 @@ public sealed class PostgresConnectionTests
         (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
         var connections = await postgres.QueryAsync(
             "SELECT count(*) FROM pg_stat_activity WHERE client_addr IS NOT NULL");
-        int.Parse(connections, CultureInfo.InvariantCulture).ShouldBeLessThanOrEqualTo(3);
+        int.Parse(connections, CultureInfo.InvariantCulture).ShouldBeLessThan(fewConnections);
     }
 
     [Fact]
