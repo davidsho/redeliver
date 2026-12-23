@@ -89,13 +89,19 @@ jobs:
               | {state, context, description, target_url} | with_entries(select(.value != null))'
           }
           # After two quick pushes, the first one's copy may not be there yet.
-          status=$(last)
+          status=$(last || true)
           for _ in 1 2 3 4 5 6; do
             if [ -n "$status" ]; then break; fi
             sleep 10
-            status=$(last)
+            status=$(last || true)
           done
-          if [ -z "$status" ]; then echo "The last commit has no result to copy."; exit; fi
+          # Without a status, a required check would only say "Expected".
+          if [ -z "$status" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
+              -f state=pending -f context="$STATUS_NAME" -f target_url="$RUN_URL" \
+              -f description="No result to copy: comment /review for a review"
+            exit
+          fi
           # Copies again if a review finished in the meantime.
           copied=
           while [ "$status" != "$copied" ]; do
@@ -105,6 +111,7 @@ jobs:
           done
           echo "$copied"
 
+  # A review that is still running replaces this when it finishes, so wait for it before overriding.
   override:
     if: >-
       github.event_name == 'issue_comment'
