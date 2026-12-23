@@ -1,11 +1,14 @@
 # Reviews each PR once when it opens, and again when you add the `re-review` label or comment `/review`.
+# The `PR review` status fails if the review finds anything high or critical. A push copies the last result to
+# the new commit, so a failure stays until another review passes or the owner comments `/review override`.
+# Forks and Dependabot aren't reviewed, so they always need the override.
 # Based on extras/pr-review.workflow.example.yml in davidsho/claude-skills, whose README covers set-up.
 # Several safeguards are adapted from https://github.com/FrankRay78/gaffer-claude (MIT).
 name: PR review
 
 on:
   pull_request:
-    types: [opened, ready_for_review, labeled]
+    types: [opened, ready_for_review, labeled, synchronize]
   # Runs the workflow on main, not the PR's.
   issue_comment:
     types: [created]
@@ -31,7 +34,7 @@ jobs:
     if: >-
       (github.event_name == 'pull_request'
         && (github.event.label.name == 're-review'
-          || (github.event.action != 'labeled' && !github.event.pull_request.draft)))
+          || (contains(fromJSON('["opened", "ready_for_review"]'), github.event.action) && !github.event.pull_request.draft)))
       || (github.event_name == 'issue_comment'
         && github.event.issue.pull_request
         && github.event.comment.body == '/review'
@@ -55,15 +58,75 @@ jobs:
             | .head.sha')
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      # GitHub ties a comment's run to main, so the PR's checks wouldn't show it.
       - name: Show the review in the PR's checks
-        if: github.event_name == 'issue_comment' && steps.pr.outputs.sha != ''
+        if: steps.pr.outputs.sha != ''
         continue-on-error: true
         env:
           SHA: ${{ steps.pr.outputs.sha }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
             -f state=pending -f context="$STATUS_NAME" -f target_url="$RUN_URL"
+
+  carry:
+    if: >-
+      github.event.action == 'synchronize'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Copy the last result to the new commit
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          last() {
+            gh api "repos/$GITHUB_REPOSITORY/commits/$BEFORE/statuses?per_page=100" --jq '
+              map(select(.context == env.STATUS_NAME)) | first // empty
+              | {state, context, description, target_url} | with_entries(select(.value != null))'
+          }
+          # After two quick pushes, the first one's copy may not be there yet.
+          status=$(last)
+          for _ in 1 2 3 4 5 6; do
+            if [ -n "$status" ]; then break; fi
+            sleep 10
+            status=$(last)
+          done
+          if [ -z "$status" ]; then echo "The last commit has no result to copy."; exit; fi
+          # Copies again if a review finished in the meantime.
+          copied=
+          while [ "$status" != "$copied" ]; do
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent --input - <<< "$status"
+            copied=$status
+            status=$(last)
+          done
+          echo "$copied"
+
+  override:
+    if: >-
+      github.event_name == 'issue_comment'
+      && github.event.issue.pull_request
+      && github.event.comment.body == '/review override'
+      && github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Pass the check
+        env:
+          ACTOR: ${{ github.event.comment.user.login }}
+          COMMENT_URL: ${{ github.event.comment.html_url }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent \
+            -f state=success -f context="$STATUS_NAME" -f target_url="$COMMENT_URL" \
+            -f description="Overridden by $ACTOR"
 
   review:
     needs: target
@@ -119,7 +182,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: >-
             /ds:pr-review ${{ env.PR }} --post
-            (This job's token can't post. Write ci-scratch/review.json and stop: the next job posts it.)
+            (This job's token can't post. Write ci-scratch/review.json and ci-scratch/verdict.json, then stop: the next job posts the review.)
           # git fetch and gh api are kept to this repo and GitHub, to stop Claude sending what it reads elsewhere.
           # Known limit: these rules match text, so shell quoting might get round them. What limits the risk is
           # that only people with write access can create the branches this reviews.
@@ -145,7 +208,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: review
-          path: ci-scratch/review.json
+          path: |
+            ci-scratch/review.json
+            ci-scratch/verdict.json
           if-no-files-found: error
 
   post:
@@ -165,6 +230,7 @@ jobs:
 
       # Sets the event itself, so a review can only ever be a comment, never an approval.
       - name: Post the review
+        id: post
         if: needs.review.result == 'success'
         env:
           SHA: ${{ needs.target.outputs.sha }}
@@ -189,14 +255,36 @@ jobs:
           # Fine if someone has already removed it.
           grep -q 'Label does not exist' <<< "$out"
 
+      # Also counts comments marked high or critical, in case Claude left one out of verdict.json.
+      # Anything missing or unreadable fails the check.
       - name: Show the result in the PR's checks
-        if: always() && github.event_name == 'issue_comment'
+        if: always()
         env:
           SHA: ${{ needs.target.outputs.sha }}
-          REVIEW: ${{ needs.review.result }}
-          JOB: ${{ job.status }}
+          POSTED: ${{ steps.post.outcome }}
         run: |
+          set -euo pipefail
           state=failure
-          if [ "$REVIEW" = success ] && [ "$JOB" = success ]; then state=success; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
-            -f state="$state" -f context="$STATUS_NAME" -f target_url="$RUN_URL"
+          if [ "$POSTED" != success ]; then
+            description="The review didn't finish"
+          elif ! count=$(jq -ns --slurpfile verdict verdict.json --slurpfile review review.json '
+              ($verdict[0].blocking | if type == "array" then length else error("blocking is not a list") end) as $listed
+              | ([$review[0].comments[]? | select(.body | test("^\\W*(high|critical)\\b"; "i"))] | length) as $marked
+              | [$listed, $marked] | max'); then
+            description="The review didn't say what should block merging"
+          elif [ "$count" -gt 0 ]; then
+            description="High or critical findings: $count"
+          else
+            state=success
+            description="No high or critical findings"
+          fi
+          echo "$description"
+          set_status() {
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$1" --silent \
+              -f state="$state" -f context="$STATUS_NAME" -f target_url="$RUN_URL" -f description="$description"
+          }
+          # The PR may have moved on during the review. This order matters: the carry job rereads the old
+          # commit's status after copying it, so one of the two always updates the new commit.
+          set_status "$SHA"
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          if [ "$head" != "$SHA" ]; then set_status "$head"; fi
