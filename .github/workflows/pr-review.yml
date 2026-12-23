@@ -105,7 +105,9 @@ jobs:
           prompt: >-
             /ds:pr-review ${{ env.PR }} --post
             (This job's token can't post. Write ci-scratch/review.json and stop: the next job posts it.)
-          # git fetch and gh api are kept to this repo and GitHub, so they can't send what Claude reads elsewhere.
+          # git fetch and gh api are kept to this repo and GitHub, to stop Claude sending what it reads elsewhere.
+          # Known limit: these rules match text, so shell quoting might get round them. What limits the risk is
+          # that only people with write access can create the branches this reviews.
           claude_args: >-
             --plugin-dir .ds-skills/plugins/ds
             --setting-sources user
