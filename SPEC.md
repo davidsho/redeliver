@@ -18,7 +18,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 ### Stage 1: capture, inspect, replay
 
 1. A message that hits its delivery limit or is terminated appears as a failure with its stream, consumer, sequence, delivery count, time and any termination reason. No service, stream or consumer needs changing.
-2. Failures announced while the app is stopped appear after it restarts. Failures from before its first start do not.
+2. Failures announced while the app is stopped or its database is down appear once both are running again. Failures from before the app's first start do not.
 3. The failure keeps its own copy of the message, which survives the original being removed. Failures are kept for 30 days by default, configurable.
 4. If the message was gone before it could be copied, the failure is still listed, marked "message no longer available", and can't be replayed.
 5. An administrator can turn on "keep a copy" for a stream in configuration. Terminated messages from that stream can then be read and replayed, even in work-queue and interest streams. It is off by default, and the docs explain its storage cost and the extra consumer it adds.
@@ -30,7 +30,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 11. A replay or edited copy keeps every header. Those starting with `Nats-` are renamed with an `Original-` prefix, such as `Original-Nats-Msg-Id`, and all others are unchanged. If the `Original-` header already exists from an earlier replay, its value is kept.
 12. Discarding marks the failure as discarded. The original message is not touched.
 13. Subjects starting with `$` or `_INBOX.`, and the app's own streams, must be refused for every kind of send.
-14. Every replay, discard, publish, sign-in and user change is recorded with who, what, when and the result. If the record can't be written, the action must not happen.
+14. Every replay, discard, publish, sign-in and user change is recorded with who, what, when and the result. The attempt is recorded before the action, and its result afterwards. If the attempt can't be recorded, the action must not happen. If the app stops in between, the result is shown as unknown.
 15. On first start, a one-time code in the container log creates the first Admin. There is no default password.
 16. The server checks the role on every request. Each role includes the one before it:
 
@@ -64,8 +64,11 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | Replay ignores the allow list | The body and subject are unchanged, and Operators would otherwise be blocked by default. |
 | `Nats-*` headers are renamed, not removed | Nothing is lost, and NATS no longer acts on them. Tested: under their own names, `Nats-Msg-Id` made NATS drop the replay as a duplicate and `Nats-Rollup` wiped other messages. Renamed, neither happened. |
 | All `$` subjects are blocked | Tested: a plain publish to `$KV.…` overwrites key-value data. |
-| Everything is stored in JetStream, in the monitored account | One container and no database. Failure announcements stay within an account. |
-| The audit log is not described as tamper-proof | Anyone with full access to the NATS account can change it. |
+| PostgreSQL holds the app's own data: failures and their message copies, users, sessions, the audit log and jobs | Filtering failures needs indexed queries. Access to the NATS account must not give control over users or the audit log. Sign-in and history must survive a NATS outage. The cost is a second service to run. |
+| JetStream, in the monitored account, holds only the stream that catches failure announcements and the optional "keep a copy" streams | Failure announcements stay within an account, and NATS has to hold them while the app or its database is down. An announcement is acknowledged only after it is saved in PostgreSQL. |
+| PostgreSQL 16 is the oldest supported version, and no other database is supported | CI runs every test against 16 and 19. Each extra kind of database would add tests and upgrade steps. |
+| EF Core reads and writes the app's own data, and its migrations upgrade the database | Several tables, combined filters and "someone else changed it first" checks need little code, and upgrades use a standard tool. |
+| The audit log is not described as tamper-proof | Anyone with full access to the database can change it. |
 | One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
 | NATS 2.14 is the oldest supported version | CI runs every test against 2.14 and 2.15. |
 | Apache 2.0, public from the start | Same licence as the NATS server. |
