@@ -83,10 +83,12 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          # Prints nothing if the call fails, because gh would print GitHub's error message.
           last() {
-            gh api "repos/$GITHUB_REPOSITORY/commits/$BEFORE/statuses?per_page=100" --jq '
+            local out
+            out=$(gh api "repos/$GITHUB_REPOSITORY/commits/$BEFORE/statuses?per_page=100" --jq '
               map(select(.context == env.STATUS_NAME)) | first // empty
-              | {state, context, description, target_url} | with_entries(select(.value != null))'
+              | {state, context, description, target_url} | with_entries(select(.value != null))') && echo "$out"
           }
           # After two quick pushes, the first one's copy may not be there yet.
           status=$(last || true)
@@ -107,7 +109,7 @@ jobs:
           while [ "$status" != "$copied" ]; do
             gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent --input - <<< "$status"
             copied=$status
-            status=$(last)
+            status=$(last || echo "$copied")
           done
           echo "$copied"
 
