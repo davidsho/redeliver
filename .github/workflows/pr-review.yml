@@ -28,7 +28,8 @@ jobs:
   target:
     if: >-
       (github.event_name == 'pull_request'
-        && (github.event.action != 'labeled' || github.event.label.name == 're-review'))
+        && (github.event.label.name == 're-review'
+          || (github.event.action != 'labeled' && !github.event.pull_request.draft)))
       || (github.event_name == 'issue_comment'
         && github.event.issue.pull_request
         && github.event.comment.body == '/review'
@@ -38,14 +39,13 @@ jobs:
     outputs:
       sha: ${{ steps.pr.outputs.sha }}
     steps:
-      # Leaves the commit empty, which skips the review, for drafts, forks and Dependabot. Forks matter most:
+      # Leaves the commit empty, which skips the review, for forks and Dependabot. Forks matter most:
       # a comment on a fork's PR runs with this repo's secrets.
       - name: Find the commit to review
         id: pr
         run: |
           sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '
-            select((.draft | not)
-              and .head.repo.full_name == env.GITHUB_REPOSITORY
+            select(.head.repo.full_name == env.GITHUB_REPOSITORY
               and .user.login != "dependabot[bot]")
             | .head.sha')
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
