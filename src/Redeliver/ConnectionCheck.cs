@@ -49,7 +49,9 @@ public sealed partial class ConnectionCheck(NatsConnection nats, ILogger<Connect
         catch (Exception caught) when (caught is NatsException or OperationCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            problem = caught;
+            problem = caught is OperationCanceledException
+                ? new TimeoutException($"NATS didn't answer within {TimeToAnswer.TotalSeconds} seconds.", caught)
+                : caught;
         }
 
         return problem;

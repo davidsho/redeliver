@@ -35,11 +35,13 @@ public sealed class NatsConnectionTests
 
         // By default the NATS client gives up for good at the second refusal in a row.
         await app.Nats.RestartWithConfigAsync(refusingConfig);
-        while (await app.Nats.CountRefusalsAsync() < 2)
+        var waited = Stopwatch.StartNew();
+        while (await app.Nats.CountRefusalsAsync() < 2 && waited.Elapsed < TimeSpan.FromSeconds(20))
         {
             await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         }
 
+        (await app.Nats.CountRefusalsAsync()).ShouldBeGreaterThanOrEqualTo(2, "NATS should have refused the app twice");
         await app.Nats.RestartWithConfigAsync(config);
 
         (await app.WaitForConnectionStateAsync("connected")).State.ShouldBe("connected");
@@ -81,6 +83,7 @@ public sealed class NatsConnectionTests
         connection.State.ShouldBe("notConnected");
         // The page asks every 3 seconds and must show the change within 10.
         asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        app.Log.Select(entry => entry.Exception?.Message).ShouldContain("NATS didn't answer within 2 seconds.");
     }
 
     /// <summary>The refusing config is the same server before it knows the account the credentials belong to.</summary>
