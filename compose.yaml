@@ -1,4 +1,4 @@
-# Redeliver next to a NATS server with JetStream, for trying it out.
+# Redeliver next to NATS with JetStream and PostgreSQL, for trying it out.
 services:
   nats:
     image: nats:2.15
@@ -6,15 +6,27 @@ services:
     volumes:
       - nats-data:/data
 
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: redeliver
+      # Only the containers here can reach it.
+      POSTGRES_PASSWORD: redeliver
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
   redeliver:
     build: .
     environment:
       NATS_URL: nats://nats:4222
+      POSTGRES_CONNECTION_STRING: Host=postgres;Database=redeliver;Username=redeliver;Password=redeliver
     # Only this machine can reach it, because Redeliver has no sign-in yet.
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       - nats
+      - postgres
 
 volumes:
   nats-data:
+  postgres-data:

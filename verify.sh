@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds, lints and tests everything. Exits 0 only if all of it passes.
-# Needs .NET 10, Node 22 and Docker. NATS_VERSION picks the NATS server the tests use, 2.15 if not set.
+# Needs .NET 10, Node 22 and Docker. NATS_VERSION and POSTGRES_VERSION pick the servers the tests use, 2.15 and 19 if
+# not set.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,7 +22,7 @@ echo "==> Server: build and lint"
 dotnet build Redeliver.slnx
 dotnet format Redeliver.slnx --verify-no-changes --no-restore
 
-echo "==> Server: test against NATS ${NATS_VERSION:-2.15}"
+echo "==> Server: test against NATS ${NATS_VERSION:-2.15} and PostgreSQL ${POSTGRES_VERSION:-19}"
 dotnet test --solution Redeliver.slnx --no-build
 
 echo "==> Everything passed"
