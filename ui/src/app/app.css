@@ -1,0 +1,20 @@
+main {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}
+
+.state {
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid GrayText;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.good {
+  border-color: #1a7f37;
+}
+
+.bad {
+  border-color: #cf222e;
+}
