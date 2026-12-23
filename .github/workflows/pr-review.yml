@@ -1,11 +1,14 @@
-# Reviews each PR once when it opens, and again when you add the `re-review` label.
-# Copy to .github/workflows/pr-review.yml. Set-up is in the ds-skills README.
+# Reviews each PR once when it opens, and again when you add the `re-review` label or comment `/review`.
+# Based on extras/pr-review.workflow.example.yml in davidsho/claude-skills, whose README covers set-up.
 # Several safeguards are adapted from https://github.com/FrankRay78/gaffer-claude (MIT).
 name: PR review
 
 on:
   pull_request:
     types: [opened, ready_for_review, labeled]
+  # Runs the workflow on main, not the PR's.
+  issue_comment:
+    types: [created]
 
 # The hard limit on what Claude can do. Text in a PR might talk it into calling the API, so its token
 # can only read. The post job has write access instead, and Claude doesn't run there.
@@ -17,27 +20,49 @@ permissions:
   statuses: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+
 jobs:
-  review:
-    # Forks and Dependabot get no secrets, so the review can't run for them.
+  target:
     if: >-
-      !github.event.pull_request.draft
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && github.event.pull_request.user.login != 'dependabot[bot]'
-      && (github.event.action != 'labeled' || github.event.label.name == 're-review')
+      (github.event_name == 'pull_request'
+        && (github.event.action != 'labeled' || github.event.label.name == 're-review'))
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.comment.body == '/review'
+        && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+    steps:
+      # Leaves the commit empty, which skips the review, for drafts, forks and Dependabot. Forks matter most:
+      # a comment on a fork's PR runs with this repo's secrets.
+      - name: Find the commit to review
+        id: pr
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '
+            select((.draft | not)
+              and .head.repo.full_name == env.GITHUB_REPOSITORY
+              and .user.login != "dependabot[bot]")
+            | .head.sha')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: target
+    if: needs.target.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: pr-review-${{ github.event.pull_request.number }}
+      group: pr-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
     steps:
       # The PR's own commit, not the merge commit GitHub checks out by default, so line numbers match.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ needs.target.outputs.sha }}
           fetch-depth: 0
 
       - name: Get the ds plugin
@@ -78,7 +103,7 @@ jobs:
           # The job's own token, so that the permissions above apply to everything Claude does.
           github_token: ${{ github.token }}
           prompt: >-
-            /ds:pr-review ${{ github.event.pull_request.number }} --post
+            /ds:pr-review ${{ env.PR }} --post
             (This job's token can't post. Write ci-scratch/review.json and stop: the next job posts it.)
           claude_args: >-
             --plugin-dir .ds-skills/plugins/ds
@@ -113,9 +138,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/download-artifact@v8
         if: needs.review.result == 'success'
