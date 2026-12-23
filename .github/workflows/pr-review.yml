@@ -131,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   post:
-    needs: review
+    needs: [target, review]
     # Also runs after a failed review, to remove the label.
     if: ${{ !cancelled() && needs.review.result != 'skipped' }}
     runs-on: ubuntu-latest
@@ -147,10 +147,12 @@ jobs:
       # Sets the event itself, so a review can only ever be a comment, never an approval.
       - name: Post the review
         if: needs.review.result == 'success'
+        env:
+          SHA: ${{ needs.target.outputs.sha }}
         run: |
           set -euo pipefail
           post() { gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input "$1" --jq .html_url 2>&1; }
-          jq '{event: "COMMENT", commit_id, body, comments: (.comments // [])}' review.json > comment.json
+          jq '{event: "COMMENT", commit_id: (.commit_id // env.SHA), body, comments: (.comments // [])}' review.json > comment.json
           if out=$(post comment.json); then echo "$out"; exit; fi
           echo "$out"
           grep -q 'HTTP 422' <<< "$out" || exit 1
