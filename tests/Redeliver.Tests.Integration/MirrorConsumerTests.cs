@@ -145,7 +145,7 @@ public sealed class MirrorConsumerTests : MirrorTest
         const int count = 500;
         await StartMirrorAsync();
         var terminating = TerminateAsync(count);
-        var publishing = PublishAsync(count, perSecond: 200);
+        var publishing = PublishAtRateAsync(count, perSecond: 200);
         await WaitUntilAsync("messages are held", async () => await CountHeldAsync() >= 100);
 
         await Services.DeleteStreamIfAnyAsync(Copy);

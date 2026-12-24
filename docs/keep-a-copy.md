@@ -10,7 +10,7 @@ The results were the same on both versions, and for work-queue and interest stre
 
 | Question | Answer |
 |---|---|
-| Is a message copied if the app terminates it immediately, at 1,000 a second? | Yes. All 5,000 were copied, with the same sequences and bodies |
+| Is a message copied if the app terminates it immediately, at 1,000 a second? | Yes. All 5,000 were copied, with the same sequences and bodies. We published 1,786 to 2,000 a second |
 | Are messages held in the user's stream while the mirror is **healthy**? | Yes, up to about 1,000, for as long as messages keep arriving. They go after a quiet moment |
 | While it is **paused or behind**? | Yes, all of them, without limit. They go once it catches up |
 | While the copy is **full**? | Not if the copy drops its oldest messages. If it refuses new ones, the stream holds every later message for as long as the copy is full, and about 900 were neither held nor copied |
@@ -27,7 +27,7 @@ The results were the same on both versions, and for work-queue and interest stre
 
 NATS removes a message from these streams only when every consumer has finished with it, and the mirror's consumer counts. It confirms messages in groups, after about 1,000 or after a quiet moment, not one by one. With 10 messages a second and no pause, the stream still held all 300 after 30 seconds. With faster traffic, the most it held was 999.
 
-So a stream limited to 200 messages that refuses new ones when full refused to store more, although the app had handled every message and the mirror was working. Without the mirror it never filled.
+So a stream limited to 200 messages, or to 10,000 bytes, that refuses new ones when full refused to store more, although the app had handled every message and the mirror was working. Without the mirror it never filled.
 
 We used small messages. We didn't test whether large ones are confirmed sooner.
 
@@ -58,7 +58,7 @@ On 2.14, a stream already at its `max_consumers` can't be mirrored: the copy is 
 
 For [#14](https://github.com/davidsho/redeliver/issues/14):
 
-1. **Always give the copy an age limit and a size limit, and have it drop its oldest messages when full.** Never let it refuse new ones.
+1. **Always give the copy a size limit, and have it drop its oldest messages when full.** Never let it refuse new ones. Give it an age limit too. That is a recommendation rather than a test result: Redeliver needs a copy only until it has saved the failure, so older ones waste storage and keep the data for longer than necessary.
 2. **Don't copy a stream that refuses new messages when full** (`discard: new` with a limit on messages or bytes). Say why instead.
 3. **Work out how far behind a copy is from the last sequences**, not from the number NATS reports. Show how many messages the user's stream is holding for it.
 4. **Show the mirror's error**, for example when a 2.14 stream is at its consumer limit.

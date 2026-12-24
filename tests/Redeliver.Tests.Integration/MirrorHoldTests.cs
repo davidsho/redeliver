@@ -83,21 +83,25 @@ public sealed class MirrorHoldTests : MirrorTest
 
     /// <summary>A mirror releases messages after a quiet moment or many messages, not after each one.</summary>
     [Theory]
-    [InlineData(StreamConfigRetention.Workqueue)]
-    [InlineData(StreamConfigRetention.Interest)]
+    [InlineData(StreamConfigRetention.Workqueue, 200, -1)]
+    [InlineData(StreamConfigRetention.Workqueue, -1, 10_000)]
+    [InlineData(StreamConfigRetention.Interest, 200, -1)]
+    [InlineData(StreamConfigRetention.Interest, -1, 10_000)]
     public async Task Steady_traffic_fills_a_small_stream_that_refuses_new_messages_even_if_the_mirror_is_healthy(
-        StreamConfigRetention retention)
+        StreamConfigRetention retention, long mostMessages, long mostBytes)
     {
-        const int limit = 200;
+        // Over either limit, because NATS stores more than 25 bytes for each message.
+        const int moreThanFits = 400;
         await CreateStreamAsync(retention, stream =>
         {
-            stream.MaxMsgs = limit;
+            stream.MaxMsgs = mostMessages;
+            stream.MaxBytes = mostBytes;
             stream.Discard = StreamConfigDiscard.New;
         });
-        (await HandleUntilRefusedAsync(atMost: limit * 2)).ShouldBeNull("without a mirror the stream never fills");
+        (await HandleUntilRefusedAsync(moreThanFits)).ShouldBeNull("without a mirror the stream never fills");
         await StartMirrorAsync();
 
-        (await HandleUntilRefusedAsync(atMost: limit * 2)).ShouldBe(StreamIsFull);
+        (await HandleUntilRefusedAsync(moreThanFits)).ShouldBe(StreamIsFull);
 
         await WaitUntilCopiedAsync();
         await WaitUntilNothingIsHeldAsync();
@@ -163,7 +167,7 @@ public sealed class MirrorHoldTests : MirrorTest
     private async Task TimeAppAsync(string when, int count)
     {
         var publishing = Stopwatch.StartNew();
-        await PublishAsync(count, perSecond: int.MaxValue);
+        await PublishAtRateAsync(count, perSecond: int.MaxValue);
         publishing.Stop();
         var terminating = Stopwatch.StartNew();
         await TerminateAsync(count);

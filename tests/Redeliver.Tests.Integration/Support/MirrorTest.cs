@@ -115,7 +115,7 @@ public abstract class MirrorTest : IAsyncLifetime
         WaitUntilAsync("the stream is empty", async () => await CountHeldAsync() == 0);
 
     /// <summary>Publishes at a steady rate. Returns the body stored at each sequence.</summary>
-    protected async Task<ConcurrentDictionary<ulong, int>> PublishAsync(int count, int perSecond)
+    protected async Task<ConcurrentDictionary<ulong, int>> PublishAtRateAsync(int count, int perSecond)
     {
         const int together = 10;
         var stored = new ConcurrentDictionary<ulong, int>();
@@ -160,17 +160,16 @@ public abstract class MirrorTest : IAsyncLifetime
     protected async Task<int> TerminateDuringAsync(Func<Task> somethingElseAsync)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
-        var terminated = 0;
         var terminating = TerminateUntilStoppedAsync();
 
         await somethingElseAsync();
 
         await stop.CancelAsync();
-        await terminating;
-        return terminated;
+        return await terminating;
 
-        async Task TerminateUntilStoppedAsync()
+        async Task<int> TerminateUntilStoppedAsync()
         {
+            var terminated = 0;
             var consumer = await Services.JetStream.GetConsumerAsync(Stream, App, Cancellation);
             try
             {
@@ -184,6 +183,8 @@ public abstract class MirrorTest : IAsyncLifetime
             {
                 // Told to stop.
             }
+
+            return terminated;
         }
     }
 }
