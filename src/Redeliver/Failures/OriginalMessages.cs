@@ -6,9 +6,6 @@ namespace Redeliver.Failures;
 /// <summary>Reads the message a failure is about, by its sequence, which doesn't affect the stream's consumers.</summary>
 public sealed class OriginalMessages(NatsJSContext jetStream)
 {
-    private const int MessageNotFound = 10037;
-    private const int StreamNotFound = 10059;
-
     /// <summary>Returns null if the message is gone.</summary>
     public async Task<StoredMessage?> FindAsync(FailureAnnouncement failure, CancellationToken cancellationToken)
     {
@@ -26,7 +23,8 @@ public sealed class OriginalMessages(NatsJSContext jetStream)
                 original = found.Message;
             }
         }
-        catch (NatsJSApiException problem) when (problem.Error.ErrCode is MessageNotFound or StreamNotFound)
+        catch (NatsJSApiException problem) when (
+            problem.Error.ErrCode is JetStreamErrors.MessageNotFound or JetStreamErrors.StreamNotFound)
         {
             // Gone, so there is nothing to copy.
         }
