@@ -1,0 +1,78 @@
+<h2>Failures</h2>
+@if (problem()) {
+  <p class="state bad" role="status">This list isn't up to date</p>
+  <p>{{ problem() }} This page keeps trying.</p>
+}
+@let current = page();
+@if (current) {
+  @switch (current.capture.state) {
+    @case ('blockedByStream') {
+      <p class="state bad" role="status">New failures aren't being captured</p>
+      <p>
+        The stream <strong>{{ current.capture.stream }}</strong> is in the way. NATS lets only one
+        stream record failure announcements, so Redeliver starts once that stream is removed or no
+        longer records <code>$JS.EVENT.ADVISORY</code> subjects.
+      </p>
+    }
+    @case ('notRunning') {
+      <p class="state bad" role="status">New failures aren't being captured at the moment</p>
+      <p>Redeliver keeps trying. Its log says what went wrong.</p>
+    }
+  }
+  @if (current.failures.length > 0) {
+    <div class="scrolls">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Stream</th>
+            <th scope="col">Consumer</th>
+            <th scope="col">Subject</th>
+            <th scope="col" class="number">Sequence</th>
+            <th scope="col" class="number">Deliveries</th>
+            <th scope="col">What happened</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (failure of current.failures; track failure.id) {
+            <tr>
+              <td class="time">{{ failure.announcedAt | date: 'medium' }}</td>
+              <td>{{ failure.stream }}</td>
+              <td>{{ failure.consumer }}</td>
+              <td>
+                @if (failure.isMessageAvailable) {
+                  {{ failure.subject }}
+                } @else {
+                  <em>Message no longer available</em>
+                }
+              </td>
+              <td class="number">{{ failure.sequence }}</td>
+              <td class="number">{{ failure.deliveries }}</td>
+              <td>
+                @if (failure.kind === 'deliveryLimit') {
+                  Reached the delivery limit
+                } @else if (failure.reason) {
+                  Terminated: {{ failure.reason }}
+                } @else {
+                  Terminated
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (before.value !== undefined) {
+    <p>There are no older failures.</p>
+  } @else {
+    <p>No failures. A message appears here when a consumer gives up on it.</p>
+  }
+  @if (before.value !== undefined) {
+    <button type="button" (click)="before.next(undefined)">Newest</button>
+  }
+  @if (current.hasOlder) {
+    <button type="button" (click)="before.next(current.failures[current.failures.length - 1].id)">
+      Older
+    </button>
+  }
+}

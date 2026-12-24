@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -39,6 +39,7 @@ export class AccountPanel {
 
   /** Undefined until Redeliver has said who is signed in. */
   protected readonly account = signal<Account | undefined>(undefined);
+  readonly isSignedIn = computed(() => this.account()?.state === 'signedIn');
   protected readonly problem = signal<string | undefined>(undefined);
   protected readonly busy = signal(false);
 
@@ -49,6 +50,11 @@ export class AccountPanel {
         takeUntilDestroyed(),
       )
       .subscribe((account) => this.account.set(account));
+    this.reload();
+  }
+
+  /** Asks again who is signed in, such as after the session ended. */
+  reload(): void {
     this.reloads.next();
   }
 
@@ -92,7 +98,7 @@ export class AccountPanel {
         this.problem.set(error.error?.detail ?? "Redeliver didn't answer as expected. Try again.");
         // Someone else created the Admin first, so the page should ask to sign in instead.
         if (error.status === 409) {
-          this.reloads.next();
+          this.reload();
         }
       },
     });

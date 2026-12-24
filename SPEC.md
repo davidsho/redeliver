@@ -79,4 +79,3 @@ NATS behaviour marked "Tested" was checked on a single 2.15.4 server.
 ## Open questions
 
 - **"Keep a copy" when the mirror falls behind or is offline.** Test whether messages are missed or held in the user's stream, before building criterion 5.
-- **Late failures.** After a NAK on the final attempt, NATS announces the failure only when the consumer next asks for messages. Document this as a known limit.

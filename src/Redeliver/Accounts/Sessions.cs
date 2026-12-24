@@ -44,15 +44,22 @@ public sealed class Sessions(UsableDatabase database)
         return (token, user!);
     }
 
-    /// <summary>Returns the session's user and starts its 8 hours again, or returns null if it has ended.</summary>
-    public async Task<User?> UseAsync(string token, CancellationToken cancellationToken)
+    /// <summary>
+    /// Returns the session's user, or null if it has ended. Starts its 8 hours again unless the request is automatic.
+    /// </summary>
+    public async Task<User?> UseAsync(string token, bool isAutomatic, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
         var hash = Hash(token);
         var now = DateTimeOffset.UtcNow;
         var sessions = context.Sessions.Where(
             session => session.TokenHash == hash && session.LastUsedAt > now - LongestUnused);
-        await sessions.ExecuteUpdateAsync(set => set.SetProperty(session => session.LastUsedAt, now), cancellationToken);
+        if (!isAutomatic)
+        {
+            await sessions.ExecuteUpdateAsync(
+                set => set.SetProperty(session => session.LastUsedAt, now), cancellationToken);
+        }
+
         return await sessions.Select(session => session.User).SingleOrDefaultAsync(cancellationToken);
     }
 

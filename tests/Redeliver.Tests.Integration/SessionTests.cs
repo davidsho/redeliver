@@ -18,6 +18,7 @@ public sealed class SessionTests(AppWithAdmin fixture) : IClassFixture<AppWithAd
     [Theory]
     [InlineData("GET", "/api/session")]
     [InlineData("DELETE", "/api/session")]
+    [InlineData("GET", "/api/failures")]
     [InlineData("GET", "/api/no-such-request")]
     [InlineData("POST", "/api/no-such-request")]
     public async Task Without_a_valid_session_a_request_gets_401(string method, string path)
@@ -55,6 +56,27 @@ public sealed class SessionTests(AppWithAdmin fixture) : IClassFixture<AppWithAd
         var session = await browser.ReadSessionAsync();
         session.Read("username").ShouldBe($"a-{role}");
         session.Read("role").ShouldBe(role.ToLowerInvariant());
+    }
+
+    [Fact]
+    public async Task A_page_that_refreshes_by_itself_does_not_keep_the_session_from_ending()
+    {
+        await fixture.AddUserAsync("away", "Viewer");
+        using var browser = new Browser(fixture.App);
+        await browser.SignInAsync("away", AppWithAdmin.Password);
+        await LetHoursPassAsync(5);
+
+        (await browser.SendAsync(HttpMethod.Get, "/api/failures", headers: ("Redeliver-Automatic", "true"))).Status
+            .ShouldBe(HttpStatusCode.OK);
+        await LetHoursPassAsync(4);
+
+        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.Unauthorized);
+
+        Task LetHoursPassAsync(int hours) => fixture.Postgres.QueryAsync(
+            $"""
+            UPDATE "Sessions" SET "LastUsedAt" = "LastUsedAt" - interval '{hours} hours'
+            WHERE "UserId" = (SELECT "Id" FROM "Users" WHERE "Username" = 'away')
+            """);
     }
 
     [Fact]
