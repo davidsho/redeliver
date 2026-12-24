@@ -117,6 +117,8 @@ namespace Redeliver.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("At", "Id");
+
                     b.HasIndex("NormalisedUsername", "At");
 
                     b.ToTable("AuditEntries");

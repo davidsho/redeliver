@@ -9,6 +9,7 @@ using Npgsql;
 
 using Redeliver;
 using Redeliver.Accounts;
+using Redeliver.Audit;
 using Redeliver.Failures;
 using Redeliver.Receivers;
 using Redeliver.Streams;
@@ -93,6 +94,7 @@ app.MapAccounts();
 app.MapUsers();
 app.MapFailures();
 app.MapStreams();
+app.MapAudit();
 // For anyone, because the page has to say why when nobody can sign in.
 app.MapGet("/api/connection", async (
     ConnectionCheck natsCheck, DatabaseCheck databaseCheck, CancellationToken cancellationToken) =>

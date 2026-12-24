@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Redeliver;
 
 /// <summary>
@@ -38,38 +40,68 @@ public sealed class AuditEntry
     public string? Detail { get; set; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<AuditAction>))]
 public enum AuditAction
 {
+    [JsonStringEnumMemberName("setUp")]
     SetUp,
+
+    [JsonStringEnumMemberName("signIn")]
     SignIn,
+
+    [JsonStringEnumMemberName("signOut")]
     SignOut,
+
+    [JsonStringEnumMemberName("replay")]
     Replay,
+
+    [JsonStringEnumMemberName("discard")]
     Discard,
+
+    [JsonStringEnumMemberName("reopen")]
     Reopen,
+
+    [JsonStringEnumMemberName("addUser")]
     AddUser,
+
+    [JsonStringEnumMemberName("changeRole")]
     ChangeRole,
+
+    [JsonStringEnumMemberName("resetPassword")]
     ResetPassword,
+
+    [JsonStringEnumMemberName("disableUser")]
     DisableUser,
+
+    [JsonStringEnumMemberName("enableUser")]
     EnableUser,
+
+    [JsonStringEnumMemberName("changePassword")]
     ChangePassword
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<AuditResult>))]
 public enum AuditResult
 {
     /// <summary>Redeliver stopped, or lost its database, before it could save the result.</summary>
+    [JsonStringEnumMemberName("unknown")]
     Unknown,
 
+    [JsonStringEnumMemberName("succeeded")]
     Succeeded,
 
     /// <summary>The password or setup code was wrong, or a message was certainly not stored.</summary>
+    [JsonStringEnumMemberName("failed")]
     Failed,
 
     /// <summary>
     /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled, their
     /// session ended meanwhile, or messages mustn't be sent to that subject.
     /// </summary>
+    [JsonStringEnumMemberName("refused")]
     Refused,
 
     /// <summary>A message was sent, but JetStream didn't say whether it was stored.</summary>
+    [JsonStringEnumMemberName("unconfirmed")]
     Unconfirmed
 }
