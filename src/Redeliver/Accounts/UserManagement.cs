@@ -57,16 +57,7 @@ public sealed class UserManagement(UsableDatabase database)
     public Task ChangeRoleAsync(Guid id, Role role, string admin, CancellationToken cancellationToken)
     {
         ValidateRole(role);
-        return ChangeAsync(
-            id,
-            user =>
-            {
-                var entry = Describe(AuditAction.ChangeRole, user, admin, $"{user.Role} to {role}");
-                user.Role = role;
-                return entry;
-            },
-            endsSessions: false,
-            cancellationToken);
+        return ChangeAsync(id, AuditAction.ChangeRole, user => user.Role = role, admin, cancellationToken);
     }
 
     /// <summary>The new password is temporary, as for a new user.</summary>
@@ -76,63 +67,49 @@ public sealed class UserManagement(UsableDatabase database)
         var hash = Passwords.Hash(password);
         return ChangeAsync(
             id,
+            AuditAction.ResetPassword,
             user =>
             {
                 user.PasswordHash = hash;
                 user.MustChangePassword = true;
-                return Describe(AuditAction.ResetPassword, user, admin);
             },
-            endsSessions: true,
+            admin,
             cancellationToken);
     }
 
     public Task DisableAsync(Guid id, string admin, CancellationToken cancellationToken) =>
-        ChangeAsync(
-            id,
-            user =>
-            {
-                user.IsDisabled = true;
-                return Describe(AuditAction.DisableUser, user, admin);
-            },
-            endsSessions: true,
-            cancellationToken);
+        ChangeAsync(id, AuditAction.DisableUser, user => user.IsDisabled = true, admin, cancellationToken);
 
     public Task EnableAsync(Guid id, string admin, CancellationToken cancellationToken) =>
-        ChangeAsync(
-            id,
-            user =>
-            {
-                user.IsDisabled = false;
-                return Describe(AuditAction.EnableUser, user, admin);
-            },
-            endsSessions: false,
-            cancellationToken);
+        ChangeAsync(id, AuditAction.EnableUser, user => user.IsDisabled = false, admin, cancellationToken);
 
     /// <summary>Saves nothing if the user was like that already.</summary>
     private async Task ChangeAsync(
-        Guid id, Func<User, AuditEntry> change, bool endsSessions, CancellationToken cancellationToken)
+        Guid id, AuditAction action, Action<User> change, string admin, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.WaitForTurnAsync(Turn, cancellationToken);
         var user = await context.Users.SingleOrDefaultAsync(found => found.Id == id, cancellationToken)
             ?? throw new RefusedException(StatusCodes.Status404NotFound, "There is no such user.");
-        var entry = change(user);
+        var previousRole = user.Role;
+        change(user);
         if (context.ChangeTracker.HasChanges())
         {
             await ValidateAdminRemainsAsync(context, user, cancellationToken);
-            if (endsSessions)
+            if (action is AuditAction.DisableUser or AuditAction.ResetPassword)
             {
                 await context.Sessions.Where(session => session.UserId == id).ExecuteDeleteAsync(cancellationToken);
             }
 
-            context.Add(entry);
+            var detail = user.Role == previousRole ? null : $"{previousRole} to {user.Role}";
+            context.Add(Describe(action, user, admin, detail));
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
     }
 
-    private static AuditEntry Describe(AuditAction action, User user, string admin, string? detail = null) =>
+    private static AuditEntry Describe(AuditAction action, User user, string admin, string? detail) =>
         new()
         {
             Action = action,

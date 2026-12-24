@@ -14,7 +14,7 @@ const NO_ANSWER =
 export class ChangePassword {
   private readonly requests = inject(Requests);
 
-  /** An Admin chose the current password. */
+  /** Says that the password is temporary, so the user has to change it before going on. */
   readonly isRequired = input(false);
   readonly changed = output();
 

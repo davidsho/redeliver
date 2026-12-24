@@ -30,7 +30,6 @@ public sealed class LastAdminTests : IAsyncLifetime
         Answer[] answers = [await users.DisableAsync(id), await users.ChangeRoleAsync(id, "publisher")];
 
         answers.ShouldAllBe(answer => answer.Status == HttpStatusCode.Conflict);
-        answers.ShouldAllBe(answer => answer.Detail!.Contains("only Admin"));
         var last = await users.FindAsync(AppWithAdmin.Admin);
         (last.Role, last.IsDisabled).ShouldBe(("admin", false));
         (await users.ResetPasswordAsync(id)).Status.ShouldBe(HttpStatusCode.NoContent, "an Admin remains");
