@@ -33,13 +33,15 @@ public sealed class AppWithAdmin : IAsyncLifetime
             """);
 
     /// <summary>Stores a failure directly, for what no consumer could announce. The body is SQL.</summary>
-    public async Task<long> AddFailureAsync(string stream, string subject, string body = "'a'", string age = "0 days") =>
+    public async Task<long> AddFailureAsync(
+        string stream, string subject, string body = "'a'", string age = "0 days", byte[]? headers = null) =>
         long.Parse(
             (await Postgres.QueryAsync(
                 $"""
                 INSERT INTO "Failures"
-                    ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body")
-                VALUES (gen_random_uuid(), 'Terminated', '{stream}', 'consumer', 1, 1, now() - interval '{age}', '{subject}', {body})
+                    ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body", "Headers")
+                VALUES (gen_random_uuid(), 'Terminated', '{stream}', 'consumer', 1, 1, now() - interval '{age}', '{subject}', {body},
+                    {(headers is null ? "NULL" : $"decode('{Convert.ToHexString(headers)}', 'hex')")})
                 RETURNING "Id"
                 """)).Split('\n')[0],
             System.Globalization.CultureInfo.InvariantCulture);

@@ -106,6 +106,20 @@ public sealed class Services : IAsyncDisposable
         }
     }
 
+    /// <summary>Returns what the stream holds, oldest first.</summary>
+    public async Task<IReadOnlyList<StoredMessage>> ReadAllAsync(string stream)
+    {
+        var found = await JetStream.GetStreamAsync(stream, cancellationToken: Cancellation);
+        var messages = new List<StoredMessage>();
+        // The first is 0 in a stream that never had a message, and NATS has no message 0.
+        for (var sequence = Math.Max(1, found.Info.State.FirstSeq); sequence <= found.Info.State.LastSeq; sequence++)
+        {
+            messages.Add((await found.GetAsync(new StreamMsgGetRequest { Seq = sequence }, Cancellation)).Message);
+        }
+
+        return messages;
+    }
+
     /// <summary>Everything about a stream and its consumer that reading could change.</summary>
     public async Task<StreamPosition> ReadPositionAsync(string stream, string consumer)
     {

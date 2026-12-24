@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -14,11 +14,7 @@ import {
   throwError,
 } from 'rxjs';
 import { SessionEnded } from './session-ended';
-
-interface User {
-  username: string;
-  role: 'viewer' | 'operator' | 'publisher' | 'admin';
-}
+import { SignedInUser, User } from './signed-in-user';
 
 type Account = { state: 'setUp' } | { state: 'signIn' } | { state: 'signedIn'; user: User };
 
@@ -50,6 +46,8 @@ export class AccountPanel {
   readonly busy = signal(false);
 
   constructor() {
+    const signedIn = inject(SignedInUser);
+    effect(() => signedIn.user.set(this.user()));
     merge(this.reloads, inject(SessionEnded))
       .pipe(
         switchMap(() => this.load()),

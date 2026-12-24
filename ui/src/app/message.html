@@ -62,6 +62,9 @@
         <dd>{{ details.deliveries }}</dd>
       </dl>
       @if (answer.message; as message) {
+        @if (canReplay()) {
+          <app-replay [failure]="details" />
+        }
         <app-message-content
           [content]="message"
           [bodyUrl]="'/api/failures/' + details.id + '/body'"

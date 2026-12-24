@@ -37,6 +37,9 @@ public sealed class Failure
     public byte[]? Body { get; init; }
 
     public FailureStatus Status { get; init; }
+
+    /// <summary>Rises with every change, so that a change based on an earlier one can be refused.</summary>
+    public int Version { get; init; }
 }
 
 /// <summary>What has been done about a failure.</summary>

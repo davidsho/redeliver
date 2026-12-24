@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { switchMap } from 'rxjs';
 import { Requests } from './requests';
@@ -21,6 +21,8 @@ export class Receivers {
   /** Undefined until the answer for this failure. */
   protected readonly receivers = signal<Receiver[] | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
+  /** Whether it shows them, or why it can't. */
+  readonly isAnswered = computed(() => (this.receivers() ?? this.problem()) !== undefined);
 
   constructor() {
     toObservable(this.failureId)

@@ -1,12 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, WritableSignal } from '@angular/core';
-import { catchError, EMPTY, Observable } from 'rxjs';
+import { catchError, EMPTY, MonoTypeOperatorFunction, Observable } from 'rxjs';
 import { SessionEnded } from './session-ended';
 
 /** Longer than the server takes to notice that its database doesn't answer. */
 const MILLISECONDS_TO_ANSWER = 10000;
 
-/** Reads from the server for someone who is signed in. */
+/** Sends requests to the server for someone who is signed in. */
 @Injectable({ providedIn: 'root' })
 export class Requests {
   private readonly http = inject(HttpClient);
@@ -22,15 +22,32 @@ export class Requests {
     { params, isAutomatic }: { params?: Record<string, string>; isAutomatic?: boolean } = {},
   ): Observable<T> {
     const headers: Record<string, string> = isAutomatic ? { 'Redeliver-Automatic': 'true' } : {};
-    return this.http.get<T>(url, { params, headers, timeout: MILLISECONDS_TO_ANSWER }).pipe(
-      catchError((error: HttpErrorResponse) => {
-        if (error.status === 401) {
-          this.sessionEnded.next();
-        } else {
-          problem.set(error.error?.detail ?? "Redeliver didn't answer as expected.");
-        }
-        return EMPTY;
-      }),
-    );
+    return this.http
+      .get<T>(url, { params, headers, timeout: MILLISECONDS_TO_ANSWER })
+      .pipe(this.explain(problem, "Redeliver didn't answer as expected."));
+  }
+
+  /** Does the same for a change. If the server gives no reason, the problem is `noAnswer`. */
+  post<T>(
+    url: string,
+    body: object,
+    problem: WritableSignal<string | undefined>,
+    { timeout, noAnswer }: { timeout: number; noAnswer: string },
+  ): Observable<T> {
+    return this.http.post<T>(url, body, { timeout }).pipe(this.explain(problem, noAnswer));
+  }
+
+  private explain<T>(
+    problem: WritableSignal<string | undefined>,
+    noAnswer: string,
+  ): MonoTypeOperatorFunction<T> {
+    return catchError((error: HttpErrorResponse) => {
+      if (error.status === 401) {
+        this.sessionEnded.next();
+      } else {
+        problem.set(error.error?.detail ?? noAnswer);
+      }
+      return EMPTY;
+    });
   }
 }

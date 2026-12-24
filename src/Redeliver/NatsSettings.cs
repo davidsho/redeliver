@@ -1,5 +1,7 @@
 using NATS.Client.Core;
 
+using Redeliver.Failures;
+
 namespace Redeliver;
 
 /// <summary>Where NATS is and how to sign in to it, from environment variables.</summary>
@@ -29,6 +31,8 @@ public sealed record NatsSettings(string Url, string? CredentialsFile)
                 AuthOpts = NatsAuthOpts.Default with { CredsFile = CredentialsFile },
                 // Otherwise the client gives up for good when NATS refuses it twice, even if NATS would accept it later.
                 IgnoreAuthErrorAbort = true,
+                // The default would replace every character outside ASCII with a question mark.
+                HeaderEncoding = ReplayHeaders.Encoding,
                 LoggerFactory = loggerFactory
             });
         }

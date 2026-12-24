@@ -56,6 +56,13 @@ public sealed class FailureList(Browser browser)
         return JsonSerializer.Deserialize<IReadOnlyList<ReportedReceiver>>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
+    /// <summary>Replays the failure as it is now, as someone who has just opened it does.</summary>
+    public async Task<Answer> ReplayAsync(long id) => await ReplayAsync(id, (await OpenAsync(id)).Failure.Version);
+
+    /// <summary>Replays the failure as someone does who opened it when it had this version.</summary>
+    public Task<Answer> ReplayAsync(long id, int version) =>
+        browser.SendAsync(HttpMethod.Post, $"/api/failures/{id}/replay", new { version });
+
     /// <summary>Asks again until the answer is wanted or the time has passed. Returns the last one, to assert on.</summary>
     public async Task<ReportedFailures> WaitForAsync(Func<ReportedFailures, bool> isWanted, TimeSpan time)
     {
@@ -107,7 +114,8 @@ public sealed record ReportedFailure(
     DateTimeOffset AnnouncedAt,
     string? Subject,
     bool IsMessageAvailable,
-    string Status);
+    string Status,
+    int Version);
 
 public sealed record OpenedFailure(ReportedFailure Failure, ReportedMessage? Message);
 
