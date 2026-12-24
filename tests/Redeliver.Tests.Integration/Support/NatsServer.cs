@@ -67,6 +67,13 @@ public sealed class NatsServer : IAsyncDisposable
     public Task StopAsync() =>
         RunAsync($"rm {ArgumentsPath}; pkill nats-server; while pgrep nats-server; do sleep 0.1; done");
 
+    /// <summary>Gives NATS no chance to finish what it is doing.</summary>
+    public async Task KillAndRestartAsync(string arguments)
+    {
+        await RunAsync($"rm {ArgumentsPath}; pkill -KILL nats-server; while pgrep nats-server; do sleep 0.1; done");
+        await StartAsync(arguments);
+    }
+
     /// <summary>Leaves the process and its connections in place, but NATS no longer answers.</summary>
     public Task FreezeAsync() => RunAsync("pkill -STOP nats-server");
 
