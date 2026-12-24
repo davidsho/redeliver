@@ -28,6 +28,10 @@ dl {
   margin: 0 0 16px;
 }
 
+h3 + dl {
+  margin-top: 12px;
+}
+
 dt {
   color: var(--soft);
 }

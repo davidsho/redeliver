@@ -1,4 +1,12 @@
 /* Next to the shared list.css. */
+@media (width >= 900px) {
+  /* Its button is at the end of the toolbar. */
+  .times {
+    right: 0;
+    left: auto;
+  }
+}
+
 .times form {
   display: grid;
   gap: 6px;

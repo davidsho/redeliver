@@ -21,6 +21,7 @@ import { CurrentView } from './current-view';
   `,
   styles: `
     nav {
+      margin-bottom: 12px;
       padding: 0 16px;
     }
   `,
