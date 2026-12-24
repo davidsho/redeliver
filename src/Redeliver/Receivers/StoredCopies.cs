@@ -15,38 +15,33 @@ public static class StoredCopies
     {
         // NATS stores nothing more in a sealed stream.
         var open = streams.Where(stream => !stream.Sealed).ToList();
-        var found = new List<StoredCopy>();
-        foreach (var stream in open.Where(stream => SubjectFilter.MatchesAny(stream.Subjects ?? [], subject)))
-        {
-            Store(stream, subject, []);
-        }
+        return
+        [
+            .. open.Where(stream => SubjectFilter.MatchesAny(stream.Subjects ?? [], subject))
+                .SelectMany(stream => CopiesFrom(stream, subject, [], open))
+                .Distinct()
+        ];
+    }
 
-        return found;
-
-        void Store(StreamConfig stream, string arriving, IReadOnlyList<string> cameThrough)
-        {
-            // The stream's own rename comes after that of the copy.
-            var own = stream.SubjectTransform;
-            var copy = new StoredCopy(
-                stream.Name!, (own is null ? null : SubjectRename.Apply(own, arriving)) ?? arriving);
-            if (!found.Contains(copy))
-            {
-                found.Add(copy);
-                CopyFrom(copy, [.. cameThrough, copy.Stream]);
-            }
-        }
-
-        void CopyFrom(StoredCopy original, IReadOnlyList<string> cameThrough)
-        {
-            // Never back to a stream it came through, or a loop that renames the subject each time wouldn't end.
-            foreach (var stream in open.Where(stream => !cameThrough.Contains(stream.Name!)))
-            {
-                foreach (var copied in SourcesOf(stream).Select(source => Copy(source, original)).OfType<string>())
-                {
-                    Store(stream, copied, cameThrough);
-                }
-            }
-        }
+    /// <summary>Returns the copy this stream would store, then those of the streams that copy it from there.</summary>
+    private static IEnumerable<StoredCopy> CopiesFrom(
+        StreamConfig stream, string arriving, IReadOnlyList<string> cameThrough, IReadOnlyList<StreamConfig> streams)
+    {
+        // The stream's own rename comes after that of the copy.
+        var own = stream.SubjectTransform;
+        var copy = new StoredCopy(
+            stream.Name!, (own is null ? null : SubjectRename.Apply(own, arriving)) ?? arriving);
+        IReadOnlyList<string> path = [.. cameThrough, copy.Stream];
+        // Never back to a stream it came through, or a loop wouldn't end.
+        var further =
+            from next in streams
+            where !path.Contains(next.Name!)
+            from source in SourcesOf(next)
+            let copied = Copy(source, copy)
+            where copied is not null
+            from found in CopiesFrom(next, copied, path, streams)
+            select found;
+        return further.Prepend(copy);
     }
 
     private static IEnumerable<StreamSource> SourcesOf(StreamConfig stream) =>

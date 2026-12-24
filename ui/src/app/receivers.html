@@ -1,16 +1,17 @@
+@let list = receivers();
 <div role="status">
   @if (problem()) {
     <p class="bad">The receivers can't be shown</p>
     <p>{{ problem() }}</p>
-  } @else if (receivers() === undefined) {
+  } @else if (list === undefined) {
     <p class="quiet">Loading…</p>
-  } @else if (receivers()!.length === 0) {
+  } @else if (list.length === 0) {
     <p>No stream stores this subject, so no consumer would receive the message.</p>
   } @else {
     <p>If it were sent again, the message would go to:</p>
   }
 </div>
-@if (receivers()?.length) {
+@if (list?.length) {
   <table>
     <thead>
       <tr>
@@ -19,7 +20,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (receiver of receivers(); track receiver.stream) {
+      @for (receiver of list; track receiver.stream) {
         @for (consumer of receiver.consumers; track consumer) {
           <tr>
             <td>{{ receiver.stream }}</td>
