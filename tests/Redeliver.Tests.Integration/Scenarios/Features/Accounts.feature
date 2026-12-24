@@ -68,6 +68,22 @@ Feature: Accounts
               | 5        | 14      | refused |
               | 5        | 15      | allowed |
 
+    Rule: After 20 failed attempts from one address within 15 minutes, it must wait until those 15 minutes have passed
+
+        Scenario Outline: The right password after failed attempts from the same address
+            Given Redeliver has an Admin called "david"
+            When <failures> sign-ins from one address fail, each with another username
+            And <minutes> minutes pass
+            Then signing in as "david" from that address is <result>
+            And signing in as "david" with the right password is allowed
+
+            Examples:
+              | failures | minutes | result  |
+              | 19       | 0       | allowed |
+              | 20       | 0       | refused |
+              | 20       | 14      | refused |
+              | 20       | 15      | allowed |
+
     Rule: A temporary password must be changed before the user can do anything else
 
         Scenario: Signing in for the first time

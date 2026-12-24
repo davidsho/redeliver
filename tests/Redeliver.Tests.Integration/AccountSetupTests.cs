@@ -65,10 +65,13 @@ public sealed class AccountSetupTests
         await using var postgres = await PostgresServer.StartNewAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         var code = await app.ReadSetupCodeAsync();
-        using var browser = new Browser(app);
 
-        var answers = await Task.WhenAll(Enumerable.Range(1, 8)
-            .Select(number => browser.SetUpAsync(code, $"admin{number}", Password)));
+        // From different addresses, because those from one address take turns.
+        var answers = await Task.WhenAll(Enumerable.Range(1, 8).Select(async number =>
+        {
+            using var browser = new Browser(app);
+            return await browser.SetUpAsync(code, $"admin{number}", Password);
+        }));
 
         answers.Count(answer => answer.Status == HttpStatusCode.NoContent).ShouldBe(1);
         answers.Count(answer => answer.Status == HttpStatusCode.Conflict).ShouldBe(7);

@@ -14,7 +14,11 @@ namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>The real app, as Program.cs builds it, with a NATS server of its own.</summary>
 public sealed class RedeliverApp(
-    NatsServer nats, string credentialsFile = "", string postgres = PostgresServer.Unreachable, string retentionDays = "")
+    NatsServer nats,
+    string credentialsFile = "",
+    string postgres = PostgresServer.Unreachable,
+    string retentionDays = "",
+    bool isBehindProxy = false)
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -30,10 +34,14 @@ public sealed class RedeliverApp(
 
     public NatsServer Nats { get; } = nats;
 
+    /// <summary>Moves on only what Redeliver keeps in memory. PostgreSQL has a clock of its own.</summary>
+    public MovableClock Clock { get; } = new();
+
     public IReadOnlyList<FakeLogRecord> Log => Services.GetFakeLogCollector().GetSnapshot();
 
-    public static async Task<RedeliverApp> StartNewAsync(string postgres = PostgresServer.Unreachable) =>
-        new(await NatsServer.StartNewAsync(), postgres: postgres);
+    public static async Task<RedeliverApp> StartNewAsync(
+        string postgres = PostgresServer.Unreachable, bool isBehindProxy = false) =>
+        new(await NatsServer.StartNewAsync(), postgres: postgres, isBehindProxy: isBehindProxy);
 
     public async Task<ReportedConnections> ReadConnectionsAsync(CancellationToken cancellationToken = default)
     {
@@ -95,7 +103,15 @@ public sealed class RedeliverApp(
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);
+        // What ASPNETCORE_FORWARDEDHEADERS_ENABLED sets.
+        builder.UseSetting("FORWARDEDHEADERS_ENABLED", isBehindProxy.ToString());
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
+        builder.ConfigureServices(services =>
+        {
+            // First, because the address has to be known before anything reads or replaces it.
+            services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter, CallerAddress>());
+            services.AddSingleton<TimeProvider>(Clock);
+        });
     }
 
     private async Task<ReportedConnection> WaitForStateAsync(

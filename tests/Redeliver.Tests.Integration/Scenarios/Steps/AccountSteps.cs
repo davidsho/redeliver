@@ -72,6 +72,9 @@ public sealed class AccountSteps(AccountDriver accounts)
         }
     }
 
+    [When("{int} sign-ins from one address fail, each with another username")]
+    public Task WhenSignInsFromOneAddressFailAsync(int count) => accounts.FailToSignInFromOneAddressAsync(count);
+
     [When("{int} minutes pass")]
     public Task WhenMinutesPassAsync(int minutes) => accounts.LetMinutesPassAsync(minutes);
 
@@ -110,4 +113,8 @@ public sealed class AccountSteps(AccountDriver accounts)
     [Then("signing in as {string} with the right password is {word}")]
     public Task ThenSigningInWithTheRightPasswordIsAsync(string username, string result) =>
         accounts.AssertSignInAsync(username, isAllowed: result == "allowed");
+
+    [Then("signing in as {string} from that address is {word}")]
+    public Task ThenSigningInFromThatAddressIsAsync(string username, string result) =>
+        accounts.AssertSignInFromTheSameAddressAsync(username, isAllowed: result == "allowed");
 }

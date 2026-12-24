@@ -104,10 +104,12 @@ public sealed class SessionTests(AppWithAdmin fixture) : IClassFixture<AppWithAd
     [Fact]
     public async Task Many_guesses_at_the_same_time_get_no_more_than_five_tries()
     {
-        using var browser = new Browser(fixture.App);
-
-        var answers = await Task.WhenAll(Enumerable.Range(0, 20)
-            .Select(guess => browser.SignInAsync("guessed", $"guess number {guess}")));
+        // From different addresses, because those from one address take turns.
+        var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(async guess =>
+        {
+            using var browser = new Browser(fixture.App);
+            return await browser.SignInAsync("guessed", $"guess number {guess}");
+        }));
 
         answers.Count(answer => answer.Status == HttpStatusCode.Unauthorized).ShouldBe(5);
         answers.Count(answer => answer.Status == HttpStatusCode.TooManyRequests).ShouldBe(15);
