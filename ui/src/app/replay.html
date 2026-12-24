@@ -1,0 +1,46 @@
+@let status = failure().status;
+@if (isAsking()) {
+  <section aria-labelledby="replay-heading">
+    <h4 #heading id="replay-heading" tabindex="-1">Replay this message?</h4>
+    @if (status !== 'open') {
+      <p class="bad">
+        This failure was already {{ status }}. Replaying it sends the message again.
+      </p>
+    }
+    <app-receivers #receivers [failureId]="failure().id" />
+    <p>
+      This sends a new copy to every consumer listed, not only to the one that failed. The original
+      message stays in its stream if it is still there, so a work queue can then hold both.
+    </p>
+    <div class="actions">
+      <button
+        type="button"
+        class="main"
+        [disabled]="isSending() || !receivers.isAnswered()"
+        (click)="send()"
+      >
+        {{ isSending() ? 'Replaying…' : 'Replay now' }}
+      </button>
+      <button type="button" [disabled]="isSending()" (click)="close()">Cancel</button>
+    </div>
+  </section>
+} @else {
+  <button #start type="button" (click)="ask()">
+    {{ status === 'replayed' ? 'Replay again' : 'Replay' }}
+  </button>
+}
+<div class="result" role="status">
+  @if (stored(); as stored) {
+    <p class="good">Stored in {{ stored.stream }} at sequence {{ stored.sequence }}</p>
+    @if (!stored.isRecorded) {
+      <p>
+        Redeliver couldn't save this, so the failure doesn't show that it was replayed. Don't replay
+        it again.
+      </p>
+    }
+  }
+  @if (problem()) {
+    <p class="bad">The replay wasn't confirmed</p>
+    <p>{{ problem() }}</p>
+  }
+</div>

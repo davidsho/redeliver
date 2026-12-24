@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AccountPanel } from './account';
+import { SignedInUser } from './signed-in-user';
 
 const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 const DAVID = { username: 'david', role: 'admin' };
@@ -54,6 +55,7 @@ describe('AccountPanel', () => {
 
     expect(page().querySelector('form')).toBeNull();
     expect(fixture.componentInstance.user()).toEqual(DAVID);
+    expect(TestBed.inject(SignedInUser).user()).toEqual(DAVID);
   });
 
   it('creates the first Admin and signs them in', () => {

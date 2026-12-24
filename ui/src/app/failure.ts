@@ -10,6 +10,8 @@ export interface Failure {
   subject: string | null;
   isMessageAvailable: boolean;
   status: 'open' | 'replayed' | 'discarded';
+  /** Sent back with a change, to show what the user saw. */
+  version: number;
 }
 
 export function describeCause({ kind, reason }: Failure): string {

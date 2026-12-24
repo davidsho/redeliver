@@ -6,7 +6,9 @@ import { describeCause } from './failure';
 import { MessageContent } from './message-content';
 import { OpenedFailure } from './opened-failure';
 import { OpenedMessage } from './opened-message';
+import { Replay } from './replay';
 import { SectionPanel } from './section-panel';
+import { SignedInUser } from './signed-in-user';
 
 const COPY_LABEL = 'Copy link';
 const MILLISECONDS_TO_SAY_COPIED = 1500;
@@ -14,7 +16,7 @@ const MILLISECONDS_TO_SAY_COPIED = 1500;
 /** The section that shows one failure with its message, or one message of a stream. */
 @Component({
   selector: 'app-message',
-  imports: [DatePipe, MessageContent, RouterLink, SectionPanel, TitleCasePipe],
+  imports: [DatePipe, MessageContent, Replay, RouterLink, SectionPanel, TitleCasePipe],
   styleUrl: './message.css',
   templateUrl: './message.html',
 })
@@ -22,6 +24,7 @@ export class Message {
   private readonly view = inject(CurrentView);
   protected readonly failure = inject(OpenedFailure);
   protected readonly message = inject(OpenedMessage);
+  protected readonly canReplay = inject(SignedInUser).canReplay;
 
   protected readonly address = this.view.address;
   protected readonly kind = computed(() =>

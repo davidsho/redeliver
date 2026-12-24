@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, switchMap } from 'rxjs';
+import { EMPTY, startWith, Subject, switchMap } from 'rxjs';
 import { CurrentView } from './current-view';
 import { Failure } from './failure';
 import { LoadedFailures } from './loaded-failures';
@@ -19,6 +19,7 @@ export class OpenedFailure {
   private readonly requests = inject(Requests);
   private readonly view = inject(CurrentView);
   private readonly loaded = inject(LoadedFailures);
+  private readonly reloads = new Subject<void>();
 
   readonly id = computed(() => {
     const { view, id } = this.view.address();
@@ -45,11 +46,25 @@ export class OpenedFailure {
           this.problem.set(undefined);
           return id === undefined
             ? EMPTY
-            : this.requests.get<FailureWithMessage>(`/api/failures/${id}`, this.problem);
+            : this.reloads.pipe(
+                startWith(undefined),
+                switchMap(() =>
+                  this.requests.get<FailureWithMessage>(`/api/failures/${id}`, this.problem),
+                ),
+              );
         }),
         takeUntilDestroyed(),
       )
-      .subscribe((answer) => this.answer.set(answer));
+      .subscribe((answer) => {
+        this.problem.set(undefined);
+        this.answer.set(answer);
+      });
+  }
+
+  /** Shows what has become of it, also in the list. Until then, both stay as they are. */
+  reload(): void {
+    this.reloads.next();
+    this.loaded.reload();
   }
 
   /** Opens the failure if there is one. Back leaves out these steps. */

@@ -10,6 +10,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SectionName } from '../app/address';
 import { routes } from '../app/app.routes';
+import { SignedInUser, User } from '../app/signed-in-user';
 
 export const FAILURE = {
   id: 7,
@@ -23,6 +24,7 @@ export const FAILURE = {
   subject: 'orders.eu.paid',
   isMessageAvailable: true,
   status: 'open',
+  version: 0,
 };
 
 export const STORED = {
@@ -71,13 +73,14 @@ export class SignedInPage {
   static async open(
     address: string,
     letTimePass: (milliseconds: number) => Promise<unknown>,
-    { isNarrow = false } = {},
+    { isNarrow = false, role = 'operator' as User['role'] } = {},
   ): Promise<SignedInPage> {
     simulateLayout({ isNarrow });
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     });
     const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SignedInUser).user.set({ username: 'david', role });
     // The app does this when it starts, for Back to work.
     TestBed.inject(Router).setUpLocationChangeListener();
     const page = new SignedInPage(await RouterTestingHarness.create(address), http, letTimePass);

@@ -73,6 +73,9 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [When("the original message is deleted from {string}")]
     public Task WhenTheOriginalMessageIsDeletedAsync(string stream) => services.DeleteLastMessageAsync(stream);
 
+    [When("an Operator replays the failure")]
+    public Task WhenAnOperatorReplaysTheFailureAsync() => failures.ReplayAsOperatorAsync();
+
     [When("PostgreSQL comes back")]
     public Task WhenPostgresComesBackAsync() => database.StartPostgresAsync();
 
@@ -104,6 +107,15 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [Then("the failure shows that {string} in {string} would receive the message, and no other consumer")]
     public Task ThenTheFailureShowsWhoWouldReceiveTheMessageAsync(string consumer, string stream) =>
         failures.AssertOnlyReceiverAsync(stream, consumer);
+
+    [Then("{string} receives the same message again")]
+    public Task ThenReceivesTheSameMessageAgainAsync(string consumer) => services.AssertReceivesAgainAsync(consumer);
+
+    [Then("the original message is still in {string}")]
+    public Task ThenTheOriginalMessageIsStillInAsync(string stream) => services.AssertStillStoredAsync(stream);
+
+    [Then("the failure is no longer open, but replayed")]
+    public Task ThenTheFailureIsReplayedAsync() => failures.AssertReplayedAsync();
 
     [Then("it shows only the failure of the message sent to {string}")]
     public void ThenItShowsOnlyTheFailureOfTheMessageSentTo(string subject) => failures.AssertFilteredTo(subject);

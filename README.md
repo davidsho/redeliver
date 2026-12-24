@@ -2,9 +2,9 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it if it were sent again, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet replay or discard a failure, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet discard a failure, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
-Redeliver shows the messages your consumers failed to process, without changes to your services. It will also let you send them again. It doesn't manage servers, streams or consumers.
+Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
 ## Run it
 
@@ -120,6 +120,17 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 - **It can't show everyone.** Plain subscribers, receivers outside this NATS account or JetStream domain, and streams fed by another stream's `republish` setting are not listed.
 - **It shows an error rather than an incomplete list**, such as when NATS can't describe a stream whose servers are down. A stream that renames subjects with a function other than `wildcard` and `partition` gives an error too.
 
+### Replay a failed message
+
+An Operator, Publisher or Admin can choose **Replay** above a failure's message. It shows the receivers, and sends nothing until you choose **Replay now**.
+
+- **It goes to every consumer listed**, not only to the one that failed, so your services should be able to handle a message twice.
+- **Success means JetStream confirmed it.** The page shows the new stream and sequence, and the failure becomes **Replayed**. Otherwise it stays as it was, and the page says why. If no confirmation arrives in time, the message may or may not have been stored, so look for it before you try again.
+- **The original stays in its stream** if it is still there. A work queue can then hold both.
+- **The body and subject are unchanged.** Headers that start with `Nats-` get an `Original-` prefix, such as `Original-Nats-Msg-Id`, because NATS would act on them again. If your service uses `Nats-Msg-Id` to spot duplicates, make it check `Original-Nats-Msg-Id` too.
+- **Some subjects are always refused**: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own stream.
+- **Each replay is recorded** in the database with who, when, the failure, the subject and the result. If it can't be recorded, nothing is sent.
+
 ### Browse the messages in a stream
 
 Choose a stream, then switch the middle section from **Failures** to **Messages**. To find a stream without failures, untick **With failures** first.
@@ -137,6 +148,7 @@ If you limit what Redeliver's NATS user may do, allow at least:
 | Allow | Subjects |
 |---|---|
 | Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.LIST`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.LIST.*`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
+| Publish, to replay | The subjects of the messages you want to replay, such as `orders.>`. Without this, NATS drops a replay, and Redeliver can only say that it wasn't confirmed |
 | Subscribe | `_INBOX.>` |
 
 ### The database
@@ -151,7 +163,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It holds usernames and a record of who signed in. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in and who replayed what. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 

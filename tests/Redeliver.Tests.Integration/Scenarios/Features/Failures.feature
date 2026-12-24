@@ -62,6 +62,16 @@ Feature: Failures
             And "billing" has terminated a message, which is in the list
             Then the failure shows that "billing" in "ORDERS" would receive the message, and no other consumer
 
+    Rule: An Operator can replay a failure, which sends its message again
+
+        Scenario: The consumer receives the message again
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When an Operator replays the failure
+            Then "billing" receives the same message again
+            And the original message is still in "ORDERS"
+            And the failure is no longer open, but replayed
+
     Rule: Failures announced while Redeliver can't save them appear later, each once
 
         Scenario: PostgreSQL is down

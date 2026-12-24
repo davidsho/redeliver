@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
-/// <summary>Reads the list of failures as a signed-in Viewer.</summary>
+/// <summary>Reads the list of failures as a signed-in Viewer, and replays them as an Operator.</summary>
 public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres) : IDisposable
 {
     private readonly Browser _browser = new(app);
@@ -56,6 +56,19 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres)
         var receiver = (await List.ReadReceiversAsync(failure.Id)).ShouldHaveSingleItem();
         receiver.Stream.ShouldBe(stream);
         receiver.Consumers.ShouldBe([consumer]);
+    }
+
+    public async Task ReplayAsOperatorAsync()
+    {
+        await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Operator' """);
+        var answer = await List.ReplayAsync((await List.ReadAsync()).Failures.ShouldHaveSingleItem().Id);
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+    }
+
+    public async Task AssertReplayedAsync()
+    {
+        (await List.ReadAsync("?status=open")).Failures.ShouldBeEmpty();
+        (await List.ReadAsync("?status=replayed")).Failures.ShouldHaveSingleItem();
     }
 
     public async Task AssertOpensWithoutMessageAsync()
