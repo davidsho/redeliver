@@ -55,14 +55,13 @@ public sealed record AuditFilter(string? Username, string? Action, DateTimeOffse
     /// </summary>
     private AuditAction? ReadAction()
     {
-        var actions = Enum.GetValues<AuditAction>()
-            .Where(action => action.ToString().Equals(Action, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (!string.IsNullOrEmpty(Action) && actions.Count == 0)
+        var found = Enum.GetValues<AuditAction>().Cast<AuditAction?>()
+            .FirstOrDefault(action => action.ToString()!.Equals(Action, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(Action) && found is null)
         {
             throw new RefusedException(StatusCodes.Status400BadRequest, "There is no such action.");
         }
 
-        return actions.Count == 0 ? null : actions[0];
+        return found;
     }
 }
