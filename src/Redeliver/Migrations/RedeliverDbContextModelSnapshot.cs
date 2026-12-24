@@ -85,12 +85,21 @@ namespace Redeliver.Migrations
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Detail")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("FailureId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("NormalisedUsername")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Result")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Subject")
                         .HasColumnType("text");
 
                     b.Property<string>("Username")
@@ -154,6 +163,9 @@ namespace Redeliver.Migrations
 
                     b.Property<string>("Subject")
                         .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Net.Mime;
+using System.Security.Claims;
 
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,8 @@ public static class FailureEndpoints
         failure.AnnouncedAt,
         failure.Subject,
         failure.Subject != null,
-        failure.Status);
+        failure.Status,
+        failure.Version);
 
     private static readonly Func<Failure, ListedFailure> ToListed = Listed.Compile();
 
@@ -36,6 +38,11 @@ public static class FailureEndpoints
         app.MapGet("/api/failures/{id:long}", OpenAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}/body", DownloadBodyAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}/receivers", FindReceiversAsync).RequireRole(Role.Viewer);
+        app.MapPost(
+            "/api/failures/{id:long}/replay",
+            (long id, ReplayRequest request, ClaimsPrincipal user, Replays replays, CancellationToken cancellationToken) =>
+                replays.ReplayAsync(id, request.Version, user.Identity!.Name!, cancellationToken))
+            .RequireRole(Role.Operator);
     }
 
     /// <summary>Returns the newest failures that match, or the newest that are older than the one with the given ID.</summary>
@@ -51,7 +58,7 @@ public static class FailureEndpoints
         // Read first, and nothing newer is listed, so that a failure saved meanwhile counts as new and isn't missed.
         // Capture saves one failure at a time, so none with a lower ID can appear later.
         var lastId = await context.Failures.MaxAsync(failure => (long?)failure.Id, cancellationToken) ?? 0;
-        var matching = filter.Apply(KeptIn(context, settings)).Where(failure => failure.Id <= lastId);
+        var matching = filter.Apply(KeptFailures.In(context, settings)).Where(failure => failure.Id <= lastId);
         var older = matching;
         if (before is not null)
         {
@@ -88,7 +95,7 @@ public static class FailureEndpoints
     {
         await using var context = await database.OpenAsync(cancellationToken);
         // One query for both, because every open page asks this every few seconds.
-        var counts = await filter.Apply(KeptIn(context, settings))
+        var counts = await filter.Apply(KeptFailures.In(context, settings))
             .GroupBy(_ => 1)
             .Select(all => new { All = all.Count(), New = all.Count(failure => failure.Id > after) })
             .SingleOrDefaultAsync(cancellationToken);
@@ -100,7 +107,7 @@ public static class FailureEndpoints
         UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
-        return await KeptIn(context, settings)
+        return await KeptFailures.In(context, settings)
             .Where(failure => failure.Status == FailureStatus.Open)
             .GroupBy(failure => new { failure.Stream, failure.Consumer })
             .Select(open => new ConsumerFailures(open.Key.Stream, open.Key.Consumer, open.Count()))
@@ -110,7 +117,7 @@ public static class FailureEndpoints
     private static async Task<OpenedFailure> OpenAsync(
         long id, UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)
     {
-        var failure = await FindAsync(id, database, settings, cancellationToken);
+        var failure = await KeptFailures.FindAsync(id, database, settings, cancellationToken);
         return new OpenedFailure(
             ToListed(failure),
             failure.Subject is null ? null : MessageContent.From(failure.Headers, failure.Body));
@@ -120,9 +127,9 @@ public static class FailureEndpoints
     private static async Task<FileContentHttpResult> DownloadBodyAsync(
         long id, UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)
     {
-        var failure = await FindAsync(id, database, settings, cancellationToken);
+        var failure = await KeptFailures.FindAsync(id, database, settings, cancellationToken);
         return failure.Subject is null
-            ? throw MessageNotAvailable()
+            ? throw KeptFailures.MessageNotAvailable()
             : TypedResults.File(failure.Body ?? [], MediaTypeNames.Application.Octet, $"failure-{id}-body");
     }
 
@@ -134,29 +141,8 @@ public static class FailureEndpoints
         ReceiverFinder receivers,
         CancellationToken cancellationToken)
     {
-        var failure = await FindAsync(id, database, settings, cancellationToken);
-        return await receivers.FindAsync(failure.Subject ?? throw MessageNotAvailable(), cancellationToken);
-    }
-
-    private static RefusedException MessageNotAvailable() =>
-        new(StatusCodes.Status404NotFound, "The message is no longer available.");
-
-    private static async Task<Failure> FindAsync(
-        long id, UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)
-    {
-        await using var context = await database.OpenAsync(cancellationToken);
-        return await KeptIn(context, settings).AsNoTracking()
-                .SingleOrDefaultAsync(failure => failure.Id == id, cancellationToken)
-            ?? throw new RefusedException(
-                StatusCodes.Status404NotFound,
-                $"There is no such failure. Failures are deleted after {settings.Retention.TotalDays} days.");
-    }
-
-    /// <summary>Leaves out those past their time, which are deleted only every so often.</summary>
-    private static IQueryable<Failure> KeptIn(RedeliverDbContext context, FailureSettings settings)
-    {
-        var oldest = DateTimeOffset.UtcNow - settings.Retention;
-        return context.Failures.Where(failure => failure.AnnouncedAt > oldest);
+        var failure = await KeptFailures.FindAsync(id, database, settings, cancellationToken);
+        return await receivers.FindAsync(failure.Subject ?? throw KeptFailures.MessageNotAvailable(), cancellationToken);
     }
 }
 
@@ -172,7 +158,10 @@ public sealed record FailureChanges(CaptureStatus Capture, int Count, int New);
 /// <summary>Two streams can each have a consumer of the same name, so the stream is part of which consumer it is.</summary>
 public sealed record ConsumerFailures(string Stream, string Consumer, int Count);
 
-/// <summary>A failure without its message. The subject is null if the message is no longer available.</summary>
+/// <summary>
+/// A failure without its message. The subject is null if the message is no longer available. Whoever changes the failure
+/// sends back the version, to show what they saw.
+/// </summary>
 public sealed record ListedFailure(
     long Id,
     FailureKind Kind,
@@ -184,7 +173,8 @@ public sealed record ListedFailure(
     DateTimeOffset AnnouncedAt,
     string? Subject,
     bool IsMessageAvailable,
-    FailureStatus Status);
+    FailureStatus Status,
+    int Version);
 
 /// <summary>The message is null if it is no longer available.</summary>
 public sealed record OpenedFailure(ListedFailure Failure, MessageContent? Message);

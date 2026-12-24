@@ -17,14 +17,24 @@ public sealed class AuditEntry
 
     public required string NormalisedUsername { get; init; }
 
+    /// <summary>What it was about, if a failure. The failure is deleted before this entry is.</summary>
+    public long? FailureId { get; init; }
+
+    /// <summary>Where a message was sent, if one was.</summary>
+    public string? Subject { get; init; }
+
     public AuditResult Result { get; set; } = AuditResult.Unknown;
+
+    /// <summary>More about the result, such as where a message was stored or why it wasn't.</summary>
+    public string? Detail { get; set; }
 }
 
 public enum AuditAction
 {
     SetUp,
     SignIn,
-    SignOut
+    SignOut,
+    Replay
 }
 
 public enum AuditResult
@@ -34,9 +44,15 @@ public enum AuditResult
 
     Succeeded,
 
-    /// <summary>The password or setup code was wrong.</summary>
+    /// <summary>The password or setup code was wrong, or a message was certainly not stored.</summary>
     Failed,
 
-    /// <summary>It wasn't tried: there were too many failed attempts, or an Admin already exists.</summary>
-    Refused
+    /// <summary>
+    /// It wasn't tried: there were too many failed attempts, an Admin already exists, or messages mustn't be sent to
+    /// that subject.
+    /// </summary>
+    Refused,
+
+    /// <summary>A message was sent, but JetStream didn't say whether it was stored.</summary>
+    Unconfirmed
 }

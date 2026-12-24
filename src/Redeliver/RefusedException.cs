@@ -1,7 +1,7 @@
 namespace Redeliver;
 
 /// <summary>Redeliver won't do what was asked. The message is shown to the user.</summary>
-public sealed class RefusedException(int statusCode, string message) : Exception(message)
+public class RefusedException(int statusCode, string message) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
 

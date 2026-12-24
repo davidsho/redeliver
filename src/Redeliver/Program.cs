@@ -45,6 +45,8 @@ try
     builder.Services.AddSingleton<PendingAnnouncements>();
     builder.Services.AddSingleton<OriginalMessages>();
     builder.Services.AddSingleton<ReceiverFinder>();
+    builder.Services.AddSingleton<ReplaySender>();
+    builder.Services.AddSingleton<Replays>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
     builder.Services.AddHostedService<FailureExpiry>();
