@@ -27,21 +27,21 @@ internal static class Passwords
 
     public static string Hash(string password) => Hasher.HashPassword(NoUser, password);
 
-    /// <summary>
-    /// Takes as long when there is no such user, and so no hash, so that the time doesn't reveal which usernames exist.
-    /// </summary>
-    public static async Task<bool> MatchesAsync(string? hash, string password, CancellationToken cancellationToken)
+    /// <summary>Waits until <see cref="Matches"/> may be called. Dispose what it returns to let the next one in.</summary>
+    public static async Task<IDisposable> WaitForTurnAsync(CancellationToken cancellationToken)
     {
         await Turns.WaitAsync(cancellationToken);
-        try
-        {
-            var result = Hasher.VerifyHashedPassword(NoUser, hash ?? HashOfNoPassword, password);
-            return hash is not null && result != PasswordVerificationResult.Failed;
-        }
-        finally
-        {
-            Turns.Release();
-        }
+        return new Turn();
+    }
+
+    /// <summary>
+    /// Takes as long when there is no such user, and so no hash, so that the time doesn't reveal which usernames exist.
+    /// Call it only during a turn from <see cref="WaitForTurnAsync"/>, or nothing limits how many processors it takes.
+    /// </summary>
+    public static bool Matches(string? hash, string password)
+    {
+        var result = Hasher.VerifyHashedPassword(NoUser, hash ?? HashOfNoPassword, password);
+        return hash is not null && result != PasswordVerificationResult.Failed;
     }
 
     public static void ValidateNew(string password)
@@ -66,4 +66,9 @@ internal static class Passwords
 
     /// <summary>An emoji is one character to the person typing it, but two in a string's length.</summary>
     private static int CountCharacters(string password) => password.EnumerateRunes().Count();
+
+    private sealed class Turn : IDisposable
+    {
+        public void Dispose() => Turns.Release();
+    }
 }

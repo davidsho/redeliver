@@ -9,18 +9,25 @@ public static class AccountEndpoints
         app.MapGet("/api/setup", async (AdminSetup setup, CancellationToken cancellationToken) =>
             new SetupStatus(await setup.IsNeededAsync(cancellationToken))).AllowAnonymous();
 
-        app.MapPost("/api/setup", async (
-            SetupRequest request, AdminSetup setup, CancellationToken cancellationToken) =>
-        {
-            await setup.CreateFirstAdminAsync(
-                request.Code.Trim(), request.Username.Trim(), request.Password, cancellationToken);
-            return TypedResults.NoContent();
-        }).AllowAnonymous();
+        app.MapPost("/api/setup", (
+            SetupRequest request, AdminSetup setup, CallerLimit callers, HttpContext context, CancellationToken cancellationToken) =>
+            callers.TakeTurnAsync(
+                context.Connection.RemoteIpAddress,
+                async attempt =>
+                {
+                    await setup.CreateFirstAdminAsync(
+                        request.Code.Trim(), request.Username.Trim(), request.Password, attempt, cancellationToken);
+                    return TypedResults.NoContent();
+                },
+                cancellationToken)).AllowAnonymous();
 
         app.MapPost("/api/session", async (
-            SignInRequest request, Sessions sessions, HttpContext context, CancellationToken cancellationToken) =>
+            SignInRequest request, Sessions sessions, CallerLimit callers, HttpContext context, CancellationToken cancellationToken) =>
         {
-            var (token, user) = await sessions.SignInAsync(request.Username.Trim(), request.Password, cancellationToken);
+            var (token, user) = await callers.TakeTurnAsync(
+                context.Connection.RemoteIpAddress,
+                attempt => sessions.SignInAsync(request.Username.Trim(), request.Password, attempt, cancellationToken),
+                cancellationToken);
             context.Response.Cookies.Append(SessionAuthentication.CookieName, token, CookieOptionsFor(context));
             return new SignedInUser(user.Username, user.Role, user.MustChangePassword);
         }).AllowAnonymous();

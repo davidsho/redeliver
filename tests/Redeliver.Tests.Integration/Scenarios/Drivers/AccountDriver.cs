@@ -16,6 +16,8 @@ public sealed class AccountDriver(RedeliverApp app, PostgresServer postgres) : I
     private readonly Browser _browser = new(app);
     /// <summary>The Admin works at the same time as the user, so not in the same browser.</summary>
     private readonly Browser _admin = new(app);
+    /// <summary>Someone at another address than the user and the Admin.</summary>
+    private readonly Browser _stranger = new(app);
     private readonly List<Answer> _failures = [];
 
     private Answer? _setup;
@@ -88,13 +90,25 @@ public sealed class AccountDriver(RedeliverApp app, PostgresServer postgres) : I
     public async Task FailToSignInAsync(string username) =>
         _failures.Add(await _browser.SignInAsync(username, WrongPassword));
 
-    /// <summary>Makes everything recorded so far that much older.</summary>
-    public Task LetMinutesPassAsync(int minutes) =>
-        postgres.QueryAsync(
+    public async Task FailToSignInFromOneAddressAsync(int times)
+    {
+        for (var attempt = 0; attempt < times; attempt++)
+        {
+            (await _stranger.SignInAsync($"nobody{attempt}", WrongPassword)).Status
+                .ShouldBe(HttpStatusCode.Unauthorized, "The sign-in should have failed because of the password");
+        }
+    }
+
+    /// <summary>Makes everything recorded so far that much older, and moves the app's clock on.</summary>
+    public Task LetMinutesPassAsync(int minutes)
+    {
+        app.Clock.Advance(TimeSpan.FromMinutes(minutes));
+        return postgres.QueryAsync(
             $"""
             UPDATE "Sessions" SET "LastUsedAt" = "LastUsedAt" - interval '{minutes} minutes';
             UPDATE "AuditEntries" SET "At" = "At" - interval '{minutes} minutes';
             """);
+    }
 
     public Task UseTheSessionAsync() => _browser.ReadSessionAsync();
 
@@ -133,16 +147,22 @@ public sealed class AccountDriver(RedeliverApp app, PostgresServer postgres) : I
         _failures.Select(answer => answer.Detail).Distinct().ShouldHaveSingleItem().ShouldNotBeNullOrEmpty();
     }
 
-    public async Task AssertSignInAsync(string username, bool isAllowed) =>
-        (await _browser.SignInAsync(username, Password)).Status.ShouldBe(
-            isAllowed ? HttpStatusCode.OK : HttpStatusCode.TooManyRequests,
-            $"Signing in with the right password should be {(isAllowed ? "allowed" : "refused")}");
+    public Task AssertSignInAsync(string username, bool isAllowed) => AssertSignInAsync(_browser, username, isAllowed);
+
+    public Task AssertSignInFromTheSameAddressAsync(string username, bool isAllowed) =>
+        AssertSignInAsync(_stranger, username, isAllowed);
 
     public void Dispose()
     {
         _browser.Dispose();
         _admin.Dispose();
+        _stranger.Dispose();
     }
+
+    private static async Task AssertSignInAsync(Browser browser, string username, bool isAllowed) =>
+        (await browser.SignInAsync(username, Password)).Status.ShouldBe(
+            isAllowed ? HttpStatusCode.OK : HttpStatusCode.TooManyRequests,
+            $"Signing in with the right password should be {(isAllowed ? "allowed" : "refused")}");
 
     private async Task ChangeUserAsync(string admin, string username, Func<UserList, Guid, Task<Answer>> change)
     {

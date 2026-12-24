@@ -30,7 +30,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 11. A replay or edited copy keeps every header. Those starting with `Nats-` are renamed with an `Original-` prefix, such as `Original-Nats-Msg-Id`, and all others are unchanged. If the `Original-` header already exists from an earlier replay, its value is kept.
 12. Discarding marks the failure as discarded. The original message is not touched.
 13. Subjects starting with `$` or `_INBOX.`, and the app's own streams, must be refused for every kind of send.
-14. Every replay, discard, publish, sign-in and user change is recorded with who, what, when and the result. The attempt is recorded before the action, and its result afterwards. If the attempt can't be recorded, the action must not happen. If the app stops in between, the result is shown as unknown.
+14. Every replay, discard, publish, sign-in and user change is recorded with who, what, when and the result. The attempt is recorded before the action, and its result afterwards. If the attempt can't be recorded, the action must not happen. If the app stops in between, the result is shown as unknown. Sign-in and setup attempts refused because too many from the same address have failed are not recorded one by one. The app's log says once when it starts refusing an address.
 15. On first start, a one-time code in the container log creates the first Admin. There is no default password.
 16. The server checks the role on every request. Each role includes the one before it:
 

@@ -39,6 +39,8 @@ try
     builder.Services.AddSingleton<DatabaseCheck>();
     builder.Services.AddHostedService<DatabasePreparation>();
     builder.Services.AddSingleton<UsableDatabase>();
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<CallerLimit>();
     builder.Services.AddSingleton<SetupCodeIssuer>();
     builder.Services.AddHostedService(services => services.GetRequiredService<SetupCodeIssuer>());
     builder.Services.AddSingleton<AdminSetup>();

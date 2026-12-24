@@ -11,7 +11,8 @@ public sealed class AdminSetup(UsableDatabase database, SetupCodeIssuer setupCod
         return !await HasAdminAsync(context, cancellationToken);
     }
 
-    public async Task CreateFirstAdminAsync(string code, string username, string password, CancellationToken cancellationToken)
+    public async Task CreateFirstAdminAsync(
+        string code, string username, string password, CallerAttempt callerAttempt, CancellationToken cancellationToken)
     {
         Usernames.Validate(username);
         Passwords.ValidateNew(password);
@@ -24,6 +25,7 @@ public sealed class AdminSetup(UsableDatabase database, SetupCodeIssuer setupCod
             NormalisedUsername = Usernames.Normalise(username)
         };
         context.Add(attempt);
+        callerAttempt.CountsAsFailed = true;
         await context.SaveChangesAsync(cancellationToken);
 
         // Only one at a time, because two requests could otherwise both find that there is no Admin.
@@ -52,6 +54,7 @@ public sealed class AdminSetup(UsableDatabase database, SetupCodeIssuer setupCod
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         ValidateSucceeded(attempt.Result);
+        callerAttempt.CountsAsFailed = false;
     }
 
     private static Task<bool> HasAdminAsync(RedeliverDbContext context, CancellationToken cancellationToken) =>
