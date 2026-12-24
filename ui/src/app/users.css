@@ -34,7 +34,7 @@ p:empty {
 }
 
 table {
-  min-width: 720px;
+  min-width: 780px;
 }
 
 .line {
@@ -42,6 +42,12 @@ table {
   gap: 8px;
 }
 
+/* The others would take its space, and break even short names. */
+th:first-child {
+  min-width: 9rem;
+}
+
 .reset {
+  max-width: 22rem;
   margin-top: 12px;
 }
