@@ -70,6 +70,8 @@ catch (InvalidSettingException problem)
     return 1;
 }
 
+app.Logger.LogVersion();
+
 app.UseExceptionHandler();
 app.RefuseChangesFromOtherSites();
 app.UseDefaultFiles();
