@@ -2,16 +2,50 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, find a failed message and read it, and see whether it can reach NATS and its database.
+**Status:** early development. So far you can sign in, find a failed message and read it, and see whether it can reach NATS and its database. You can't yet replay or discard a failure, browse other messages, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services. It will also let you send them again. It doesn't manage servers, streams or consumers.
 
 ## Run it
 
-You need Docker. This builds Redeliver and starts it next to PostgreSQL and a NATS server with JetStream:
+You need Docker, but not this repository. Save this as `compose.yaml` in an empty folder. It starts Redeliver next to PostgreSQL and a NATS server with JetStream:
+
+```yaml
+services:
+  nats:
+    image: nats:2.15
+    command: ["--jetstream", "--store_dir", "/data"]
+    volumes:
+      - nats-data:/data
+
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: redeliver
+      POSTGRES_PASSWORD: redeliver
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+  redeliver:
+    image: ghcr.io/davidsho/redeliver:latest
+    environment:
+      NATS_URL: nats://nats:4222
+      POSTGRES_CONNECTION_STRING: Host=postgres;Database=redeliver;Username=redeliver;Password=redeliver
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - nats
+      - postgres
+
+volumes:
+  nats-data:
+  postgres-data:
+```
+
+In that folder, run:
 
 ```bash
-docker compose up --build
+docker compose up
 ```
 
 Then open <http://localhost:8080>. Only your own machine can reach it, because passwords would otherwise cross the network unencrypted.
@@ -27,6 +61,18 @@ docker compose logs redeliver | grep "setup code"
 - Passwords need at least 12 characters.
 - After 5 failed attempts for a username within 15 minutes, nobody can sign in with it until those 15 minutes have passed.
 - A session ends after 8 hours without use.
+
+### Choose a version
+
+`latest` is the newest version. To stay on one version, put its number in the image's address instead, such as `ghcr.io/davidsho/redeliver:0.1.0`. A published version never changes. The [releases](https://github.com/davidsho/redeliver/releases) say what changed in each.
+
+**Versions that start with 0 may change in breaking ways.** From 1.0.0, a breaking change always raises the first number.
+
+To upgrade, [back up the database](#the-database), then change the number if you chose one, and run:
+
+```bash
+docker compose pull && docker compose up
+```
 
 ### Let others reach it
 
@@ -92,7 +138,13 @@ You need .NET 10, Node 22 (22.22.3 or later) and Docker. One command builds, lin
 ./verify.sh
 ```
 
-CI also builds the container image, starts `compose.yaml` and checks that Redeliver connects to both servers.
+To run your own changes, this builds Redeliver from source and starts it next to both servers:
+
+```bash
+docker compose up --build
+```
+
+CI does the same, and checks that Redeliver connects to both.
 
 The tests start their own servers in containers, NATS 2.15 and PostgreSQL 19 unless you choose others:
 
@@ -111,6 +163,23 @@ NATS_URL=nats://localhost:4222 POSTGRES_CONNECTION_STRING=Host=localhost dotnet 
 ```
 
 The server is in `src/`, the Angular UI in `ui/` and the tests in `tests/`. The server serves the built UI, so build the UI before running the server's tests on their own. [How the scenarios work](tests/Redeliver.Tests.Integration/Scenarios/README.md) explains the Reqnroll tests.
+
+### PR titles and releases
+
+A PR's title sets the version, so a check makes sure it follows [Conventional Commits](https://www.conventionalcommits.org/), such as `feat: add dark mode` or `fix(ui): show the whole subject`. Merging the PR publishes the version it calls for:
+
+| Title | Version | After 0.2.3 | After 1.2.3 |
+|---|---|---|---|
+| `fix:` | Patch | 0.2.4 | 1.2.4 |
+| `feat:` | Minor | 0.3.0 | 1.3.0 |
+| Any type with `!`, such as `feat!:` or `chore(api)!:` | Major | 1.0.0 | 2.0.0 |
+| `perf:`, `docs:`, `ci:`, `test:`, `chore:`, `refactor:`, `build:`, `style:`, `revert:` | None. It goes out with the next release | | |
+
+- **A `BREAKING CHANGE: ...` line in a commit message** does the same as `!`, and the release notes show its text.
+- **PRs are merged only by squashing**, because the squashed commit takes the PR's title, which sets the version.
+- **If a release fails**, run its failed jobs again in GitHub Actions. That finishes the same version.
+
+The rules and steps are in [.github/release](.github/release). Its `project` folder holds everything that only Redeliver needs.
 
 ## Licence
 
