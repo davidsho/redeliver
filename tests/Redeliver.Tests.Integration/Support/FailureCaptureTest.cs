@@ -1,0 +1,131 @@
+using System.Net;
+
+using Shouldly;
+
+using Xunit;
+
+namespace Redeliver.Tests.Integration.Support;
+
+/// <summary>
+/// Starts and stops the app while its servers carry on. Each test has servers of its own, and the tests are split over
+/// several classes because only different classes run at the same time.
+/// </summary>
+public abstract class FailureCaptureTest : IAsyncLifetime
+{
+    private const string Terminations = "$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.>";
+    protected const string OwnStream = "REDELIVER_FAILURES";
+
+    protected NatsServer Nats { get; private set; } = null!;
+
+    protected PostgresServer Postgres { get; private set; } = null!;
+
+    protected Services Services { get; set; } = null!;
+
+    protected Browser? Browser { get; private set; }
+
+    protected FailureList List => new(Browser!);
+
+    private RedeliverApp? App { get; set; }
+
+    protected static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        Nats = await NatsServer.StartNewAsync();
+        Postgres = await PostgresServer.StartNewAsync();
+        Services = new Services(Nats);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAppAsync();
+        await Services.DisposeAsync();
+        await Nats.DisposeAsync();
+        await Postgres.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    protected async Task StartAppAsync(string retentionDays = "", string captureState = "running")
+    {
+        App = new RedeliverApp(Nats, postgres: Postgres.ConnectionString, retentionDays: retentionDays);
+        Browser = new Browser(App);
+        (await App.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+        if ((await Browser.ReadSetupAsync()).Read("needed") == "True")
+        {
+            await Browser.SetUpAsync(await App.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
+        }
+
+        (await Browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password)).Status.ShouldBe(HttpStatusCode.OK);
+        (await List.WaitForCaptureStateAsync(captureState)).Capture.State.ShouldBe(captureState);
+    }
+
+    protected async Task StopAppAsync()
+    {
+        Browser?.Dispose();
+        if (App is not null)
+        {
+            await App.StopAsync();
+        }
+    }
+
+    protected async Task RestartAppAsync(string retentionDays = "")
+    {
+        await StopAppAsync();
+        await StartAppAsync(retentionDays);
+    }
+
+    /// <summary>Creates the stream again if there is one.</summary>
+    protected async Task CreateOrdersAsync()
+    {
+        await Services.CreateStreamAsync("ORDERS");
+        await Services.AddConsumerAsync("ORDERS", "billing");
+    }
+
+    protected async Task TerminateAsync(int count)
+    {
+        for (var message = 0; message < count; message++)
+        {
+            await Services.PublishAsync("ORDERS.created", [1]);
+            await Services.TerminateNextAsync("ORDERS", "billing");
+        }
+    }
+
+    protected async Task WaitUntilRecordingAsync()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(FailureList.TimeToRecover);
+        var streams = new List<string>();
+        while (streams.Count == 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+            await foreach (var name in Services.JetStream.ListStreamNamesAsync(Terminations, timeout.Token))
+            {
+                streams.Add(name);
+            }
+        }
+    }
+
+    protected async Task AssertListsSequencesAsync(params long[] sequences) =>
+        (await List.WaitForAsync(
+            answer => answer.Failures.Count == sequences.Length, FailureList.TimeToRecover))
+        .Failures.Select(failure => failure.Sequence).Order().ShouldBe(sequences);
+
+    protected async Task MakeOlderAsync(long sequence, string age) =>
+        await Postgres.QueryAsync(
+            $"""UPDATE "Failures" SET "AnnouncedAt" = now() - interval '{age}' WHERE "Sequence" = {sequence}""");
+
+    protected async Task AssertStoredCountBecomesAsync(string expected)
+    {
+        using var timeout = new CancellationTokenSource(FailureList.TimeToRecover);
+        var count = await ReadStoredCountAsync();
+        while (count != expected && !timeout.IsCancellationRequested)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Cancellation);
+            count = await ReadStoredCountAsync();
+        }
+
+        count.ShouldBe(expected);
+    }
+
+    private Task<string> ReadStoredCountAsync() => Postgres.QueryAsync("""SELECT count(*) FROM "Failures" """);
+}
