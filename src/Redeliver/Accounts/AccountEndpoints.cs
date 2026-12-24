@@ -22,12 +22,15 @@ public static class AccountEndpoints
         {
             var (token, user) = await sessions.SignInAsync(request.Username.Trim(), request.Password, cancellationToken);
             context.Response.Cookies.Append(SessionAuthentication.CookieName, token, CookieOptionsFor(context));
-            return new SignedInUser(user.Username, user.Role);
+            return new SignedInUser(user.Username, user.Role, user.MustChangePassword);
         }).AllowAnonymous();
 
         app.MapGet("/api/session", (ClaimsPrincipal user) =>
-            new SignedInUser(user.Identity!.Name!, Enum.Parse<Role>(user.FindFirstValue(ClaimTypes.Role)!)))
-            .RequireRole(Role.Viewer);
+            new SignedInUser(
+                user.Identity!.Name!,
+                Enum.Parse<Role>(user.FindFirstValue(ClaimTypes.Role)!),
+                user.HasClaim(claim => claim.Type == RoleRequirement.MustChangePasswordClaim)))
+            .RequireRole(Role.Viewer, evenBeforePasswordChange: true);
 
         app.MapDelete("/api/session", async (
             ClaimsPrincipal user, Sessions sessions, HttpContext context, CancellationToken cancellationToken) =>
@@ -36,7 +39,16 @@ public static class AccountEndpoints
             await sessions.SignOutAsync(token, user.Identity!.Name!, cancellationToken);
             context.Response.Cookies.Delete(SessionAuthentication.CookieName, CookieOptionsFor(context));
             return TypedResults.NoContent();
-        }).RequireRole(Role.Viewer);
+        }).RequireRole(Role.Viewer, evenBeforePasswordChange: true);
+
+        app.MapPost("/api/session/password", async (
+            ChangePasswordRequest request, ClaimsPrincipal user, Sessions sessions, HttpContext context, CancellationToken cancellationToken) =>
+        {
+            var token = context.Request.Cookies[SessionAuthentication.CookieName]!;
+            await sessions.ChangePasswordAsync(
+                token, user.Identity!.Name!, request.CurrentPassword, request.NewPassword, cancellationToken);
+            return TypedResults.NoContent();
+        }).RequireRole(Role.Viewer, evenBeforePasswordChange: true);
     }
 
     private static CookieOptions CookieOptionsFor(HttpContext context) => new()
@@ -54,4 +66,6 @@ public sealed record SetupRequest(string Code, string Username, string Password)
 
 public sealed record SignInRequest(string Username, string Password);
 
-public sealed record SignedInUser(string Username, Role Role);
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+public sealed record SignedInUser(string Username, Role Role, bool MustChangePassword);

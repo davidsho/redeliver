@@ -40,5 +40,13 @@ public sealed class SessionAuthentication(
 
     private static ClaimsPrincipal PrincipalFor(User user) =>
         new(new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, user.Username), new Claim(ClaimTypes.Role, user.Role.ToString())], SchemeName));
+            [
+                new Claim(ClaimTypes.Name, user.Username),
+                new Claim(ClaimTypes.Role, user.Role.ToString()),
+                .. MustChangePasswordClaims(user)
+            ],
+            SchemeName));
+
+    private static IEnumerable<Claim> MustChangePasswordClaims(User user) =>
+        user.MustChangePassword ? [new Claim(RoleRequirement.MustChangePasswordClaim, "true")] : [];
 }

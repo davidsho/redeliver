@@ -18,6 +18,11 @@ public sealed class AuditEntry
 
     public required string NormalisedUsername { get; init; }
 
+    /// <summary>
+    /// Whose account it changed, if a user's. Usernames don't change and users aren't deleted, so it stays right.
+    /// </summary>
+    public string? AffectedUsername { get; init; }
+
     /// <summary>What it was about, if a failure. The failure is deleted before this entry is.</summary>
     public long? FailureId { get; init; }
 
@@ -28,7 +33,7 @@ public sealed class AuditEntry
 
     /// <summary>
     /// More about the result, such as where a message was stored or why it wasn't. For a discard, the reason the user
-    /// gave, if any.
+    /// gave, if any. For a role, what it was and is. Never a password.
     /// </summary>
     public string? Detail { get; set; }
 }
@@ -40,7 +45,13 @@ public enum AuditAction
     SignOut,
     Replay,
     Discard,
-    Reopen
+    Reopen,
+    AddUser,
+    ChangeRole,
+    ResetPassword,
+    DisableUser,
+    EnableUser,
+    ChangePassword
 }
 
 public enum AuditResult
@@ -54,8 +65,8 @@ public enum AuditResult
     Failed,
 
     /// <summary>
-    /// It wasn't tried: there were too many failed attempts, an Admin already exists, or messages mustn't be sent to
-    /// that subject.
+    /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled, or
+    /// messages mustn't be sent to that subject.
     /// </summary>
     Refused,
 

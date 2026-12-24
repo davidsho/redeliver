@@ -46,6 +46,12 @@ namespace Redeliver.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("NormalisedUsername")
                         .IsRequired()
                         .HasColumnType("text");
@@ -80,6 +86,9 @@ namespace Redeliver.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("AffectedUsername")
                         .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("At")

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Redeliver.Accounts;
 
-/// <summary>Signs users in and out, and finds who a session belongs to.</summary>
+/// <summary>Signs users in and out, finds who a session belongs to, and lets them change their password.</summary>
 public sealed class Sessions(UsableDatabase database)
 {
     private const int FailuresAllowed = 5;
@@ -21,26 +21,34 @@ public sealed class Sessions(UsableDatabase database)
         Passwords.ValidateLength(password);
 
         await using var context = await database.OpenAsync(cancellationToken);
-        var attempt = await RecordSignInAttemptAsync(context, username, cancellationToken);
+        var attempt = await RecordAttemptAsync(context, AuditAction.SignIn, username, cancellationToken);
         ValidateNotRefused(attempt.Result);
 
         var user = await context.Users.SingleOrDefaultAsync(
             found => found.NormalisedUsername == attempt.NormalisedUsername, cancellationToken);
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        attempt.Result = AuditResult.Failed;
-        if (await Passwords.MatchesAsync(user?.PasswordHash, password, cancellationToken))
-        {
-            attempt.Result = AuditResult.Succeeded;
-            context.Add(new Session { TokenHash = Hash(token), User = user, LastUsedAt = DateTimeOffset.UtcNow });
-        }
+        var matches = await Passwords.MatchesAsync(user?.PasswordHash, password, cancellationToken);
 
         // Nobody can use the ones that have ended, and nothing else removes them. This comes before the new session is
         // saved, so that a failure here can't leave one behind that nobody has the token for.
         var oldest = DateTimeOffset.UtcNow - LongestUnused;
         await context.Sessions.Where(session => session.LastUsedAt <= oldest).ExecuteDeleteAsync(cancellationToken);
 
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        attempt.Result = AuditResult.Failed;
+        if (matches && await IsPasswordUnchangedAsync(context, user!, cancellationToken))
+        {
+            attempt.Result = user!.IsDisabled ? AuditResult.Refused : AuditResult.Succeeded;
+        }
+
+        if (attempt.Result == AuditResult.Succeeded)
+        {
+            context.Add(new Session { TokenHash = Hash(token), User = user, LastUsedAt = DateTimeOffset.UtcNow });
+        }
+
         await context.SaveChangesAsync(cancellationToken);
-        ValidateMatched(attempt.Result);
+        await transaction.CommitAsync(cancellationToken);
+        ValidateSignedIn(attempt.Result);
         return (token, user!);
     }
 
@@ -83,27 +91,76 @@ public sealed class Sessions(UsableDatabase database)
         await transaction.CommitAsync(cancellationToken);
     }
 
+    /// <summary>Ends the user's other sessions, because someone else may know the old password.</summary>
+    public async Task ChangePasswordAsync(
+        string token, string username, string currentPassword, string newPassword, CancellationToken cancellationToken)
+    {
+        Passwords.ValidateLength(currentPassword);
+        Passwords.ValidateNew(newPassword);
+        ValidateDifferent(currentPassword, newPassword);
+
+        await using var context = await database.OpenAsync(cancellationToken);
+        var attempt = await RecordAttemptAsync(context, AuditAction.ChangePassword, username, cancellationToken);
+        ValidateNotRefused(attempt.Result);
+
+        var user = await context.Users.SingleAsync(
+            found => found.NormalisedUsername == attempt.NormalisedUsername, cancellationToken);
+        var matches = await Passwords.MatchesAsync(user.PasswordHash, currentPassword, cancellationToken);
+        var newHash = Passwords.Hash(newPassword);
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        attempt.Result = AuditResult.Failed;
+        if (matches && await IsPasswordUnchangedAsync(context, user, cancellationToken))
+        {
+            attempt.Result = AuditResult.Succeeded;
+            user.PasswordHash = newHash;
+            user.MustChangePassword = false;
+            var hash = Hash(token);
+            await context.Sessions.Where(session => session.UserId == user.Id && session.TokenHash != hash)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        ValidateCurrentPassword(attempt.Result);
+    }
+
     /// <summary>
-    /// Records the attempt as refused if there have been too many. Attempts for one username take turns, and one whose
-    /// result isn't known yet counts as failed, so that sending many at once doesn't allow more guesses.
+    /// Checking a password takes a moment, in which the user can have been disabled or given another password. This
+    /// reads them again, and nobody can change them until the transaction ends.
     /// </summary>
-    private static async Task<AuditEntry> RecordSignInAttemptAsync(
-        RedeliverDbContext context, string username, CancellationToken cancellationToken)
+    private static async Task<bool> IsPasswordUnchangedAsync(
+        RedeliverDbContext context, User user, CancellationToken cancellationToken)
+    {
+        var checkedHash = user.PasswordHash;
+        await context.WaitForTurnAsync(UserManagement.Turn, cancellationToken);
+        await context.Entry(user).ReloadAsync(cancellationToken);
+        return user.PasswordHash == checkedHash;
+    }
+
+    /// <summary>
+    /// Records an attempt that needs the user's password, as refused if too many have failed. Attempts for one username
+    /// take turns, and one whose result isn't known yet counts as failed, so that sending many at once doesn't allow
+    /// more guesses.
+    /// </summary>
+    private static async Task<AuditEntry> RecordAttemptAsync(
+        RedeliverDbContext context, AuditAction action, string username, CancellationToken cancellationToken)
     {
         var normalised = Usernames.Normalise(username);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.WaitForTurnAsync($"sign-in:{normalised}", cancellationToken);
+        await context.WaitForTurnAsync($"{action}:{normalised}", cancellationToken);
         var since = DateTimeOffset.UtcNow - TimeFailuresCount;
         var failures = await context.AuditEntries.CountAsync(
             entry => entry.NormalisedUsername == normalised && entry.At > since
-                && entry.Action == AuditAction.SignIn
+                && entry.Action == action
                 && (entry.Result == AuditResult.Failed || entry.Result == AuditResult.Unknown),
             cancellationToken);
         var attempt = new AuditEntry
         {
-            Action = AuditAction.SignIn,
+            Action = action,
             Username = username,
             NormalisedUsername = normalised,
+            AffectedUsername = action == AuditAction.ChangePassword ? username : null,
             Result = failures < FailuresAllowed ? AuditResult.Unknown : AuditResult.Refused
         };
         context.Add(attempt);
@@ -125,11 +182,36 @@ public sealed class Sessions(UsableDatabase database)
         }
     }
 
-    private static void ValidateMatched(AuditResult result)
+    /// <summary>Only someone who knows the password is told that the user is disabled.</summary>
+    private static void ValidateSignedIn(AuditResult result)
     {
         if (result == AuditResult.Failed)
         {
             throw new RefusedException(StatusCodes.Status401Unauthorized, "The username or password is wrong.");
+        }
+
+        if (result == AuditResult.Refused)
+        {
+            throw new RefusedException(
+                StatusCodes.Status403Forbidden, "This user is disabled. Ask an Admin to enable it.");
+        }
+    }
+
+    private static void ValidateDifferent(string currentPassword, string newPassword)
+    {
+        if (currentPassword == newPassword)
+        {
+            throw new RefusedException(
+                StatusCodes.Status400BadRequest, "The new password must be different from the current one.");
+        }
+    }
+
+    /// <summary>Not 401, which tells the page that the session has ended.</summary>
+    private static void ValidateCurrentPassword(AuditResult result)
+    {
+        if (result == AuditResult.Failed)
+        {
+            throw new RefusedException(StatusCodes.Status403Forbidden, "The current password is wrong.");
         }
     }
 }
