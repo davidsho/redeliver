@@ -36,16 +36,17 @@ public static class FailureEndpoints
         app.MapFallbackToFile("/failures/{id:long}", "index.html").AllowAnonymous();
     }
 
-    /// <summary>Returns the newest failures, or the newest that are older than the one with the given ID.</summary>
+    /// <summary>Returns the newest failures that match, or the newest that are older than the one with the given ID.</summary>
     private static async Task<FailurePage> ReadPageAsync(
         long? before,
+        [AsParameters] FailureFilter filter,
         UsableDatabase database,
         FailureCapture capture,
         FailureSettings settings,
         CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
-        var failures = KeptIn(context, settings);
+        var failures = filter.Apply(KeptIn(context, settings));
         if (before is not null)
         {
             // Null if it has been deleted. Then the older ones have been too, and the query finds nothing.
