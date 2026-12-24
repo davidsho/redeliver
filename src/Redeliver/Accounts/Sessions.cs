@@ -28,7 +28,7 @@ public sealed class Sessions(UsableDatabase database)
             found => found.NormalisedUsername == attempt.NormalisedUsername, cancellationToken);
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         attempt.Result = AuditResult.Failed;
-        if (Passwords.Matches(user?.PasswordHash, password))
+        if (await Passwords.MatchesAsync(user?.PasswordHash, password, cancellationToken))
         {
             attempt.Result = AuditResult.Succeeded;
             context.Add(new Session { TokenHash = Hash(token), User = user, LastUsedAt = DateTimeOffset.UtcNow });

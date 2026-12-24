@@ -17,6 +17,11 @@ internal static class Passwords
     private static readonly PasswordHasher<object> Hasher =
         new(Options.Create(new PasswordHasherOptions { IterationCount = Iterations }));
 
+    /// <summary>
+    /// Leaves processors free for everyone else when many people, or one attacker, sign in at once. The rest wait.
+    /// </summary>
+    private static readonly SemaphoreSlim Turns = new(Math.Max(1, Environment.ProcessorCount / 2));
+
     private static readonly object NoUser = new();
     private static readonly string HashOfNoPassword = Hash(Guid.NewGuid().ToString());
 
@@ -25,10 +30,18 @@ internal static class Passwords
     /// <summary>
     /// Takes as long when there is no such user, and so no hash, so that the time doesn't reveal which usernames exist.
     /// </summary>
-    public static bool Matches(string? hash, string password)
+    public static async Task<bool> MatchesAsync(string? hash, string password, CancellationToken cancellationToken)
     {
-        var result = Hasher.VerifyHashedPassword(NoUser, hash ?? HashOfNoPassword, password);
-        return hash is not null && result != PasswordVerificationResult.Failed;
+        await Turns.WaitAsync(cancellationToken);
+        try
+        {
+            var result = Hasher.VerifyHashedPassword(NoUser, hash ?? HashOfNoPassword, password);
+            return hash is not null && result != PasswordVerificationResult.Failed;
+        }
+        finally
+        {
+            Turns.Release();
+        }
     }
 
     public static void ValidateNew(string password)
