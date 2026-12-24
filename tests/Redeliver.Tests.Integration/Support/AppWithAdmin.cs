@@ -32,6 +32,18 @@ public sealed class AppWithAdmin : IAsyncLifetime
             FROM "Users" WHERE "Username" = '{Admin}'
             """);
 
+    /// <summary>Stores a failure directly, for what no consumer could announce. The body is SQL.</summary>
+    public async Task<long> AddFailureAsync(string stream, string subject, string body = "'a'", string age = "0 days") =>
+        long.Parse(
+            (await Postgres.QueryAsync(
+                $"""
+                INSERT INTO "Failures"
+                    ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body")
+                VALUES (gen_random_uuid(), 'Terminated', '{stream}', 'consumer', 1, 1, now() - interval '{age}', '{subject}', {body})
+                RETURNING "Id"
+                """)).Split('\n')[0],
+            System.Globalization.CultureInfo.InvariantCulture);
+
     public async ValueTask DisposeAsync()
     {
         await App.DisposeAsync();

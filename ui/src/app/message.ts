@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { CurrentView } from './current-view';
 import { describeCause } from './failure';
 import { OpenedFailure } from './opened-failure';
+import { Receivers } from './receivers';
 import { SectionPanel } from './section-panel';
 
 const COPY_LABEL = 'Copy link';
@@ -12,7 +13,7 @@ const MILLISECONDS_TO_SAY_COPIED = 1500;
 /** The section that shows one failure with its message. */
 @Component({
   selector: 'app-message',
-  imports: [DatePipe, DecimalPipe, RouterLink, SectionPanel, TitleCasePipe],
+  imports: [DatePipe, DecimalPipe, Receivers, RouterLink, SectionPanel, TitleCasePipe],
   styleUrl: './message.css',
   templateUrl: './message.html',
 })
@@ -25,6 +26,7 @@ export class Message {
   protected readonly copyLabel = signal(COPY_LABEL);
   protected readonly bodyTab = computed(() => this.view.linkTo({ tab: 'body' }));
   protected readonly headersTab = computed(() => this.view.linkTo({ tab: 'headers' }));
+  protected readonly receiversTab = computed(() => this.view.linkTo({ tab: 'receivers' }));
   protected readonly summary = computed(() => {
     const id = this.opened.id();
     const failure = this.opened.answer()?.failure;

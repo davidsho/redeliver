@@ -20,6 +20,10 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     public Task GivenTheStreamAlsoHasAConsumerAsync(string stream, string consumer, int deliveries) =>
         services.AddConsumerAsync(consumer, deliveries, stream);
 
+    [Given("{string} also has a consumer {string} that takes only {string}")]
+    public Task GivenTheStreamAlsoHasAConsumerThatTakesOnlyAsync(string stream, string consumer, string subject) =>
+        services.AddFilteredConsumerAsync(stream, consumer, subject);
+
     [Given("the work queue {string} with a consumer {string}")]
     public async Task GivenTheWorkQueueWithAConsumerAsync(string stream, string consumer)
     {
@@ -96,6 +100,10 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [Then("opening the failure says that its message is no longer available")]
     public Task ThenOpeningTheFailureSaysThatItsMessageIsNoLongerAvailableAsync() =>
         failures.AssertOpensWithoutMessageAsync();
+
+    [Then("the failure shows that {string} in {string} would receive the message, and no other consumer")]
+    public Task ThenTheFailureShowsWhoWouldReceiveTheMessageAsync(string consumer, string stream) =>
+        failures.AssertOnlyReceiverAsync(stream, consumer);
 
     [Then("it shows only the failure of the message sent to {string}")]
     public void ThenItShowsOnlyTheFailureOfTheMessageSentTo(string subject) => failures.AssertFilteredTo(subject);

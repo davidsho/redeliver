@@ -2,6 +2,10 @@
 const SECTIONS = ['streams', 'failures', 'message'] as const;
 export type SectionName = (typeof SECTIONS)[number];
 
+/** The parts of a message, each in a tab. The first is shown if the address names none. */
+const TABS = ['body', 'headers', 'receivers'] as const;
+export type TabName = (typeof TABS)[number];
+
 /** Which failures to list. The server takes the same names. */
 export interface Filter {
   stream?: string;
@@ -23,7 +27,7 @@ export interface Address extends Filter {
   before?: string;
   /** What to search the names of streams and consumers for. */
   find?: string;
-  tab: 'body' | 'headers';
+  tab: TabName;
   show: SectionName[];
 }
 
@@ -47,7 +51,7 @@ export function readAddress(path: string, params: Record<string, string>): Addre
   return {
     ...Object.fromEntries(Object.entries(known).filter(([, value]) => value)),
     exists,
-    tab: params['tab'] === 'headers' ? 'headers' : 'body',
+    tab: TABS.find((name) => name === params['tab']) ?? 'body',
     show: shown
       ? SECTIONS.filter((name) => shown.includes(name))
       : exists
