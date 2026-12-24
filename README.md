@@ -101,11 +101,15 @@ A message is listed when it reaches its consumer's delivery limit (`MaxDeliver`)
 
 ### Find and read a failed message
 
-Filter the list by stream, consumer, subject, time and status. The page's address keeps the filter, so you can send someone a link to the same list.
+The page has two sections, **Failures** and **Message**. Open and minimise them as you like. Choosing a failure shows its message beside the list, or instead of it in a narrow window.
 
+- **The address holds everything you see**: the filters, the page of the list, the open failure and which sections are open. Send it to someone, with **Copy link** or from the address bar, and they see the same after signing in.
+- **The list shows open failures** unless you choose another status. You can also filter it by stream, consumer, subject and time.
 - **A subject filter accepts NATS wildcards**, such as `orders.*.created` and `orders.>`. It leaves out failures whose message is no longer available, because their subject isn't known.
 - **Until** isn't included: until 10:00 ends just before 10:00.
-- **Opening a failure** shows its message. The page shows at most the first 1 MB of a body, and you can download all of it.
+- **New failures don't move the list.** A button such as **Show 3 new** adds them.
+- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list.
+- **The page shows at most the first 1 MB of a body**, and you can download all of it.
 
 ### NATS permissions
 

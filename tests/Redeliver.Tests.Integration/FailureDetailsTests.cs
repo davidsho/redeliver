@@ -177,17 +177,6 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
             .ShouldBe(HttpStatusCode.Unauthorized);
     }
 
-    [Fact]
-    public async Task The_address_of_a_failure_opens_the_page()
-    {
-        using var stranger = new Browser(fixture.App);
-
-        var page = await stranger.SendAsync(HttpMethod.Get, "/failures/7?stream=ORDERS");
-
-        page.Status.ShouldBe(HttpStatusCode.OK);
-        page.Body.ShouldContain("<app-root");
-    }
-
     private async Task<ReportedBody> CaptureBodyAsync(string stream, string text) =>
         (await CaptureAsync(stream, Encoding.UTF8.GetBytes(text))).Message.ShouldNotBeNull().Body;
 

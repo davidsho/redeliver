@@ -1,0 +1,206 @@
+import { Location } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app/app.routes';
+
+export const FAILURE = {
+  id: 7,
+  kind: 'terminated',
+  stream: 'ORDERS',
+  consumer: 'billing',
+  sequence: 42,
+  deliveries: 3,
+  reason: 'no such customer',
+  announcedAt: '2026-12-24T08:00:00Z',
+  subject: 'orders.eu.paid',
+  isMessageAvailable: true,
+  status: 'open',
+};
+
+export const RUNNING = { state: 'running', stream: null as string | null };
+
+/** What the page needs from a browser and jsdom doesn't have. */
+export function simulateLayout({ isNarrow = false } = {}): void {
+  globalThis.matchMedia = () =>
+    ({
+      matches: isNarrow,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }) as unknown as MediaQueryList;
+  Element.prototype.scrollIntoView = () => undefined;
+  // Chrome takes the focus from an element as soon as it is hidden.
+  Object.defineProperty(HTMLElement.prototype, 'hidden', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.hasAttribute('hidden');
+    },
+    set(this: HTMLElement, isHidden: boolean) {
+      this.toggleAttribute('hidden', isHidden);
+      if (isHidden && this.contains(document.activeElement)) {
+        (document.activeElement as HTMLElement).blur();
+      }
+    },
+  });
+}
+
+/**
+ * The page as someone who is signed in sees it, with a server that the test plays. The test must use fake timers.
+ */
+export class SignedInPage {
+  private constructor(
+    private readonly harness: RouterTestingHarness,
+    readonly http: HttpTestingController,
+    private readonly letTimePass: (milliseconds: number) => Promise<unknown>,
+  ) {}
+
+  static async open(
+    address: string,
+    letTimePass: (milliseconds: number) => Promise<unknown>,
+    { isNarrow = false } = {},
+  ): Promise<SignedInPage> {
+    simulateLayout({ isNarrow });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    // The app does this when it starts, for Back to work.
+    TestBed.inject(Router).setUpLocationChangeListener();
+    const page = new SignedInPage(await RouterTestingHarness.create(address), http, letTimePass);
+    document.body.append(page.harness.fixture.nativeElement);
+    await page.wait();
+    return page;
+  }
+
+  get address(): string {
+    return decodeURIComponent(TestBed.inject(Router).url);
+  }
+
+  get element(): HTMLElement {
+    this.harness.detectChanges();
+    return this.harness.routeNativeElement!;
+  }
+
+  get text(): string {
+    return readShown(this.element);
+  }
+
+  async goBack(): Promise<void> {
+    TestBed.inject(Location).back();
+    await this.wait();
+  }
+
+  close(): void {
+    this.harness.fixture.destroy();
+  }
+
+  /**
+   * Also gives a new address time to load, which takes a few rounds of timers and rendering. Fake
+   * intervals take at least a millisecond.
+   */
+  async wait(milliseconds = 0): Promise<void> {
+    for (const time of [milliseconds, 1, 1]) {
+      this.harness.detectChanges();
+      await this.letTimePass(time);
+    }
+    this.harness.detectChanges();
+  }
+
+  section(name: 'failures' | 'message'): HTMLElement {
+    return this.element.querySelector(`#${name}`)!;
+  }
+
+  textOf(name: 'failures' | 'message'): string {
+    return readShown(this.section(name));
+  }
+
+  isOpen(name: 'failures' | 'message'): boolean {
+    return this.section(name).querySelector('[aria-expanded="false"]')!.hasAttribute('hidden');
+  }
+
+  /** Finds a button or link by its label, or by the start of its text. */
+  control(label: string): HTMLElement {
+    const all = [...this.element.querySelectorAll<HTMLElement>('button, a')];
+    const found = all.find(
+      (each) =>
+        !each.closest('[hidden]') &&
+        (each.getAttribute('aria-label') ?? readShown(each)).startsWith(label),
+    );
+    if (!found) {
+      throw new Error(`There is no button or link "${label}".`);
+    }
+    return found;
+  }
+
+  has(label: string): boolean {
+    return [...this.element.querySelectorAll('button, a')].some(
+      (each) => !each.closest('[hidden]') && readShown(each).startsWith(label),
+    );
+  }
+
+  async click(label: string): Promise<void> {
+    this.control(label).click();
+    await this.wait();
+  }
+
+  async press(key: string, target: Element = document.body, init: KeyboardEventInit = {}) {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+    await this.wait();
+  }
+
+  field(name: string): HTMLInputElement {
+    return this.element.querySelector(`[name="${name}"], #${name}`)!;
+  }
+
+  type(name: string, text: string): void {
+    this.field(name).value = text;
+    this.field(name).dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  async choose(status: string): Promise<void> {
+    const select = this.element.querySelector('select')!;
+    select.value = status;
+    select.dispatchEvent(new Event('change'));
+    await this.wait();
+  }
+
+  listRequest(): TestRequest {
+    return this.http.expectOne((sent) => sent.url === '/api/failures');
+  }
+
+  changesRequest(): TestRequest {
+    return this.http.expectOne((sent) => sent.url === '/api/failures/changes');
+  }
+
+  async answerList(
+    failures: object[],
+    { capture = RUNNING, hasOlder = false, count = failures.length, lastId = 100 } = {},
+  ): Promise<void> {
+    this.listRequest().flush({ capture, failures, hasOlder, count, lastId });
+    await this.wait();
+  }
+
+  async answerChanges(count: number, added: number, capture = RUNNING): Promise<void> {
+    this.changesRequest().flush({ capture, count, new: added });
+    await this.wait();
+  }
+
+  async answerFailure(failure: object, message: object | null): Promise<void> {
+    const { id } = failure as { id: number };
+    this.http.expectOne(`/api/failures/${id}`).flush({ failure, message });
+    await this.wait();
+  }
+}
+
+/** Leaves out what is hidden. */
+function readShown(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll('[hidden]').forEach((hidden) => hidden.remove());
+  return copy.textContent.replace(/\s+/g, ' ').trim();
+}

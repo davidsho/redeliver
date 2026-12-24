@@ -65,16 +65,19 @@ public sealed record FailureFilter(
         }
     }
 
-    /// <summary>Accepts only the names, because Enum.Parse also takes numbers and lists.</summary>
+    /// <summary>
+    /// Returns null for any status. Accepts only the names, because Enum.Parse also takes numbers and lists.
+    /// </summary>
     private FailureStatus? ReadStatus()
     {
         var statuses = Enum.GetValues<FailureStatus>()
             .Where(status => status.ToString().Equals(Status, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (!string.IsNullOrEmpty(Status) && statuses.Count == 0)
+        var isAny = string.IsNullOrEmpty(Status) || Status.Equals("any", StringComparison.OrdinalIgnoreCase);
+        if (!isAny && statuses.Count == 0)
         {
             throw new RefusedException(
-                StatusCodes.Status400BadRequest, "The status can be open, replayed or discarded.");
+                StatusCodes.Status400BadRequest, "The status can be open, replayed, discarded or any.");
         }
 
         return statuses.Count == 0 ? null : statuses[0];

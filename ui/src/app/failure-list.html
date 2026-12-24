@@ -1,0 +1,147 @@
+<app-section-panel
+  name="failures"
+  heading="Failures"
+  hint="Every message a consumer gave up on, newest first."
+  [count]="count()"
+  [summary]="summary()"
+>
+  <!-- In the header, because there it doesn't move the rows when it appears. -->
+  <div headAction role="status">
+    @if (loaded.newCount() > 0) {
+      <button type="button" class="main" (click)="addNew()">
+        Show {{ loaded.newCount().toLocaleString() }} new
+      </button>
+    }
+  </div>
+  <div class="tools">
+    <form
+      #filters
+      role="search"
+      aria-label="Filter by name"
+      (submit)="submit($event)"
+      (input)="type()"
+    >
+      <input
+        name="stream"
+        type="search"
+        placeholder="Stream"
+        aria-label="Stream, the whole name"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <input
+        name="consumer"
+        type="search"
+        placeholder="Consumer"
+        aria-label="Consumer, the whole name"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <input
+        name="subject"
+        type="search"
+        placeholder="Subject, e.g. orders.&gt;"
+        aria-label="Subject, which can hold NATS wildcards"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <!-- Without it, Enter does nothing in a form with several fields. -->
+      <button hidden>Filter</button>
+    </form>
+    <select
+      #status
+      aria-label="Status"
+      [value]="address().status ?? 'open'"
+      (change)="filter({ status: status.value })"
+    >
+      <option value="open">Open</option>
+      <option value="replayed">Replayed</option>
+      <option value="discarded">Discarded</option>
+      <option value="any">Any status</option>
+    </select>
+    <details #times>
+      <summary><span class="hidden-text">Time: </span>{{ timeSummary() }}</summary>
+      <form class="times" (submit)="applyTimes($event, from.value, until.value)">
+        <div>
+          <button type="button" (click)="filterLastHours(1)">Last hour</button>
+          <button type="button" (click)="filterLastHours(24)">Last 24 hours</button>
+        </div>
+        <label for="from">From</label>
+        <input
+          #from
+          id="from"
+          type="datetime-local"
+          step="1"
+          max="9999-12-31T23:59:59"
+          [value]="toLocalTime(address().from)"
+        />
+        <label for="until">Until</label>
+        <input
+          #until
+          id="until"
+          type="datetime-local"
+          step="1"
+          max="9999-12-31T23:59:59"
+          [value]="toLocalTime(address().until)"
+        />
+        <p class="quiet">In your time zone. Until isn't included.</p>
+        <div>
+          <button class="main">Apply</button>
+          <button type="button" (click)="applyTimes($event, '', '')">Any time</button>
+        </div>
+      </form>
+    </details>
+    @if (canClear()) {
+      <a class="button" [routerLink]="unfiltered()" (click)="stopTyping()">Clear filters</a>
+    }
+  </div>
+  @if (loaded.problem(); as problem) {
+    <div class="note" role="status">
+      <p class="bad">This list isn't up to date</p>
+      <p>{{ problem }} This page keeps trying.</p>
+    </div>
+  }
+  <div #scroller class="scroller">
+    @if (rows(); as rows) {
+      @if (rows.length > 0) {
+        <ul>
+          @for (row of rows; track row.failure.id) {
+            @let failure = row.failure;
+            <li>
+              <a [routerLink]="row.link" [attr.aria-current]="row.isOpen ? 'true' : null">
+                <span class="subject">{{ failure.subject ?? 'Message no longer available' }}</span>
+                <time class="quiet" [attr.datetime]="failure.announcedAt">{{
+                  failure.announcedAt | date: timeFormat
+                }}</time>
+                <span class="cause quiet" [title]="row.cause">{{ row.cause }}</span>
+                <span class="quiet">
+                  {{ failure.stream }} / {{ failure.consumer }}
+                  @if (failure.status !== 'open') {
+                    <strong>{{ failure.status | titlecase }}</strong>
+                  }
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      } @else if (address().before) {
+        <p class="note">There are no older failures.</p>
+      } @else if (isFiltered()) {
+        <p class="note">No failures match these filters.</p>
+      } @else {
+        <p class="note">
+          {{ address().status === 'any' ? 'No failures.' : 'No open failures.' }} A message appears
+          here when a consumer gives up on it.
+        </p>
+      }
+      <div class="pages">
+        @if (address().before) {
+          <a class="button" [routerLink]="newest()">Newest</a>
+        }
+        @if (older(); as older) {
+          <a class="button" [routerLink]="older">Older</a>
+        }
+      </div>
+    }
+  </div>
+</app-section-panel>

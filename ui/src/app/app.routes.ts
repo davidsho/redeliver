@@ -1,9 +1,5 @@
 import { Routes } from '@angular/router';
-import { FailureDetails } from './failure-details';
-import { FailureList } from './failures';
+import { Sections } from './sections';
 
-/** The server has to answer each of these addresses with the page. */
-export const routes: Routes = [
-  { path: '', component: FailureList },
-  { path: 'failures/:id', component: FailureDetails },
-];
+/** One page, which reads from its address what to show. */
+export const routes: Routes = [{ path: '**', component: Sections }];

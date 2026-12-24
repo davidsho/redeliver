@@ -49,10 +49,11 @@ describe('AccountPanel', () => {
     http.expectOne({ url, method: 'POST' }).flush({ detail }, { status, statusText: 'Refused' });
   }
 
-  it('shows who is signed in', () => {
+  it('knows who is signed in, and then asks for nothing', () => {
     http.expectOne('/api/session').flush(DAVID);
 
-    expect(page().textContent).toContain('Signed in as david (admin)');
+    expect(page().querySelector('form')).toBeNull();
+    expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
   it('creates the first Admin and signs them in', () => {
@@ -69,7 +70,7 @@ describe('AccountPanel', () => {
     setup.flush(null);
     http.expectOne({ url: '/api/session', method: 'POST' }).flush(DAVID);
 
-    expect(page().textContent).toContain('Signed in as david');
+    expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
   it('says why the setup was refused, and keeps what was typed', () => {
@@ -93,16 +94,12 @@ describe('AccountPanel', () => {
     expect(page().textContent).toContain('already has an Admin');
   });
 
-  it('signs in and out', () => {
+  it('signs in', () => {
     startSignedOut(false);
 
     submit({ username: 'david', password: 'correct horse battery' });
     http.expectOne({ url: '/api/session', method: 'POST' }).flush(DAVID);
-    expect(page().textContent).toContain('Signed in as david');
-
-    submit();
-    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
-    expect(page().querySelector('h2')!.textContent).toContain('Sign in');
+    expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
   it('says why a sign-in was refused, until the next try', () => {
@@ -124,16 +121,6 @@ describe('AccountPanel', () => {
 
     expect(page().textContent).toContain('Try again');
     expect(page().querySelector('button')!.disabled).toBe(false);
-  });
-
-  it('treats a session that had ended already as signed out', () => {
-    http.expectOne('/api/session').flush(DAVID);
-    page();
-
-    submit();
-    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null, SIGNED_OUT);
-
-    expect(page().querySelector('h2')!.textContent).toContain('Sign in');
   });
 
   it('keeps trying while the database is not available', () => {

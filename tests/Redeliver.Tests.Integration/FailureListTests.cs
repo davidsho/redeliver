@@ -69,6 +69,20 @@ public sealed class FailureListTests(AppWithAdmin fixture) : IClassFixture<AppWi
         headers.ShouldContain("Tag: two");
     }
 
+    /// <summary>The page asks every 3 seconds, which leaves 2 of the 5 it has to say that there are new ones.</summary>
+    [Fact]
+    public async Task A_new_failure_is_counted_as_new_within_2_seconds()
+    {
+        await CreateStreamAsync("COUNTED");
+        await _services.PublishAsync("COUNTED.a", [1]);
+        var loaded = await List.ReadAsync("?stream=COUNTED");
+
+        await _services.TerminateNextAsync("COUNTED", "consumer");
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        (await List.ReadChangesAsync($"?stream=COUNTED&after={loaded.LastId}")).New.ShouldBe(1);
+    }
+
     [Fact]
     public async Task A_message_without_a_body_is_not_mistaken_for_one_that_is_gone()
     {

@@ -1,0 +1,128 @@
+<app-section-panel
+  name="message"
+  heading="Message"
+  hint="Read a failed message."
+  [summary]="summary()"
+>
+  <ng-container headAction>
+    <!-- Not disabled at the end of the list, because that would lose the keyboard's place. -->
+    <button
+      type="button"
+      title="Newer (K)"
+      aria-label="Newer failure"
+      [attr.aria-disabled]="opened.newer() === undefined"
+      (click)="opened.stepTo(opened.newer())"
+    >
+      ↑
+    </button>
+    <button
+      type="button"
+      title="Older (J)"
+      aria-label="Older failure"
+      [attr.aria-disabled]="opened.older() === undefined"
+      (click)="opened.stepTo(opened.older())"
+    >
+      ↓
+    </button>
+    <button type="button" (click)="copyLink()">
+      <span aria-live="polite">{{ copyLabel() }}</span>
+    </button>
+  </ng-container>
+  <div class="detail">
+    @if (!address().exists) {
+      <p>There is no page at this address. <a routerLink="/">Go to the start</a></p>
+    } @else if (opened.id() === undefined) {
+      <p class="quiet">No message selected. Choose one from Failures.</p>
+    }
+    @if (opened.problem()) {
+      <div role="status">
+        <p class="bad">This failure can't be shown</p>
+        <p>{{ opened.problem() }}</p>
+      </div>
+    }
+    @if (opened.answer(); as answer) {
+      @let failure = answer.failure;
+      <h3>{{ failure.subject ?? 'Message no longer available' }}</h3>
+      <p class="cause">{{ describeCause(failure) }}</p>
+      <dl>
+        <dt>Status</dt>
+        <dd>{{ failure.status | titlecase }}</dd>
+        <dt>Time</dt>
+        <dd>{{ failure.announcedAt | date: 'medium' }}</dd>
+        <dt>Stream</dt>
+        <dd>{{ failure.stream }}</dd>
+        <dt>Consumer</dt>
+        <dd>{{ failure.consumer }}</dd>
+        <dt>Sequence</dt>
+        <dd>{{ failure.sequence }}</dd>
+        <dt>Deliveries</dt>
+        <dd>{{ failure.deliveries }}</dd>
+      </dl>
+      @if (answer.message; as message) {
+        <nav aria-label="Parts of the message">
+          <a [routerLink]="bodyTab()" [attr.aria-current]="address().tab === 'body' ? 'true' : null"
+            >Body</a
+          >
+          <a
+            [routerLink]="headersTab()"
+            [attr.aria-current]="address().tab === 'headers' ? 'true' : null"
+            >Headers</a
+          >
+        </nav>
+        @if (address().tab === 'headers') {
+          @if (message.headers.length > 0) {
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (header of message.headers; track $index) {
+                  <tr>
+                    <td>{{ header.name }}</td>
+                    <td>{{ header.value }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p>The message has no headers.</p>
+          }
+        } @else {
+          @let body = message.body;
+          @if (body.size === 0) {
+            <p>The body is empty.</p>
+          } @else {
+            <p>
+              @switch (body.format) {
+                @case ('json') {
+                  JSON,
+                }
+                @case ('text') {
+                  Text,
+                }
+                @case ('binary') {
+                  Binary, shown as hex,
+                }
+              }
+              {{ body.size | number }} bytes.
+              <a [href]="'/api/failures/' + failure.id + '/body'" download>Download the body</a>
+            </p>
+            @if (body.isCut) {
+              <p class="cut">This is only the first 1 MB. Download the body to see all of it.</p>
+            }
+            <!-- Can be reached with the keyboard, to scroll it. -->
+            <pre tabindex="0">{{ body.text }}</pre>
+          }
+        }
+      } @else {
+        <p>
+          It was removed from its stream before Redeliver could copy it, so its subject, headers and
+          body can't be shown.
+        </p>
+      }
+    }
+  </div>
+</app-section-panel>

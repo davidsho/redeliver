@@ -34,15 +34,5 @@
       <button [disabled]="busy()">Sign in</button>
     </form>
   }
-  @case ('signedIn') {
-    @if (current?.state === 'signedIn') {
-      <form (submit)="signOut($event)">
-        <p>
-          Signed in as <strong>{{ current.user.username }}</strong> ({{ current.user.role }})
-        </p>
-        <button [disabled]="busy()">Sign out</button>
-      </form>
-    }
-  }
 }
 <p class="problem" role="alert">{{ problem() }}</p>

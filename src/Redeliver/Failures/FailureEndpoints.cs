@@ -30,10 +30,9 @@ public static class FailureEndpoints
     public static void MapFailures(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/failures", ReadPageAsync).RequireRole(Role.Viewer);
+        app.MapGet("/api/failures/changes", ReadChangesAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}", OpenAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}/body", DownloadBodyAsync).RequireRole(Role.Viewer);
-        // The page's own address for a failure, for anyone, because the page holds the sign-in form.
-        app.MapFallbackToFile("/failures/{id:long}", "index.html").AllowAnonymous();
     }
 
     /// <summary>Returns the newest failures that match, or the newest that are older than the one with the given ID.</summary>
@@ -46,24 +45,51 @@ public static class FailureEndpoints
         CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
-        var failures = filter.Apply(KeptIn(context, settings));
+        // Read first, and nothing newer is listed, so that a failure saved meanwhile counts as new and isn't missed.
+        // Capture saves one failure at a time, so none with a lower ID can appear later.
+        var lastId = await context.Failures.MaxAsync(failure => (long?)failure.Id, cancellationToken) ?? 0;
+        var matching = filter.Apply(KeptIn(context, settings)).Where(failure => failure.Id <= lastId);
+        var older = matching;
         if (before is not null)
         {
             // Null if it has been deleted. Then the older ones have been too, and the query finds nothing.
             var last = await context.Failures.Where(failure => failure.Id == before)
                 .Select(failure => (DateTimeOffset?)failure.AnnouncedAt)
                 .SingleOrDefaultAsync(cancellationToken);
-            failures = failures.Where(
+            older = older.Where(
                 failure => failure.AnnouncedAt < last || (failure.AnnouncedAt == last && failure.Id < before));
         }
 
         // One more than a page, to know whether there are older ones. Leaves out the headers and bodies.
-        var found = await failures
+        var found = await older
             .OrderByDescending(failure => failure.AnnouncedAt).ThenByDescending(failure => failure.Id)
             .Take(PageSize + 1)
             .Select(Listed)
             .ToListAsync(cancellationToken);
-        return new FailurePage(capture.Status, found.Take(PageSize), found.Count > PageSize);
+        return new FailurePage(
+            capture.Status,
+            found.Take(PageSize),
+            found.Count > PageSize,
+            await matching.CountAsync(cancellationToken),
+            lastId);
+    }
+
+    /// <summary>Returns how many failures match, and how many of those were saved after the one with the given ID.</summary>
+    private static async Task<FailureChanges> ReadChangesAsync(
+        long after,
+        [AsParameters] FailureFilter filter,
+        UsableDatabase database,
+        FailureCapture capture,
+        FailureSettings settings,
+        CancellationToken cancellationToken)
+    {
+        await using var context = await database.OpenAsync(cancellationToken);
+        // One query for both, because every open page asks this every few seconds.
+        var counts = await filter.Apply(KeptIn(context, settings))
+            .GroupBy(_ => 1)
+            .Select(all => new { All = all.Count(), New = all.Count(failure => failure.Id > after) })
+            .SingleOrDefaultAsync(cancellationToken);
+        return new FailureChanges(capture.Status, counts?.All ?? 0, counts?.New ?? 0);
     }
 
     private static async Task<OpenedFailure> OpenAsync(
@@ -104,7 +130,14 @@ public static class FailureEndpoints
     }
 }
 
-public sealed record FailurePage(CaptureStatus Capture, IEnumerable<ListedFailure> Failures, bool HasOlder);
+/// <summary>
+/// Count is how many match on all pages. LastId is the last failure saved before this was read, whether or not it
+/// matches. A late failure can be older than those listed, but its ID is always higher.
+/// </summary>
+public sealed record FailurePage(
+    CaptureStatus Capture, IEnumerable<ListedFailure> Failures, bool HasOlder, int Count, long LastId);
+
+public sealed record FailureChanges(CaptureStatus Capture, int Count, int New);
 
 /// <summary>A failure without its message. The subject is null if the message is no longer available.</summary>
 public sealed record ListedFailure(

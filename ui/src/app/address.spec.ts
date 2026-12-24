@@ -1,0 +1,93 @@
+import { Address, addressOf, readAddress } from './address';
+
+function read(address: string): Address {
+  const { pathname, searchParams } = new URL(address, 'http://localhost');
+  return readAddress(pathname, Object.fromEntries(searchParams));
+}
+
+function write(change: Partial<Address>, from = '/'): string {
+  const { path, queryParams } = addressOf({ ...read(from), ...change });
+  const query = new URLSearchParams(queryParams).toString();
+  return decodeURIComponent(query ? `${path}?${query}` : path);
+}
+
+describe('The address', () => {
+  it.each([
+    ['/', []],
+    ['/failures', ['failures']],
+    ['/failures/7', ['failures', 'message']],
+    ['/failures/7?show=message', ['message']],
+    ['/failures/7?show=none', []],
+    ['/?show=message', ['message']],
+    ['/failures?show=message,failures,other', ['failures', 'message']],
+    ['/nothing/here', ['message']],
+  ])('%s opens %j', (address, show) => {
+    expect(read(address).show).toEqual(show);
+  });
+
+  it('holds the filters, the page of the list, the failure and the tab', () => {
+    expect(
+      read(
+        '/failures/7?stream=A&consumer=b&subject=c.%3E&from=2026-12-24T08:00:00Z&until=2026-12-24T09:00:00Z&status=any&before=9&tab=headers',
+      ),
+    ).toEqual({
+      exists: true,
+      id: 7,
+      stream: 'A',
+      consumer: 'b',
+      subject: 'c.>',
+      from: '2026-12-24T08:00:00.000Z',
+      until: '2026-12-24T09:00:00.000Z',
+      status: 'any',
+      before: '9',
+      tab: 'headers',
+      show: ['failures', 'message'],
+    });
+  });
+
+  it('leaves out what is missing, and a time that is not one', () => {
+    expect(read('/failures?from=yesterday&stream=&tab=other')).toEqual({
+      exists: true,
+      tab: 'body',
+      show: ['failures'],
+    });
+  });
+
+  it.each([
+    '/nothing',
+    '/failures/seven',
+    '/failures/7/body',
+    // JavaScript would round it, and show another failure.
+    '/failures/9007199254740993',
+  ])('does not exist: %s', (address) => {
+    expect(read(address).exists).toBe(false);
+  });
+
+  it.each([
+    '/',
+    '/failures',
+    '/failures/7',
+    '/failures/7?show=message',
+    '/failures/7?show=none',
+    '/?show=message',
+    '/failures?show=failures,message',
+    '/failures?stream=A&show=none',
+    '/failures/7?stream=A&status=any&before=9&tab=headers',
+  ])('is written as it was read: %s', (address) => {
+    expect(write({}, address)).toBe(address);
+  });
+
+  it('leaves out what is the default', () => {
+    expect(write({ status: 'open', show: ['failures'] })).toBe('/failures');
+    expect(write({ show: ['failures', 'message'] }, '/failures/7?show=message')).toBe(
+      '/failures/7',
+    );
+    expect(write({ show: [] }, '/failures')).toBe('/');
+  });
+
+  it('keeps a tab only while a failure is open', () => {
+    expect(write({ id: undefined, show: ['failures'] }, '/failures/7?tab=headers')).toBe(
+      '/failures',
+    );
+  });
+});
