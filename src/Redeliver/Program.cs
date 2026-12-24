@@ -74,6 +74,8 @@ app.UseExceptionHandler();
 app.RefuseChangesFromOtherSites();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+// After the files, because an address that has a handler is never looked for among them, and MapPage handles them all.
+app.UseRouting();
 // After the page's own files, which anyone may load, because they hold the sign-in form.
 app.UseAuthentication();
 app.UseAuthorization();

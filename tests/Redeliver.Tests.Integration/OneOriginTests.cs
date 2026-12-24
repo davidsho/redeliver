@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 
 using Redeliver.Tests.Integration.Support;
 
@@ -42,6 +43,22 @@ public sealed class OneOriginTests
         page.StatusCode.ShouldBe(status);
         page.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("text/html");
         (await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("<app-root");
+    }
+
+    [Fact]
+    public async Task The_files_that_the_page_needs_are_served_and_a_missing_one_is_not_found()
+    {
+        await using var app = await RedeliverApp.StartNewAsync();
+        using var client = app.CreateClient();
+        var page = await client.GetStringAsync("/failures/7", TestContext.Current.CancellationToken);
+        var script = Regex.Match(page, "src=\"([^\"]+\\.js)\"").Groups[1].Value;
+
+        using var found = await client.GetAsync($"/{script}", TestContext.Current.CancellationToken);
+        using var missing = await client.GetAsync("/main-OLD.js", TestContext.Current.CancellationToken);
+
+        found.StatusCode.ShouldBe(HttpStatusCode.OK);
+        found.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("text/javascript");
+        missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
