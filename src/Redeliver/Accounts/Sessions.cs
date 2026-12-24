@@ -112,17 +112,23 @@ public sealed class Sessions(UsableDatabase database)
         attempt.Result = AuditResult.Failed;
         if (matches && await IsPasswordUnchangedAsync(context, user, cancellationToken))
         {
-            attempt.Result = AuditResult.Succeeded;
-            user.PasswordHash = newHash;
-            user.MustChangePassword = false;
+            // Disabling the user meanwhile ended the session. Whoever had it must not choose the password that works
+            // once the user is enabled again.
             var hash = Hash(token);
-            await context.Sessions.Where(session => session.UserId == user.Id && session.TokenHash != hash)
-                .ExecuteDeleteAsync(cancellationToken);
+            var hasSession = await context.Sessions.AnyAsync(session => session.TokenHash == hash, cancellationToken);
+            attempt.Result = hasSession ? AuditResult.Succeeded : AuditResult.Refused;
+            if (hasSession)
+            {
+                user.PasswordHash = newHash;
+                user.MustChangePassword = false;
+                await context.Sessions.Where(session => session.UserId == user.Id && session.TokenHash != hash)
+                    .ExecuteDeleteAsync(cancellationToken);
+            }
         }
 
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        ValidateCurrentPassword(attempt.Result);
+        ValidatePasswordChanged(attempt.Result);
     }
 
     /// <summary>
@@ -206,12 +212,17 @@ public sealed class Sessions(UsableDatabase database)
         }
     }
 
-    /// <summary>Not 401, which tells the page that the session has ended.</summary>
-    private static void ValidateCurrentPassword(AuditResult result)
+    /// <summary>Only 401 tells the page that the session has ended, so a wrong password gets another status.</summary>
+    private static void ValidatePasswordChanged(AuditResult result)
     {
         if (result == AuditResult.Failed)
         {
             throw new RefusedException(StatusCodes.Status403Forbidden, "The current password is wrong.");
+        }
+
+        if (result == AuditResult.Refused)
+        {
+            throw new RefusedException(StatusCodes.Status401Unauthorized, "Your session has ended. Sign in again.");
         }
     }
 }

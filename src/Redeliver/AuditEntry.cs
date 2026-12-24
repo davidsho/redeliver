@@ -65,8 +65,8 @@ public enum AuditResult
     Failed,
 
     /// <summary>
-    /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled, or
-    /// messages mustn't be sent to that subject.
+    /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled, their
+    /// session ended meanwhile, or messages mustn't be sent to that subject.
     /// </summary>
     Refused,
 

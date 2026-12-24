@@ -80,6 +80,37 @@ public sealed class PasswordChangeTests(AppWithAdmin fixture) : IClassFixture<Ap
             .ShouldBe(HttpStatusCode.OK, "signing in has a limit of its own");
     }
 
+    /// <summary>Otherwise whoever had the session would know the password once the user is enabled again.</summary>
+    [Fact]
+    public async Task A_change_that_was_under_way_when_the_user_was_disabled_changes_nothing()
+    {
+        using var browser = await AddAndSignInAsync("caught-changing", "Viewer");
+        // What UserManagement does, but only after the request has been let in and waits for its turn.
+        var disabling = fixture.Postgres.QueryAsync(
+            """
+            BEGIN;
+            SELECT pg_advisory_xact_lock(hashtextextended('users', 0));
+            SELECT pg_sleep(3);
+            UPDATE "Users" SET "IsDisabled" = true WHERE "Username" = 'caught-changing';
+            DELETE FROM "Sessions" USING "Users" WHERE "Id" = "UserId" AND "Username" = 'caught-changing';
+            COMMIT;
+            """);
+        while (!disabling.IsCompleted
+            && await fixture.Postgres.QueryAsync("SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep'") == "0")
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
+        }
+
+        var answer = await browser.ChangePasswordAsync(AppWithAdmin.Password, NewPassword);
+        await disabling;
+
+        answer.Status.ShouldBe(HttpStatusCode.Unauthorized);
+        await fixture.Postgres.QueryAsync("""UPDATE "Users" SET "IsDisabled" = false WHERE "Username" = 'caught-changing'""");
+        (await browser.SignInAsync("caught-changing", NewPassword)).Status.ShouldBe(HttpStatusCode.Unauthorized);
+        (await browser.SignInAsync("caught-changing", AppWithAdmin.Password)).Status.ShouldBe(HttpStatusCode.OK);
+        (await ReadAuditAsync("caught-changing")).ShouldBe("caught-changing|Refused");
+    }
+
     [Fact]
     public async Task No_password_is_stored_or_logged()
     {
