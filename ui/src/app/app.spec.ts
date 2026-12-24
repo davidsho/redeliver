@@ -1,7 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -11,7 +13,7 @@ describe('App', () => {
     vi.useFakeTimers();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(App);
@@ -128,7 +130,8 @@ describe('App', () => {
     expect(pageText()).toContain('Connected to NATS');
   });
 
-  it('shows failures only while someone is signed in, and asks to sign in when the session ends', () => {
+  it('shows failures only while someone is signed in, and asks to sign in when the session ends', async () => {
+    await TestBed.inject(Router).navigateByUrl('/');
     http.expectOne('/api/session').flush(null, { status: 401, statusText: 'Unauthorized' });
     http.expectOne('/api/setup').flush({ needed: false });
     expect(pageText()).not.toContain('Failures');

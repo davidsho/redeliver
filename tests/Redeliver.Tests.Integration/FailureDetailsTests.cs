@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 
 using NATS.Client.Core;
 using NATS.Client.JetStream.Models;
@@ -107,7 +106,7 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
         // The last character that fits starts inside the first 1 MB and ends outside it.
         var id = await InsertAsync("LARGE", $"convert_to(repeat('a', {Megabyte - 1}) || 'é' || repeat('z', 10), 'UTF8')");
 
-        var body = (await OpenAsync(id)).Message.ShouldNotBeNull().Body;
+        var body = (await List.OpenAsync(id)).Message.ShouldNotBeNull().Body;
         body.IsCut.ShouldBeTrue();
         body.Size.ShouldBe(Megabyte + 11);
         body.Format.ShouldBe("text");
@@ -121,7 +120,7 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
     {
         var id = await InsertAsync("EXACT", $"convert_to(repeat('a', {Megabyte}), 'UTF8')");
 
-        var body = (await OpenAsync(id)).Message.ShouldNotBeNull().Body;
+        var body = (await List.OpenAsync(id)).Message.ShouldNotBeNull().Body;
 
         body.IsCut.ShouldBeFalse();
         body.Text.Length.ShouldBe(Megabyte);
@@ -206,7 +205,7 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
         await _services.TerminateNextAsync(stream, "consumer", "broken");
         var list = await List.WaitForAsync(
             answer => answer.Failures.Any(failure => failure.Stream == stream), FailureList.TimeToAppear);
-        return await OpenAsync(list.Failures.Single(failure => failure.Stream == stream).Id);
+        return await List.OpenAsync(list.Failures.Single(failure => failure.Stream == stream).Id);
     }
 
     private async Task<long> InsertAsync(string stream, string body, string age = "0 days") =>
@@ -219,13 +218,6 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
                 RETURNING "Id"
                 """)).Split('\n')[0],
             System.Globalization.CultureInfo.InvariantCulture);
-
-    private async Task<OpenedFailure> OpenAsync(long id)
-    {
-        var answer = await _browser.SendAsync(HttpMethod.Get, $"/api/failures/{id}");
-        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
-        return JsonSerializer.Deserialize<OpenedFailure>(answer.Body, JsonSerializerOptions.Web)!;
-    }
 
     private async Task<Answer> DownloadAsync(long id)
     {

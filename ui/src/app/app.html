@@ -2,7 +2,7 @@
   <h1>Redeliver for NATS</h1>
   <app-account #account />
   @if (account.isSignedIn()) {
-    <app-failures (sessionEnded)="account.reload()" />
+    <router-outlet />
   }
   <h2>Connections</h2>
   <div role="status">

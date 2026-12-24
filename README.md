@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which messages failed, and see whether it can reach NATS and its database.
+**Status:** early development. So far you can sign in, find a failed message and read it, and see whether it can reach NATS and its database.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services. It will also let you send them again. It doesn't manage servers, streams or consumers.
 
@@ -52,6 +52,14 @@ A message is listed when it reaches its consumer's delivery limit (`MaxDeliver`)
 - **A rejected message can appear late.** When a service rejects a message (NAK) on its final attempt, NATS announces the failure only when the consumer next asks for messages.
 - **Only one stream can record these announcements.** If you already have one, Redeliver names it on the page and doesn't capture failures until it is removed.
 - **On a NATS cluster**, `REDELIVER_FAILURES` starts with one replica. Raise it with the NATS command line, and Redeliver keeps your change.
+
+### Find and read a failed message
+
+Filter the list by stream, consumer, subject, time and status. The page's address keeps the filter, so you can send someone a link to the same list.
+
+- **A subject filter accepts NATS wildcards**, such as `orders.*.created` and `orders.>`. It leaves out failures whose message is no longer available, because their subject isn't known.
+- **Until** isn't included: until 10:00 ends just before 10:00.
+- **Opening a failure** shows its message. The page shows at most the first 1 MB of a body, and you can download all of it.
 
 ### NATS permissions
 

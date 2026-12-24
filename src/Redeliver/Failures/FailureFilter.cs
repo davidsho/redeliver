@@ -3,15 +3,11 @@ using System.Text.RegularExpressions;
 namespace Redeliver.Failures;
 
 /// <summary>
-/// Which failures to list. Anything left out or empty matches every failure. A failure whose message is no longer
-/// available has no subject, so it matches no subject filter.
+/// Which failures to list. Anything left out or empty matches every failure. The subject can hold NATS wildcards, and a
+/// failure whose message is no longer available has none, so it matches no subject filter. Until isn't included, so
+/// that one range can end where the next begins.
 /// </summary>
-/// <param name="Stream"></param>
-/// <param name="Consumer"></param>
-/// <param name="Subject">Can hold NATS wildcards.</param>
-/// <param name="From"></param>
-/// <param name="Status">Text, because ASP.NET Core would accept only "Open" and the list says "open".</param>
-/// <param name="Until">Not included, so that one range can end where the next begins.</param>
+/// <remarks>Status is text because ASP.NET Core would accept only "Open", and the list says "open".</remarks>
 public sealed record FailureFilter(
     string? Stream,
     string? Consumer,

@@ -24,8 +24,28 @@ td {
   text-align: right;
 }
 
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+label {
+  display: block;
+}
+
+input,
+select,
 button {
-  margin: 1rem 0.5rem 0 0;
   padding: 0.5rem;
   font: inherit;
+}
+
+button {
+  margin: 1rem 0.5rem 0 0;
+}
+
+.hint {
+  font-size: 0.875rem;
 }

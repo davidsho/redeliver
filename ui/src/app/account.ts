@@ -5,6 +5,7 @@ import {
   catchError,
   defer,
   map,
+  merge,
   Observable,
   of,
   retry,
@@ -12,6 +13,7 @@ import {
   switchMap,
   throwError,
 } from 'rxjs';
+import { SessionEnded } from './session-ended';
 
 interface User {
   username: string;
@@ -44,7 +46,7 @@ export class AccountPanel {
   protected readonly busy = signal(false);
 
   constructor() {
-    this.reloads
+    merge(this.reloads, inject(SessionEnded))
       .pipe(
         switchMap(() => this.load()),
         takeUntilDestroyed(),
@@ -53,8 +55,8 @@ export class AccountPanel {
     this.reload();
   }
 
-  /** Asks again who is signed in, such as after the session ended. */
-  reload(): void {
+  /** Asks again who is signed in. */
+  private reload(): void {
     this.reloads.next();
   }
 

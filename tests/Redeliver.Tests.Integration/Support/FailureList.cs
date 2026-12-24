@@ -27,6 +27,13 @@ public sealed class FailureList(Browser browser)
         return JsonSerializer.Deserialize<ReportedFailures>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
+    public async Task<OpenedFailure> OpenAsync(long id)
+    {
+        var answer = await browser.SendAsync(HttpMethod.Get, $"/api/failures/{id}");
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+        return JsonSerializer.Deserialize<OpenedFailure>(answer.Body, JsonSerializerOptions.Web)!;
+    }
+
     /// <summary>Asks again until the answer is wanted or the time has passed. Returns the last one, to assert on.</summary>
     public async Task<ReportedFailures> WaitForAsync(Func<ReportedFailures, bool> isWanted, TimeSpan time)
     {

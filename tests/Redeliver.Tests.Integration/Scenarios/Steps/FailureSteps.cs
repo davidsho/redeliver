@@ -34,6 +34,14 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
         await failures.RequireFailuresInAsync(consumer);
     }
 
+    [Given("{string} has terminated messages sent to {string} and {string}")]
+    public async Task GivenHasTerminatedMessagesSentToAsync(string consumer, string first, string second)
+    {
+        await services.TerminateAsync([consumer], first);
+        await services.TerminateAsync([consumer], second);
+        await failures.RequireSubjectsAsync(first, second);
+    }
+
     [Given("PostgreSQL is down")]
     public Task GivenPostgresIsDownAsync() => database.StopPostgresAsync();
 
@@ -64,6 +72,9 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [When("PostgreSQL comes back")]
     public Task WhenPostgresComesBackAsync() => database.StartPostgresAsync();
 
+    [When("the list is filtered by the subject {string}")]
+    public Task WhenTheListIsFilteredByTheSubjectAsync(string subject) => failures.FilterBySubjectAsync(subject);
+
     [Then("the list shows the failure in {string} within 5 seconds, after {int} deliveries")]
     public Task ThenTheListShowsTheFailureAfterDeliveriesAsync(string consumer, int deliveries) =>
         failures.AssertReachedLimitAsync(services.LastMessage, consumer, deliveries);
@@ -78,6 +89,16 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
 
     [Then("Redeliver still has its copy of the message")]
     public Task ThenRedeliverStillHasItsCopyAsync() => failures.AssertCopyIsKeptAsync(services.LastMessage);
+
+    [Then("opening the failure shows the message's subject and body")]
+    public Task ThenOpeningTheFailureShowsTheMessageAsync() => failures.AssertOpensAsync(services.LastMessage);
+
+    [Then("opening the failure says that its message is no longer available")]
+    public Task ThenOpeningTheFailureSaysThatItsMessageIsNoLongerAvailableAsync() =>
+        failures.AssertOpensWithoutMessageAsync();
+
+    [Then("it shows only the failure of the message sent to {string}")]
+    public void ThenItShowsOnlyTheFailureOfTheMessageSentTo(string subject) => failures.AssertFilteredTo(subject);
 
     [Then("the list shows the failure in {string}, whose message is no longer available")]
     public Task ThenTheListShowsTheFailureWithoutItsMessageAsync(string consumer) =>
