@@ -16,9 +16,11 @@ public sealed partial class CallerLimit(TimeProvider time, ILogger<CallerLimit> 
     private const int IPv6NetworkBytes = 8;
 
     private static readonly TimeSpan TimeFailuresCount = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan TimeBetweenSweeps = TimeSpan.FromMinutes(1);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Caller> _callers = [];
+    private DateTimeOffset _sweptAt;
 
     public async Task<T> TakeTurnAsync<T>(
         IPAddress? address, Func<CallerAttempt, Task<T>> tryAsync, CancellationToken cancellationToken)
@@ -93,14 +95,10 @@ public sealed partial class CallerLimit(TimeProvider time, ILogger<CallerLimit> 
         lock (_lock)
         {
             caller.Failures.Add(now);
-            // Nothing else forgets the addresses that never come back.
-            foreach (var other in _callers.Values.ToList())
+            if (_sweptAt <= now - TimeBetweenSweeps)
             {
-                other.Failures.RemoveAll(at => at <= now - TimeFailuresCount);
-                if (other.CanBeForgotten)
-                {
-                    _callers.Remove(other.Name);
-                }
+                _sweptAt = now;
+                ForgetOldFailures(now);
             }
 
             // Failures stop counting one by one, so an address that never stops trying is refused again and again.
@@ -115,6 +113,20 @@ public sealed partial class CallerLimit(TimeProvider time, ILogger<CallerLimit> 
         if (startsBeingRefused)
         {
             LogRefusing(caller.Name, FailuresAllowed, TimeFailuresCount.TotalMinutes);
+        }
+    }
+
+    /// <summary>Nothing else forgets the addresses that never come back. Call it while holding the lock.</summary>
+    private void ForgetOldFailures(DateTimeOffset now)
+    {
+        // A dictionary allows removing entries while going through it.
+        foreach (var caller in _callers.Values)
+        {
+            caller.Failures.RemoveAll(at => at <= now - TimeFailuresCount);
+            if (caller.CanBeForgotten)
+            {
+                _callers.Remove(caller.Name);
+            }
         }
     }
 

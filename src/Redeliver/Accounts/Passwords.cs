@@ -36,6 +36,7 @@ internal static class Passwords
 
     /// <summary>
     /// Takes as long when there is no such user, and so no hash, so that the time doesn't reveal which usernames exist.
+    /// Call it only during a turn from <see cref="WaitForTurnAsync"/>, or nothing limits how many processors it takes.
     /// </summary>
     public static bool Matches(string? hash, string password)
     {
