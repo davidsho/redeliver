@@ -26,8 +26,8 @@ export interface Address extends Filter {
 }
 
 export function readAddress(path: string, params: Record<string, string>): Address {
-  // Any longer number is more than an ID can be.
-  const list = /^\/failures(?:\/(\d{1,18}))?$/.exec(path);
+  // JavaScript rounds longer numbers, and would show another failure. IDs count up from 1, so none is that long.
+  const list = /^\/failures(?:\/(\d{1,15}))?$/.exec(path);
   const id = list?.[1] ? Number(list[1]) : undefined;
   const exists = list !== null || path === '/';
   const known = {

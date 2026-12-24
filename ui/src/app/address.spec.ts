@@ -53,12 +53,15 @@ describe('The address', () => {
     });
   });
 
-  it.each(['/nothing', '/failures/seven', '/failures/7/body', '/failures/12345678901234567890'])(
-    'does not exist: %s',
-    (address) => {
-      expect(read(address).exists).toBe(false);
-    },
-  );
+  it.each([
+    '/nothing',
+    '/failures/seven',
+    '/failures/7/body',
+    // JavaScript would round it, and show another failure.
+    '/failures/9007199254740993',
+  ])('does not exist: %s', (address) => {
+    expect(read(address).exists).toBe(false);
+  });
 
   it.each([
     '/',
