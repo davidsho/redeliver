@@ -16,7 +16,7 @@ import { TypedText } from './typed-text';
   templateUrl: './stream-list.html',
 })
 export class StreamList {
-  protected readonly view = inject(CurrentView);
+  private readonly view = inject(CurrentView);
   protected readonly open = inject(OpenCounts);
 
   protected readonly address = this.view.address;
