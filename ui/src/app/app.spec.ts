@@ -127,4 +127,25 @@ describe('App', () => {
     answer('connected', '2.15.4');
     expect(pageText()).toContain('Connected to NATS');
   });
+
+  it('shows failures only while someone is signed in, and asks to sign in when the session ends', () => {
+    http.expectOne('/api/session').flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne('/api/setup').flush({ needed: false });
+    expect(pageText()).not.toContain('Failures');
+
+    fixture.debugElement
+      .query((element) => element.name === 'form')
+      .triggerEventHandler('submit', new Event('submit'));
+    http
+      .expectOne({ method: 'POST', url: '/api/session' })
+      .flush({ username: 'david', role: 'viewer' });
+    expect(pageText()).toContain('Failures');
+
+    vi.advanceTimersByTime(0);
+    http.expectOne('/api/failures').flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne('/api/session').flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne('/api/setup').flush({ needed: false });
+    expect(pageText()).not.toContain('Failures');
+    expect(pageText()).toContain('Sign in');
+  });
 });

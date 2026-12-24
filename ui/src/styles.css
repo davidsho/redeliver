@@ -3,3 +3,18 @@
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
+
+.state {
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid GrayText;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.good {
+  border-color: #1a7f37;
+}
+
+.bad {
+  border-color: #cf222e;
+}
