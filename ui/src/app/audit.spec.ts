@@ -194,6 +194,19 @@ describe('Audit', () => {
     expect(page.text).not.toContain('No entries match');
   });
 
+  it('loads again when the same filters are applied', async () => {
+    await open('/audit?username=olivia');
+    request().flush(
+      { detail: "Redeliver can't use its database at the moment." },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await page.wait();
+
+    await submit();
+    expect(askedFor(request())).toEqual({ username: 'olivia' });
+    expect(page.text).not.toContain("Redeliver can't use its database");
+  });
+
   it.each(['viewer', 'operator', 'publisher'] as const)(
     'offers a %s nothing, and asks for nothing',
     async (role) => {

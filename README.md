@@ -177,6 +177,7 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, discard, reopening, sign-in, sign-out and change to a user, newest first.
 
 - **Filter it** by user, action and time. A user's entries include the changes that others made to their account. The address holds the filters, so you can send it to another Admin.
+- **New entries don't appear by themselves.** Choose **Apply** to load them.
 - **An entry links to its failure** for as long as the failure is kept. After that, the entry still shows the failure's number and, for a replay, the subject.
 - **"Result unknown"** means that Redeliver stopped, or lost its database, before it could save the result. An action that is still under way shows it too.
 - **"Unknown username"** means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.

@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { EMPTY, switchMap } from 'rxjs';
+import { EMPTY, startWith, Subject, switchMap } from 'rxjs';
 import { toInstant, toLocalTime } from './address';
 import { Requests } from './requests';
 import { SignedInUser } from './signed-in-user';
@@ -59,6 +59,7 @@ interface AuditPage {
 export class Audit {
   private readonly requests = inject(Requests);
   private readonly router = inject(Router);
+  private readonly reloads = new Subject<void>();
   private readonly params = toSignal(inject(ActivatedRoute).queryParams, { requireSync: true });
 
   protected readonly actions = ACTIONS;
@@ -86,13 +87,18 @@ export class Audit {
     );
     toObservable(query)
       .pipe(
-        switchMap((params) => {
-          this.page.set(undefined);
-          this.problem.set(undefined);
-          return params
-            ? this.requests.get<AuditPage>('/api/audit', this.problem, { params })
-            : EMPTY;
-        }),
+        switchMap((params) =>
+          this.reloads.pipe(
+            startWith(undefined),
+            switchMap(() => {
+              this.page.set(undefined);
+              this.problem.set(undefined);
+              return params
+                ? this.requests.get<AuditPage>('/api/audit', this.problem, { params })
+                : EMPTY;
+            }),
+          ),
+        ),
         takeUntilDestroyed(),
       )
       .subscribe((page) => this.page.set(page));
@@ -112,7 +118,13 @@ export class Audit {
       from: toInstant(from),
       until: toInstant(until),
     });
-    void this.router.navigate(['/audit'], { queryParams });
+    const address = this.router.createUrlTree(['/audit'], { queryParams });
+    // The router ignores an address that is already open, but there can be new entries, or there was a problem.
+    if (address.toString() === this.router.url) {
+      this.reloads.next();
+    } else {
+      void this.router.navigateByUrl(address);
+    }
   }
 }
 
