@@ -1,4 +1,4 @@
-import { FAILURE, SignedInPage } from '../testing/signed-in-page';
+import { FAILURE, SignedInPage, STORED } from '../testing/signed-in-page';
 
 const BODY = { size: 5, format: 'text', text: 'hello', isCut: false };
 const HEADERS = [
@@ -207,6 +207,63 @@ describe('Message', () => {
 
     await page.press('k');
     expect(page.address).toBe('/failures/8?status=replayed');
+  });
+
+  describe('of a stream', () => {
+    it('shows its details, headers and body as for a failure', async () => {
+      await open('/messages/42?stream=ORDERS');
+      await page.answerMessage(STORED, { headers: HEADERS, body: { ...BODY, isCut: true } });
+
+      for (const shown of ['orders.eu.paid', 'ORDERS', '42', '2026', 'only the first 1 MB']) {
+        expect(text()).toContain(shown);
+      }
+      expect(text()).not.toContain('Consumer');
+      expect(find('pre')!.textContent).toBe('hello');
+      expect(find('a[download]')!.getAttribute('href')).toBe(
+        '/api/streams/ORDERS/messages/42/body',
+      );
+
+      await page.click('Headers');
+      expect(page.address).toBe('/messages/42?stream=ORDERS&tab=headers');
+      expect(find('td')!.textContent).toBe('Tag');
+    });
+
+    it('steps through the loaded page, also from a message that is not on it', async () => {
+      await open('/messages/42?stream=ORDERS');
+      await page.answerMessages([
+        { ...STORED, sequence: 50 },
+        { ...STORED, sequence: 45 },
+        { ...STORED, sequence: 40 },
+      ]);
+
+      await page.press('k');
+      expect(page.address).toBe('/messages/45?stream=ORDERS');
+      await page.click('Newer message');
+      expect(page.address).toBe('/messages/50?stream=ORDERS');
+      expect(page.control('Newer message').getAttribute('aria-disabled')).toBe('true');
+      await page.press('j');
+      await page.press('j');
+      expect(page.address).toBe('/messages/40?stream=ORDERS');
+    });
+
+    it('says when it has gone', async () => {
+      await open('/messages/42?stream=ORDERS');
+      page.http
+        .expectOne('/api/streams/ORDERS/messages/42')
+        .flush(
+          { detail: 'Message 42 is no longer in the stream.' },
+          { status: 404, statusText: 'Not Found' },
+        );
+      await page.wait();
+
+      expect(text()).toContain('Message 42 is no longer in the stream.');
+    });
+
+    it('says where to choose one', async () => {
+      await open('/messages?stream=ORDERS&show=failures,message');
+
+      expect(text()).toContain('Choose one from Messages');
+    });
   });
 
   it('copies the address, and says so', async () => {

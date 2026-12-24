@@ -1,35 +1,39 @@
-import { DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
+import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CurrentView } from './current-view';
 import { describeCause } from './failure';
+import { MessageContent } from './message-content';
 import { OpenedFailure } from './opened-failure';
+import { OpenedMessage } from './opened-message';
 import { SectionPanel } from './section-panel';
 
 const COPY_LABEL = 'Copy link';
 const MILLISECONDS_TO_SAY_COPIED = 1500;
 
-/** The section that shows one failure with its message. */
+/** The section that shows one failure with its message, or one message of a stream. */
 @Component({
   selector: 'app-message',
-  imports: [DatePipe, DecimalPipe, RouterLink, SectionPanel, TitleCasePipe],
+  imports: [DatePipe, MessageContent, RouterLink, SectionPanel, TitleCasePipe],
   styleUrl: './message.css',
   templateUrl: './message.html',
 })
 export class Message {
   private readonly view = inject(CurrentView);
-  protected readonly opened = inject(OpenedFailure);
+  protected readonly failure = inject(OpenedFailure);
+  protected readonly message = inject(OpenedMessage);
 
   protected readonly address = this.view.address;
+  protected readonly kind = computed(() =>
+    this.address().view === 'messages' ? 'message' : 'failure',
+  );
+  protected readonly opened = computed(() => this[this.kind()]);
   protected readonly describeCause = describeCause;
   protected readonly copyLabel = signal(COPY_LABEL);
-  protected readonly bodyTab = computed(() => this.view.linkTo({ tab: 'body' }));
-  protected readonly headersTab = computed(() => this.view.linkTo({ tab: 'headers' }));
   protected readonly summary = computed(() => {
-    const id = this.opened.id();
-    const failure = this.opened.answer()?.failure;
-    const words = id === undefined ? 'None selected' : `Failure #${id}`;
-    return failure ? (failure.subject ?? 'Message no longer available') : words;
+    const id = this.opened().id();
+    const name = this.kind() === 'message' ? 'Message' : 'Failure';
+    return this.opened().subject() ?? (id === undefined ? 'None selected' : `${name} #${id}`);
   });
 
   /** Browsers allow this only over HTTPS and on localhost. */

@@ -9,46 +9,53 @@ import {
   untracked,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { describePlace, SectionName } from './address';
+import { Address, describePlace, SectionName } from './address';
 import { CurrentView } from './current-view';
 import { FailureList } from './failure-list';
 import { LoadedFailures } from './loaded-failures';
+import { LoadedMessages } from './loaded-messages';
 import { Message } from './message';
+import { MessageList } from './message-list';
 import { OpenedFailure } from './opened-failure';
+import { OpenedMessage } from './opened-message';
 import { StreamList } from './stream-list';
 
 /** What someone who is signed in sees: the sections, side by side if there is room. */
 @Component({
   selector: 'app-sections',
-  imports: [FailureList, Message, StreamList],
-  providers: [LoadedFailures, OpenedFailure],
+  imports: [FailureList, Message, MessageList, StreamList],
+  providers: [LoadedFailures, LoadedMessages, OpenedFailure, OpenedMessage],
   styleUrl: './sections.css',
   templateUrl: './sections.html',
 })
 export class Sections implements OnDestroy {
   private readonly view = inject(CurrentView);
-  private readonly opened = inject(OpenedFailure);
+  private readonly failure = inject(OpenedFailure);
+  private readonly message = inject(OpenedMessage);
   private readonly title = inject(Title);
   private readonly element: HTMLElement = inject(ElementRef).nativeElement;
   private lastShown: SectionName[] = [];
+  private lastView = this.view.address().view;
   /** What had the focus when it was hidden. */
   private hiddenFocus: Element | undefined;
 
+  protected readonly address = this.view.address;
   protected readonly capture = inject(LoadedFailures).capture;
 
   private readonly shownInTitle = computed(() => {
-    const { exists } = this.view.address();
-    const place = describePlace(this.view.address());
-    const id = this.opened.id();
-    const failure = this.opened.answer()?.failure;
+    const { exists, view, id } = this.address();
+    const place = describePlace(this.address());
+    const isMessages = view === 'messages';
+    const subject = isMessages ? this.message.subject() : this.failure.subject();
     const shown = this.view.shown();
     let name: string | undefined;
     if (!exists) {
       name = 'Page not found';
     } else if (id !== undefined) {
-      name = `${failure ? (failure.subject ?? 'Message no longer available') : 'Failure'} #${id}`;
+      name = `${subject ?? (isMessages ? 'Message' : 'Failure')} #${id}`;
     } else if (shown.includes('failures')) {
-      name = place ? `Failures in ${place}` : 'Failures';
+      const list = isMessages ? 'Messages' : 'Failures';
+      name = place ? `${list} in ${place}` : list;
     } else if (shown.includes('message')) {
       name = 'Message';
     } else if (shown.includes('streams')) {
@@ -68,7 +75,11 @@ export class Sections implements OnDestroy {
     });
     afterRenderEffect(() => {
       const shown = this.view.shown();
-      untracked(() => this.keepFocus(shown));
+      const { view } = this.address();
+      untracked(() => {
+        this.keepFocus(shown);
+        this.keepFocusOnSwitch(view);
+      });
     });
   }
 
@@ -90,5 +101,13 @@ export class Sections implements OnDestroy {
         : hidden.closest('section')?.querySelector<HTMLElement>('.strip');
       next?.focus();
     }
+  }
+
+  /** Each list has a switch of its own, so the one that had the focus is gone. */
+  private keepFocusOnSwitch(view: Address['view']): void {
+    if (view !== this.lastView && document.activeElement === document.body) {
+      this.element.querySelector<HTMLElement>('app-view-switch [aria-current]')?.focus();
+    }
+    this.lastView = view;
   }
 }

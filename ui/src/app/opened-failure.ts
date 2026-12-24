@@ -4,15 +4,13 @@ import { EMPTY, switchMap } from 'rxjs';
 import { CurrentView } from './current-view';
 import { Failure } from './failure';
 import { LoadedFailures } from './loaded-failures';
+import { Content } from './message-content';
 import { Requests } from './requests';
 
 interface FailureWithMessage {
   failure: Failure;
   /** Null if it is no longer available. */
-  message: {
-    headers: { name: string; value: string }[];
-    body: { size: number; format: 'json' | 'text' | 'binary'; text: string; isCut: boolean };
-  } | null;
+  message: Content | null;
 }
 
 /** The failure that the address asks for, and the ones next to it in the list. */
@@ -22,10 +20,18 @@ export class OpenedFailure {
   private readonly view = inject(CurrentView);
   private readonly loaded = inject(LoadedFailures);
 
-  readonly id = computed(() => this.view.address().id);
+  readonly id = computed(() => {
+    const { view, id } = this.view.address();
+    return view === 'failures' ? id : undefined;
+  });
   /** Undefined until the answer for this address. */
   readonly answer = signal<FailureWithMessage | undefined>(undefined);
   readonly problem = signal<string | undefined>(undefined);
+  /** Undefined until it is known. */
+  readonly subject = computed(() => {
+    const failure = this.answer()?.failure;
+    return failure && (failure.subject ?? 'Message no longer available');
+  });
   readonly newer = computed(() => this.findNext(-1));
   readonly older = computed(() => this.findNext(1));
   /** Rises after each step, for the list to keep the failure in view. */

@@ -1,7 +1,7 @@
 <app-section-panel
   name="message"
   heading="Message"
-  hint="Read a failed message."
+  hint="Read a failed message, or any other in a stream."
   [summary]="summary()"
 >
   <ng-container headAction>
@@ -9,18 +9,18 @@
     <button
       type="button"
       title="Newer (K)"
-      aria-label="Newer failure"
-      [attr.aria-disabled]="opened.newer() === undefined"
-      (click)="opened.stepTo(opened.newer())"
+      [attr.aria-label]="'Newer ' + kind()"
+      [attr.aria-disabled]="opened().newer() === undefined"
+      (click)="opened().stepTo(opened().newer())"
     >
       ↑
     </button>
     <button
       type="button"
       title="Older (J)"
-      aria-label="Older failure"
-      [attr.aria-disabled]="opened.older() === undefined"
-      (click)="opened.stepTo(opened.older())"
+      [attr.aria-label]="'Older ' + kind()"
+      [attr.aria-disabled]="opened().older() === undefined"
+      (click)="opened().stepTo(opened().older())"
     >
       ↓
     </button>
@@ -31,98 +31,59 @@
   <div class="detail">
     @if (!address().exists) {
       <p>There is no page at this address. <a routerLink="/">Go to the start</a></p>
-    } @else if (opened.id() === undefined) {
-      <p class="quiet">No message selected. Choose one from Failures.</p>
+    } @else if (opened().id() === undefined) {
+      <p class="quiet">
+        No message selected. Choose one from
+        {{ address().view === 'messages' ? 'Messages' : 'Failures' }}.
+      </p>
     }
-    @if (opened.problem()) {
+    @if (opened().problem()) {
       <div role="status">
-        <p class="bad">This failure can't be shown</p>
-        <p>{{ opened.problem() }}</p>
+        <p class="bad">This {{ kind() }} can't be shown</p>
+        <p>{{ opened().problem() }}</p>
       </div>
     }
-    @if (opened.answer(); as answer) {
-      @let failure = answer.failure;
-      <h3>{{ failure.subject ?? 'Message no longer available' }}</h3>
-      <p class="cause">{{ describeCause(failure) }}</p>
+    @if (failure.answer(); as answer) {
+      @let details = answer.failure;
+      <h3>{{ details.subject ?? 'Message no longer available' }}</h3>
+      <p class="cause">{{ describeCause(details) }}</p>
       <dl>
         <dt>Status</dt>
-        <dd>{{ failure.status | titlecase }}</dd>
+        <dd>{{ details.status | titlecase }}</dd>
         <dt>Time</dt>
-        <dd>{{ failure.announcedAt | date: 'medium' }}</dd>
+        <dd>{{ details.announcedAt | date: 'medium' }}</dd>
         <dt>Stream</dt>
-        <dd>{{ failure.stream }}</dd>
+        <dd>{{ details.stream }}</dd>
         <dt>Consumer</dt>
-        <dd>{{ failure.consumer }}</dd>
+        <dd>{{ details.consumer }}</dd>
         <dt>Sequence</dt>
-        <dd>{{ failure.sequence }}</dd>
+        <dd>{{ details.sequence }}</dd>
         <dt>Deliveries</dt>
-        <dd>{{ failure.deliveries }}</dd>
+        <dd>{{ details.deliveries }}</dd>
       </dl>
       @if (answer.message; as message) {
-        <nav aria-label="Parts of the message">
-          <a [routerLink]="bodyTab()" [attr.aria-current]="address().tab === 'body' ? 'true' : null"
-            >Body</a
-          >
-          <a
-            [routerLink]="headersTab()"
-            [attr.aria-current]="address().tab === 'headers' ? 'true' : null"
-            >Headers</a
-          >
-        </nav>
-        @if (address().tab === 'headers') {
-          @if (message.headers.length > 0) {
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (header of message.headers; track $index) {
-                  <tr>
-                    <td>{{ header.name }}</td>
-                    <td>{{ header.value }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <p>The message has no headers.</p>
-          }
-        } @else {
-          @let body = message.body;
-          @if (body.size === 0) {
-            <p>The body is empty.</p>
-          } @else {
-            <p>
-              @switch (body.format) {
-                @case ('json') {
-                  JSON,
-                }
-                @case ('text') {
-                  Text,
-                }
-                @case ('binary') {
-                  Binary, shown as hex,
-                }
-              }
-              {{ body.size | number }} bytes.
-              <a [href]="'/api/failures/' + failure.id + '/body'" download>Download the body</a>
-            </p>
-            @if (body.isCut) {
-              <p class="cut">This is only the first 1 MB. Download the body to see all of it.</p>
-            }
-            <!-- Can be reached with the keyboard, to scroll it. -->
-            <pre tabindex="0">{{ body.text }}</pre>
-          }
-        }
+        <app-message-content
+          [content]="message"
+          [bodyUrl]="'/api/failures/' + details.id + '/body'"
+        />
       } @else {
         <p>
           It was removed from its stream before Redeliver could copy it, so its subject, headers and
           body can't be shown.
         </p>
       }
+    }
+    @if (message.answer(); as answer) {
+      <h3>{{ answer.message.subject }}</h3>
+      <dl>
+        <dt>Time</dt>
+        <dd>{{ answer.message.storedAt | date: 'medium' }}</dd>
+        <dt>Stream</dt>
+        <dd>{{ address().stream }}</dd>
+        <dt>Sequence</dt>
+        <dd>{{ answer.message.sequence }}</dd>
+      </dl>
+      <app-message-content [content]="answer.content" [bodyUrl]="message.url() + '/body'" />
     }
   </div>
 </app-section-panel>

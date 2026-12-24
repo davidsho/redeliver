@@ -23,6 +23,8 @@ describe('The address', () => {
     ['/failures/7?show=message,failures,streams', ['streams', 'failures', 'message']],
     ['/?show=streams', ['streams']],
     ['/nothing/here', ['message']],
+    ['/messages?stream=A', ['failures']],
+    ['/messages/42?stream=A', ['failures', 'message']],
   ])('%s opens %j', (address, show) => {
     expect(read(address).show).toEqual(show);
   });
@@ -34,6 +36,7 @@ describe('The address', () => {
       ),
     ).toEqual({
       exists: true,
+      view: 'failures',
       id: 7,
       stream: 'A',
       consumer: 'b',
@@ -48,9 +51,41 @@ describe('The address', () => {
     });
   });
 
+  it('holds a stream and the place in it, without the filters that only failures have', () => {
+    expect(
+      read(
+        '/messages/42?stream=A&consumer=b&subject=c.%3E&status=any&from=2026-12-24T08:00:00Z&at=40&time=2026-12-24T09:00:00Z&before=50&after=30&streams=all',
+      ),
+    ).toEqual({
+      exists: true,
+      view: 'messages',
+      id: 42,
+      stream: 'A',
+      subject: 'c.>',
+      at: '40',
+      time: '2026-12-24T09:00:00.000Z',
+      before: '50',
+      after: '30',
+      streams: 'all',
+      tab: 'body',
+      show: ['failures', 'message'],
+    });
+  });
+
+  it('leaves out a place that is not a sequence', () => {
+    expect(read('/messages?stream=A&at=first&before=-1&after=1e3')).toEqual({
+      exists: true,
+      view: 'messages',
+      stream: 'A',
+      tab: 'body',
+      show: ['failures'],
+    });
+  });
+
   it('leaves out what is missing, and a time that is not one', () => {
     expect(read('/failures?from=yesterday&stream=&tab=other')).toEqual({
       exists: true,
+      view: 'failures',
       tab: 'body',
       show: ['failures'],
     });
@@ -60,6 +95,7 @@ describe('The address', () => {
     '/nothing',
     '/failures/seven',
     '/failures/7/body',
+    '/messages/first',
     // JavaScript would round it, and show another failure.
     '/failures/9007199254740993',
   ])('does not exist: %s', (address) => {
@@ -79,6 +115,14 @@ describe('The address', () => {
     '/?find=bill&show=streams',
     '/failures?find=bill&show=streams,failures',
     '/failures/7?stream=A&status=any&before=9&tab=headers',
+    '/?streams=all&show=streams',
+    '/failures?stream=A&streams=all&show=streams,failures',
+    '/messages?stream=A',
+    '/messages?stream=A&show=none',
+    '/messages/42?stream=A&subject=a.>&before=50&tab=headers',
+    '/messages?stream=A&after=30',
+    '/messages?stream=A&at=40&streams=all',
+    '/messages?stream=A&time=2026-12-24T09:00:00.000Z',
   ])('is written as it was read: %s', (address) => {
     expect(write({}, address)).toBe(address);
   });

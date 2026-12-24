@@ -5,12 +5,26 @@
 .tools {
   display: flex;
   flex: none;
+  gap: 10px;
+  align-items: center;
   padding: 0 16px 12px;
   border-bottom: 1px solid var(--line);
 }
 
-input {
+[type='search'] {
   flex: 1;
+}
+
+label {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
+[type='checkbox'] {
+  min-height: 0;
+  margin: 0;
 }
 
 .scroller {
@@ -49,6 +63,12 @@ ul ul a {
   overflow-wrap: anywhere;
 }
 
+.messages {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+}
+
 .count {
   flex: none;
   font-variant-numeric: tabular-nums;
@@ -71,6 +91,10 @@ ul ul .count {
 @media (width < 900px) {
   a {
     align-items: center;
+    min-height: 44px;
+  }
+
+  label {
     min-height: 44px;
   }
 }

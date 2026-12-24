@@ -1,6 +1,6 @@
 import { Title } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
-import { FAILURE, RUNNING, SignedInPage } from '../testing/signed-in-page';
+import { FAILURE, RUNNING, SignedInPage, STORED } from '../testing/signed-in-page';
 import { SessionEnded } from './session-ended';
 
 const MESSAGE = { headers: [], body: { size: 5, format: 'text', text: 'hello', isCut: false } };
@@ -173,6 +173,8 @@ describe('Sections', () => {
     ['/?show=message', 'Message | Redeliver'],
     ['/nothing', 'Page not found | Redeliver'],
     ['/failures/7', 'Failure #7 | Redeliver'],
+    ['/messages?stream=ORDERS', 'Messages in ORDERS | Redeliver'],
+    ['/messages/42?stream=ORDERS', 'Message #42 | Redeliver'],
   ])('name what is shown in the title of the tab: %s', async (address, expected) => {
     await open(address);
 
@@ -186,6 +188,32 @@ describe('Sections', () => {
 
     page.close();
     expect(title()).toBe('Redeliver');
+  });
+
+  it('switch between the failures and messages of the chosen stream, and keep the focus', async () => {
+    await open('/failures/7?stream=ORDERS&subject=orders.%3E&status=any&before=9');
+    await page.answerList([FAILURE]);
+    page.control('Messages').focus();
+
+    await page.click('Messages');
+    expect(page.address).toBe('/messages?stream=ORDERS&subject=orders.>');
+    await page.answerMessages([STORED]);
+    expect(shown()).toEqual(['failures']);
+    expect(page.control('Messages').getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(page.control('Messages'));
+
+    await page.click('Failures');
+    expect(page.address).toBe('/failures?stream=ORDERS&subject=orders.>');
+    expect(page.control('Failures').getAttribute('aria-current')).toBe('true');
+    await page.goBack();
+    expect(page.address).toBe('/messages?stream=ORDERS&subject=orders.>');
+  });
+
+  it('offer messages only once a stream is chosen', async () => {
+    await open('/failures');
+    await page.answerList([FAILURE]);
+
+    expect(page.has('Messages')).toBe(false);
   });
 
   it('say when there is no page at the address, and still list the failures', async () => {

@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, and see whether it can reach NATS and its database. You can't yet replay or discard a failure, browse other messages, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet replay or discard a failure, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services. It will also let you send them again. It doesn't manage servers, streams or consumers.
 
@@ -103,7 +103,7 @@ A message is listed when it reaches its consumer's delivery limit (`MaxDeliver`)
 
 The page has three sections, **Streams**, **Failures** and **Message**. Open and minimise them as you like. Choosing a stream or consumer lists its failures, and choosing a failure shows its message. Each opens beside the last, or instead of it in a narrow window.
 
-- **Streams counts the open failures** of each stream and consumer, whatever the list is filtered by. It leaves out those without any.
+- **Streams counts the open failures** of each stream and consumer, whatever the list is filtered by. It leaves out those without any, unless you untick **With failures**, which lists every stream with its message count.
 - **The address holds everything you see**: the stream and consumer, the filters, the page of the list, the open failure and which sections are open. Send it to someone, with **Copy link** or from the address bar, and they see the same after signing in.
 - **The list shows open failures** unless you choose another status. You can also filter it by subject and time.
 - **A subject filter accepts NATS wildcards**, such as `orders.*.created` and `orders.>`. It leaves out failures whose message is no longer available, because their subject isn't known.
@@ -111,6 +111,16 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 - **New failures don't move the list.** A button such as **Show 3 new** adds them.
 - **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list.
 - **The page shows at most the first 1 MB of a body**, and you can download all of it.
+
+### Browse the messages in a stream
+
+Choose a stream, then switch the middle section from **Failures** to **Messages**. To find a stream without failures, untick **With failures** first.
+
+- **The newest messages come first**, 50 to a page. **Older** and **Newer** go through the rest. A page can be shorter if matching messages are hard to find.
+- **Jump to** a sequence or a time to see the messages around it. If that message was deleted, you see the next one that exists.
+- **New messages don't appear by themselves.** Choose **Newest** to see them.
+- **Browsing changes nothing** in the stream or its consumers. Redeliver reads each message by its sequence, without a consumer.
+- **Redeliver's own stream**, `REDELIVER_FAILURES`, can't be browsed.
 
 ### NATS permissions
 

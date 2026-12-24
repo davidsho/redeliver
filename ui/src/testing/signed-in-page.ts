@@ -25,6 +25,13 @@ export const FAILURE = {
   status: 'open',
 };
 
+export const STORED = {
+  sequence: 42,
+  subject: 'orders.eu.paid',
+  storedAt: '2026-12-24T08:00:00Z',
+  size: 5,
+};
+
 export const RUNNING = { state: 'running', stream: null as string | null };
 
 /** What the page needs from a browser and jsdom doesn't have. */
@@ -198,6 +205,30 @@ export class SignedInPage {
 
   async answerCounts(counts: object[]): Promise<void> {
     this.countsRequest().flush(counts);
+    await this.wait();
+  }
+
+  messagesRequest(stream = 'ORDERS'): TestRequest {
+    return this.http.expectOne((sent) => sent.url === `/api/streams/${stream}/messages`);
+  }
+
+  async answerMessages(
+    messages: object[],
+    {
+      count = messages.length,
+      target = null as number | null,
+      hasNewer = false,
+      hasOlder = false,
+    } = {},
+  ): Promise<void> {
+    const stream = { name: 'ORDERS', messages: count };
+    this.messagesRequest().flush({ stream, messages, target, hasNewer, hasOlder });
+    await this.wait();
+  }
+
+  async answerMessage(message: object, content: object): Promise<void> {
+    const { sequence } = message as { sequence: number };
+    this.http.expectOne(`/api/streams/ORDERS/messages/${sequence}`).flush({ message, content });
     await this.wait();
   }
 

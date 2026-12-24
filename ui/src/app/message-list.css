@@ -1,0 +1,19 @@
+/* Next to the shared list.css. */
+.times form {
+  display: grid;
+  gap: 6px;
+}
+
+.times button {
+  justify-self: start;
+}
+
+/* The message that was jumped to. */
+.target {
+  box-shadow: inset 4px 0 var(--link);
+}
+
+.pages {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
