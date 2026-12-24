@@ -55,6 +55,7 @@ select {
 button,
 .button {
   display: inline-flex;
+  flex: none;
   gap: 6px;
   align-items: center;
   white-space: nowrap;
@@ -138,6 +139,11 @@ button[aria-disabled='true'] {
   input,
   select {
     min-height: 44px;
+  }
+
+  button,
+  .button {
+    padding: 0 9px;
   }
 
   input,

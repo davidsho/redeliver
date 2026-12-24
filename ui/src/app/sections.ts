@@ -30,6 +30,8 @@ export class Sections implements OnDestroy {
   private readonly title = inject(Title);
   private readonly element: HTMLElement = inject(ElementRef).nativeElement;
   private lastShown: SectionName[] = [];
+  /** What had the focus when it was hidden. */
+  private hiddenFocus: Element | undefined;
 
   protected readonly capture = inject(LoadedFailures).capture;
 
@@ -56,6 +58,10 @@ export class Sections implements OnDestroy {
       const shown = this.shownInTitle();
       this.title.setTitle(shown ? `${shown} | Redeliver` : 'Redeliver');
     });
+    // Chrome takes the focus from an element as soon as it is hidden, so afterwards is too late to look.
+    this.element.addEventListener('focusout', ({ target }) => {
+      this.hiddenFocus = (target as Element).closest('[hidden]') ? (target as Element) : undefined;
+    });
     afterRenderEffect(() => {
       const shown = this.view.shown();
       untracked(() => this.keepFocus(shown));
@@ -71,11 +77,13 @@ export class Sections implements OnDestroy {
   private keepFocus(shown: SectionName[]): void {
     const opened = shown.find((name) => !this.lastShown.includes(name));
     this.lastShown = shown;
-    const focused = document.activeElement;
-    if (focused?.closest('[hidden]') && this.element.contains(focused)) {
+    // Other browsers leave the focus where it was for a moment.
+    const hidden = this.hiddenFocus ?? document.activeElement?.closest('[hidden]');
+    this.hiddenFocus = undefined;
+    if (hidden && this.element.contains(hidden)) {
       const next = opened
         ? this.element.querySelector<HTMLElement>(`#${opened} h2`)
-        : focused.closest('section')?.querySelector<HTMLElement>('.strip');
+        : hidden.closest('section')?.querySelector<HTMLElement>('.strip');
       next?.focus();
     }
   }

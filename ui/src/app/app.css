@@ -26,6 +26,7 @@ header {
 }
 
 .brand {
+  flex: none;
   color: inherit;
   font-size: 17px;
   font-weight: 700;
@@ -33,6 +34,7 @@ header {
 }
 
 .connection {
+  flex: none;
   margin: 0 0 0 auto;
   color: var(--soft);
 }

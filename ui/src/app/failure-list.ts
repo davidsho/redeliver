@@ -207,18 +207,20 @@ export class FailureList {
     }
   }
 
-  /** Shows the open failure's row, and moves the focus along if it was in the list. */
+  /** Shows the first of the new failures, or else the open one, which takes the focus along if it was in the list. */
   private showPlace(): void {
     const scroller = this.scroller().nativeElement;
     const row = scroller.querySelector<HTMLElement>('[aria-current]');
     if (this.isAddingNew) {
       this.isAddingNew = false;
       scroller.scrollTop = 0;
-    } else {
-      row?.scrollIntoView({ block: 'nearest' });
-    }
-    if (row && scroller.contains(document.activeElement)) {
-      row.focus({ preventScroll: true });
+      // The button that had the focus is gone.
+      scroller.querySelector('a')?.focus({ preventScroll: true });
+    } else if (row) {
+      row.scrollIntoView({ block: 'nearest' });
+      if (scroller.contains(document.activeElement)) {
+        row.focus({ preventScroll: true });
+      }
     }
   }
 }

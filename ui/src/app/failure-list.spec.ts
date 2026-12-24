@@ -200,6 +200,7 @@ describe('FailureList', () => {
     await page.wait();
     expect(rows()).toEqual(['orders.eu.paid', 'orders.us.paid']);
     expect(page.has('Show')).toBe(false);
+    expect(document.activeElement).toBe(page.element.querySelector('li a'));
 
     await page.wait(3000);
     expect(page.changesRequest().request.params.get('after')).toBe('70');

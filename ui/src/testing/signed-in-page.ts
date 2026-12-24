@@ -35,6 +35,19 @@ export function simulateLayout({ isNarrow = false } = {}): void {
       removeEventListener: () => undefined,
     }) as unknown as MediaQueryList;
   Element.prototype.scrollIntoView = () => undefined;
+  // Chrome takes the focus from an element as soon as it is hidden.
+  Object.defineProperty(HTMLElement.prototype, 'hidden', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.hasAttribute('hidden');
+    },
+    set(this: HTMLElement, isHidden: boolean) {
+      this.toggleAttribute('hidden', isHidden);
+      if (isHidden && this.contains(document.activeElement)) {
+        (document.activeElement as HTMLElement).blur();
+      }
+    },
+  });
 }
 
 /**

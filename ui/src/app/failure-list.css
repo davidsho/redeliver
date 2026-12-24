@@ -75,12 +75,6 @@ summary::-webkit-details-marker {
   font-size: 13px;
 }
 
-.new {
-  width: calc(100% - 32px);
-  margin: 8px 16px;
-  justify-content: center;
-}
-
 .scroller {
   flex: 1;
   overflow: auto;
@@ -153,7 +147,15 @@ time {
     min-height: 44px;
   }
 
+  /* Placed in the toolbar instead, which is as wide as the window. */
+  details {
+    position: static;
+  }
+
   .times {
-    top: 50px;
+    top: 100%;
+    right: 16px;
+    left: 16px;
+    width: auto;
   }
 }

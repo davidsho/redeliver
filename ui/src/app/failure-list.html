@@ -5,6 +5,14 @@
   [count]="count()"
   [summary]="summary()"
 >
+  <!-- In the header, because there it doesn't move the rows when it appears. -->
+  <div headAction role="status">
+    @if (loaded.newCount() > 0) {
+      <button type="button" class="main" (click)="addNew()">
+        Show {{ loaded.newCount().toLocaleString() }} new
+      </button>
+    }
+  </div>
   <div class="tools">
     <form
       #filters
@@ -93,13 +101,6 @@
       <p>{{ problem }} This page keeps trying.</p>
     </div>
   }
-  <div role="status">
-    @if (loaded.newCount() > 0) {
-      <button type="button" class="new" (click)="addNew()">
-        Show {{ loaded.newCount().toLocaleString() }} new
-      </button>
-    }
-  </div>
   <div #scroller class="scroller">
     @if (rows(); as rows) {
       @if (rows.length > 0) {

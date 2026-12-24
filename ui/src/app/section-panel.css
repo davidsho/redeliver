@@ -5,6 +5,8 @@
 section {
   display: flex;
   flex: 0 0 56px;
+  /* Its content scrolls, instead of making the page taller. */
+  min-height: 0;
   border-right: 1px solid var(--line);
 }
 
