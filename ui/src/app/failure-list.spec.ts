@@ -228,6 +228,20 @@ describe('FailureList', () => {
     expect(page.control('Newest').getAttribute('href')).toBe('/failures?stream=ORDERS');
   });
 
+  it('stays where it is when a failure is chosen, and follows the failure when stepping', async () => {
+    await open();
+    await page.answerList([FAILURE, OTHER]);
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    await page.click('orders.eu.paid');
+    expect(page.isOpen('message')).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+
+    await page.press('j');
+    expect(scroll).toHaveBeenCalledOnce();
+    expect((scroll.mock.contexts[0] as Element).textContent).toContain('orders.us.paid');
+  });
+
   it('links to each failure, with everything else that is shown', async () => {
     await open('/failures?stream=ORDERS&status=any');
     await page.answerList([FAILURE]);

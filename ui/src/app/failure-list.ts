@@ -52,6 +52,9 @@ export class FailureList {
   private typing: ReturnType<typeof setTimeout> | undefined;
   private isAddingNew = false;
 
+  /** Not affected by the other sections, so that opening one doesn't move the list. */
+  private readonly isShown = computed(() => this.view.shown().includes('failures'));
+
   protected readonly address = this.view.address;
   protected readonly isFiltered = computed(() => isFiltered(this.address()));
   /** False if "Clear filters" would change nothing. */
@@ -97,7 +100,7 @@ export class FailureList {
     afterRenderEffect(() => {
       this.loaded.page();
       this.opened.steps();
-      this.view.shown();
+      this.isShown();
       untracked(() => this.showPlace());
     });
   }

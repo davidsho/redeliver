@@ -24,6 +24,11 @@
   flex: 1 1 130px;
 }
 
+/* The longest hint. */
+[role='search'] [name='subject'] {
+  flex-grow: 2;
+}
+
 details {
   position: relative;
 }
