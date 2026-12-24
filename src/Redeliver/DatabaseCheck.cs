@@ -78,11 +78,12 @@ public sealed partial class DatabaseCheck(
 
     /// <summary>
     /// Npgsql lets the socket's own errors through when a connection is dropped while it opens, and EF Core wraps
-    /// errors that might go away by themselves.
+    /// errors that might go away by themselves, and those that happen while saving.
     /// </summary>
     internal static bool IsFromPostgres(Exception problem) =>
         problem is NpgsqlException or SocketException or IOException or TimeoutException
-        || (problem is InvalidOperationException { InnerException: { } cause } && IsFromPostgres(cause));
+        || (problem is InvalidOperationException or DbUpdateException
+            && problem.InnerException is { } cause && IsFromPostgres(cause));
 
     private async Task<DatabaseStatus> ReadStatusAsync()
     {

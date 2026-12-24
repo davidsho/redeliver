@@ -1,0 +1,53 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+
+namespace Redeliver.Accounts;
+
+/// <summary>Hashes passwords with ASP.NET Core's hasher, so that they can be checked but not read back.</summary>
+internal static class Passwords
+{
+    private const int ShortestLength = 12;
+
+    /// <summary>Far longer than anyone needs. It limits the work one request can ask for.</summary>
+    private const int LongestLength = 1000;
+
+    /// <summary>What OWASP recommends for PBKDF2 with SHA-512, which is what the hasher uses.</summary>
+    private const int Iterations = 210_000;
+
+    private static readonly PasswordHasher<object> Hasher =
+        new(Options.Create(new PasswordHasherOptions { IterationCount = Iterations }));
+
+    private static readonly object NoUser = new();
+    private static readonly string HashOfNoPassword = Hash(Guid.NewGuid().ToString());
+
+    public static string Hash(string password) => Hasher.HashPassword(NoUser, password);
+
+    /// <summary>
+    /// Takes as long when there is no such user, and so no hash, so that the time doesn't reveal which usernames exist.
+    /// </summary>
+    public static bool Matches(string? hash, string password)
+    {
+        var result = Hasher.VerifyHashedPassword(NoUser, hash ?? HashOfNoPassword, password);
+        return hash is not null && result != PasswordVerificationResult.Failed;
+    }
+
+    public static void ValidateNew(string password)
+    {
+        if (password.EnumerateRunes().Count() < ShortestLength)
+        {
+            throw new RefusedException(
+                StatusCodes.Status400BadRequest, $"Use a password of at least {ShortestLength} characters.");
+        }
+
+        ValidateLength(password);
+    }
+
+    public static void ValidateLength(string password)
+    {
+        if (password.Length > LongestLength)
+        {
+            throw new RefusedException(
+                StatusCodes.Status400BadRequest, $"Use a password of up to {LongestLength} characters.");
+        }
+    }
+}
