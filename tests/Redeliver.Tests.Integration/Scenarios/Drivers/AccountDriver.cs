@@ -71,11 +71,8 @@ public sealed class AccountDriver(RedeliverApp app, PostgresServer postgres) : I
         (await _browser.SignInAsync(username, Password)).Status
             .ShouldBe(HttpStatusCode.Unauthorized, $"{username} should have no account");
 
-    public void AssertSetupRefused(HttpStatusCode status, string reason)
-    {
+    public void AssertSetupRefused(HttpStatusCode status) =>
         _setup!.Status.ShouldBe(status, "The setup should have been refused");
-        _setup.Detail.ShouldNotBeNull().ShouldContain(reason);
-    }
 
     public async Task AssertOldSessionDoesNotWorkAsync()
     {

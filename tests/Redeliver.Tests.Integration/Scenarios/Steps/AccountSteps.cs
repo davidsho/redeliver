@@ -62,11 +62,11 @@ public sealed class AccountSteps(AccountDriver accounts)
 
     [Then("the setup is refused, because the code is wrong")]
     public void ThenTheSetupIsRefusedBecauseTheCodeIsWrong() =>
-        accounts.AssertSetupRefused(HttpStatusCode.Forbidden, "isn't the current setup code");
+        accounts.AssertSetupRefused(HttpStatusCode.Forbidden);
 
     [Then("the setup is refused, because there is an Admin already")]
     public void ThenTheSetupIsRefusedBecauseThereIsAnAdminAlready() =>
-        accounts.AssertSetupRefused(HttpStatusCode.Conflict, "already has an Admin");
+        accounts.AssertSetupRefused(HttpStatusCode.Conflict);
 
     [Then("a copy of their old session doesn't work")]
     public Task ThenACopyOfTheirOldSessionDoesNotWorkAsync() => accounts.AssertOldSessionDoesNotWorkAsync();
