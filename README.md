@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet discard a failure, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -131,6 +131,17 @@ An Operator, Publisher or Admin can choose **Replay** above a failure's message.
 - **Some subjects are always refused**: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own stream.
 - **Each replay is recorded** in the database with who, when, the failure, the subject and the result. If it can't be recorded, nothing is sent.
 
+### Discard a failure
+
+If a failure doesn't need fixing, an Operator, Publisher or Admin can choose **Discard** above its message, and give a reason of up to 500 characters.
+
+- **It leaves the list of open failures.** To find it again, filter the list by **Discarded**.
+- **The original message isn't touched.** If it is still in its stream, it stays there.
+- **You can change your mind.** **Reopen** puts a discarded failure back in the list of open ones.
+- **It also works when the message is no longer available**, so failures that can't be replayed don't stay open.
+- **If someone else changed the failure first**, the page says so and changes nothing.
+- **Discarding and reopening are recorded** in the database with who, when, the failure and the reason. If that can't be recorded, the failure stays as it was. The page doesn't show the reason yet.
+
 ### Browse the messages in a stream
 
 Choose a stream, then switch the middle section from **Failures** to **Messages**. To find a stream without failures, untick **With failures** first.
@@ -163,7 +174,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It holds usernames and a record of who signed in and who replayed what. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in and who replayed or discarded what. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 

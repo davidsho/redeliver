@@ -32,7 +32,7 @@ export class Requests {
     url: string,
     body: object,
     problem: WritableSignal<string | undefined>,
-    { timeout, noAnswer }: { timeout: number; noAnswer: string },
+    { timeout = MILLISECONDS_TO_ANSWER, noAnswer }: { timeout?: number; noAnswer: string },
   ): Observable<T> {
     return this.http.post<T>(url, body, { timeout }).pipe(this.explain(problem, noAnswer));
   }
