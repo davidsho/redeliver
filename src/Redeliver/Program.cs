@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 using NATS.Client.Core;
@@ -5,6 +7,7 @@ using NATS.Client.Core;
 using Npgsql;
 
 using Redeliver;
+using Redeliver.Accounts;
 
 var builder = WebApplication.CreateBuilder(args);
 // Otherwise they log every command, and the database is checked every few seconds.
@@ -28,6 +31,25 @@ try
     builder.Services.AddSingleton<ConnectionCheck>();
     builder.Services.AddSingleton<DatabaseCheck>();
     builder.Services.AddHostedService<DatabasePreparation>();
+    builder.Services.AddSingleton<UsableDatabase>();
+    builder.Services.AddSingleton<SetupCodeIssuer>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<SetupCodeIssuer>());
+    builder.Services.AddSingleton<AdminSetup>();
+    builder.Services.AddSingleton<Sessions>();
+    builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
+        .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, configureOptions: null);
+    // A request that doesn't state who may send it needs a session.
+    builder.Services.AddAuthorizationBuilder()
+        .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+    builder.Services.AddProblemDetails();
+    builder.Services.AddExceptionHandler<RefusalHandler>();
+    // Answers 400 when a request's body is wrong or incomplete, in every environment.
+    builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+    builder.Services.ConfigureHttpJsonOptions(options =>
+    {
+        options.SerializerOptions.RespectNullableAnnotations = true;
+        options.SerializerOptions.RespectRequiredConstructorParameters = true;
+    });
     app = builder.Build();
 
     // Created now rather than on the first request, so that an address it can't use stops the app.
@@ -39,8 +61,15 @@ catch (InvalidSettingException problem)
     return 1;
 }
 
+app.UseExceptionHandler();
+app.RefuseChangesFromOtherSites();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+// After the page's own files, which anyone may load, because they hold the sign-in form.
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapAccounts();
+// For anyone, because the page has to say why when nobody can sign in.
 app.MapGet("/api/connection", async (
     ConnectionCheck natsCheck, DatabaseCheck databaseCheck, CancellationToken cancellationToken) =>
 {
@@ -49,7 +78,7 @@ app.MapGet("/api/connection", async (
     var database = databaseCheck.RunAsync(cancellationToken);
     await Task.WhenAll(nats, database);
     return new Connections(await nats, await database);
-});
+}).AllowAnonymous();
 
 await app.RunAsync();
 return 0;

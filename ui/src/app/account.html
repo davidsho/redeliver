@@ -1,0 +1,48 @@
+@let current = account();
+@switch (current?.state) {
+  @case ('setUp') {
+    <h2>Create the first Admin</h2>
+    <p>
+      Redeliver's log holds a one-time setup code. It changes each time Redeliver starts, so use the
+      latest.
+    </p>
+    <form (submit)="setUp($event, code.value, username.value, password.value)">
+      <label for="code">Setup code</label>
+      <input #code id="code" autocomplete="off" spellcheck="false" required />
+      <label for="username">Username</label>
+      <input #username id="username" autocomplete="username" maxlength="100" required />
+      <label for="password">Password</label>
+      <input
+        #password
+        id="password"
+        type="password"
+        autocomplete="new-password"
+        aria-describedby="password-hint"
+        required
+      />
+      <p id="password-hint">At least 12 characters.</p>
+      <button [disabled]="busy()">Create Admin</button>
+    </form>
+  }
+  @case ('signIn') {
+    <h2>Sign in</h2>
+    <form (submit)="signIn($event, username.value, password.value)">
+      <label for="username">Username</label>
+      <input #username id="username" autocomplete="username" maxlength="100" required />
+      <label for="password">Password</label>
+      <input #password id="password" type="password" autocomplete="current-password" required />
+      <button [disabled]="busy()">Sign in</button>
+    </form>
+  }
+  @case ('signedIn') {
+    @if (current?.state === 'signedIn') {
+      <form (submit)="signOut($event)">
+        <p>
+          Signed in as <strong>{{ current.user.username }}</strong> ({{ current.user.role }})
+        </p>
+        <button [disabled]="busy()">Sign out</button>
+      </form>
+    }
+  }
+}
+<p class="problem" role="alert">{{ problem() }}</p>

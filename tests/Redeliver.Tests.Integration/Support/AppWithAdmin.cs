@@ -1,0 +1,40 @@
+using Shouldly;
+
+using Xunit;
+
+namespace Redeliver.Tests.Integration.Support;
+
+/// <summary>An app and database shared by a class of tests, with an Admin already set up.</summary>
+public sealed class AppWithAdmin : IAsyncLifetime
+{
+    public const string Admin = "admin";
+    public const string Password = "correct horse battery";
+
+    public RedeliverApp App { get; private set; } = null!;
+
+    public PostgresServer Postgres { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        Postgres = await PostgresServer.StartNewAsync();
+        App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString);
+        using var browser = new Browser(App);
+        (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
+            .ShouldBe(System.Net.HttpStatusCode.NoContent);
+    }
+
+    /// <summary>Adds a user with the Admin's password. No request does this yet.</summary>
+    public Task AddUserAsync(string username, string role) =>
+        Postgres.QueryAsync(
+            $"""
+            INSERT INTO "Users" ("Id", "Username", "NormalisedUsername", "PasswordHash", "Role")
+            SELECT gen_random_uuid(), '{username}', upper('{username}'), "PasswordHash", '{role}'
+            FROM "Users" WHERE "Username" = '{Admin}'
+            """);
+
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        await Postgres.DisposeAsync();
+    }
+}

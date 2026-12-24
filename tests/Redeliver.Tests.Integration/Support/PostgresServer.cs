@@ -70,6 +70,14 @@ public sealed class PostgresServer : IAsyncDisposable
     public async Task<string> QueryAsync(string sql) =>
         (await RunAsync("psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", sql)).Trim();
 
+    /// <summary>Everything stored, as text.</summary>
+    public Task<string> DumpAsync() => RunAsync("pg_dump", "-U", "postgres", "--data-only", "--inserts");
+
+    /// <summary>Each recorded action, oldest first, as "action username result".</summary>
+    public async Task<string[]> ReadAuditAsync() =>
+        (await QueryAsync("""SELECT concat_ws(' ', "Action", "Username", "Result") FROM "AuditEntries" ORDER BY "Id" """))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
     private static async Task<PostgresServer> CreateStoppedAsync(string version)

@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far it only shows whether it can reach NATS and its database.
+**Status:** early development. So far you can sign in, and see whether it can reach NATS and its database.
 
 Redeliver will show the messages your consumers failed to process and let you send them again, without changes to your services. It doesn't manage servers, streams or consumers.
 
@@ -14,7 +14,23 @@ You need Docker. This builds Redeliver and starts it next to PostgreSQL and a NA
 docker compose up --build
 ```
 
-Then open <http://localhost:8080>. Only your own machine can reach it, because Redeliver has no sign-in yet.
+Then open <http://localhost:8080>. Only your own machine can reach it, because passwords would otherwise cross the network unencrypted.
+
+### Create the first Admin
+
+There is no default password. Until there is an Admin, Redeliver logs a new one-time setup code each time it starts. Find the latest one, and enter it on the page with the username and password you want:
+
+```bash
+docker compose logs redeliver | grep "setup code"
+```
+
+- Passwords need at least 12 characters.
+- After 5 failed attempts for a username within 15 minutes, nobody can sign in with it until those 15 minutes have passed.
+- A session ends after 8 hours without use.
+
+### Let others reach it
+
+Put Redeliver behind a proxy that serves HTTPS and passes on the original `Host` and `X-Forwarded-Proto` headers. Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, so that browsers send the session cookie only over HTTPS, and make sure Redeliver can be reached only through the proxy.
 
 ### Settings
 
@@ -38,7 +54,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It will hold copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in. Passwords and sessions are stored only as hashes. It will also hold copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 

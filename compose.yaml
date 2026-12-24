@@ -20,7 +20,7 @@ services:
     environment:
       NATS_URL: nats://nats:4222
       POSTGRES_CONNECTION_STRING: Host=postgres;Database=redeliver;Username=redeliver;Password=redeliver
-    # Only this machine can reach it, because Redeliver has no sign-in yet.
+    # Only this machine can reach it, because it uses HTTP and passwords would cross the network unencrypted.
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

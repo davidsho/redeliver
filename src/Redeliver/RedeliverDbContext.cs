@@ -1,6 +1,38 @@
 using Microsoft.EntityFrameworkCore;
 
+using Redeliver.Accounts;
+
 namespace Redeliver;
 
 /// <summary>The app's own data. Each feature adds its tables here, with a migration.</summary>
-public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> options) : DbContext(options);
+public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> options) : DbContext(options)
+{
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Session> Sessions => Set<Session>();
+
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    /// <summary>
+    /// Makes transactions that use the same name take turns, for a check that must still hold when what depends on it
+    /// is saved. The turn ends with the transaction.
+    /// </summary>
+    public Task WaitForTurnAsync(string name, CancellationToken cancellationToken) =>
+        Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({name}, 0))", cancellationToken);
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(user =>
+        {
+            user.HasIndex(u => u.NormalisedUsername).IsUnique();
+            user.Property(u => u.Role).HasConversion<string>();
+        });
+        modelBuilder.Entity<Session>().HasKey(session => session.TokenHash);
+        modelBuilder.Entity<AuditEntry>(entry =>
+        {
+            entry.HasIndex(e => new { e.NormalisedUsername, e.At });
+            entry.Property(e => e.Action).HasConversion<string>();
+            entry.Property(e => e.Result).HasConversion<string>();
+        });
+    }
+}

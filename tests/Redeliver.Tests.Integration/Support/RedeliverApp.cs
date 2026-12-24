@@ -23,6 +23,8 @@ public sealed class RedeliverApp(
     /// </summary>
     private static readonly TimeSpan TimeToReport = TimeSpan.FromSeconds(7);
 
+    public const string SetupCodeCategory = "Redeliver.Accounts.SetupCodeIssuer";
+
     /// <summary>How long the page waits for each answer before it says it can't reach Redeliver.</summary>
     public static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
 
@@ -66,6 +68,16 @@ public sealed class RedeliverApp(
 
             await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>Reads the one-time code from the log, as the person setting Redeliver up does.</summary>
+    public async Task<string> ReadSetupCodeAsync()
+    {
+        await WaitForLogAsync(SetupCodeCategory, HoldsCode);
+        return Log.Single(HoldsCode).GetStructuredStateValue("Code")
+            ?? throw new InvalidOperationException("The log entry holds no code.");
+
+        static bool HoldsCode(FakeLogRecord entry) => entry.GetStructuredStateValue("Code") is not null;
     }
 
     public override async ValueTask DisposeAsync()
