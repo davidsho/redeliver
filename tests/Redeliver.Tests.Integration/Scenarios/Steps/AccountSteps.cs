@@ -22,6 +22,27 @@ public sealed class AccountSteps(AccountDriver accounts)
     [Given("{string} is signed in")]
     public Task GivenIsSignedInAsync(string username) => accounts.RequireSignInAsync(username);
 
+    [Given("{string} has added {string} as an {word} with a temporary password")]
+    public Task GivenHasAddedAsync(string admin, string username, string role) =>
+        accounts.RequireAddedUserAsync(admin, username, role);
+
+    [When("{string} signs in with the temporary password")]
+    public Task WhenSignsInWithTheTemporaryPasswordAsync(string username) =>
+        accounts.SignInWithTheTemporaryPasswordAsync(username);
+
+    [When("they change the temporary password to one of their own")]
+    public Task WhenTheyChangeTheTemporaryPasswordAsync() => accounts.ChangeTheTemporaryPasswordAsync();
+
+    [When("{string} disables {string}")]
+    public Task WhenDisablesAsync(string admin, string username) => accounts.DisableAsync(admin, username);
+
+    [When("{string} resets the password of {string}")]
+    public Task WhenResetsThePasswordOfAsync(string admin, string username) =>
+        accounts.ResetPasswordAsync(admin, username);
+
+    [When("{string} makes a viewer of {string}")]
+    public Task WhenMakesAViewerOfAsync(string admin, string username) => accounts.MakeViewerAsync(admin, username);
+
     [When("someone sets up {string} with the code from the log")]
     public Task WhenSomeoneSetsUpWithTheCodeFromTheLogAsync(string username) =>
         accounts.SetUpWithTheCodeFromTheLogAsync(username);
@@ -56,6 +77,15 @@ public sealed class AccountSteps(AccountDriver accounts)
 
     [Then("{string} can sign in as an Admin")]
     public Task ThenCanSignInAsAnAdminAsync(string username) => accounts.AssertCanSignInAsAdminAsync(username);
+
+    [Then("they can see the failures")]
+    public Task ThenTheyCanSeeTheFailuresAsync() => accounts.AssertCanSeeFailuresAsync(expected: true);
+
+    [Then("they can't see the failures")]
+    public Task ThenTheyCannotSeeTheFailuresAsync() => accounts.AssertCanSeeFailuresAsync(expected: false);
+
+    [Then("the change is refused, because there would be no Admin left")]
+    public void ThenTheChangeIsRefusedBecauseThereWouldBeNoAdminLeft() => accounts.AssertRefusedToKeepAnAdmin();
 
     [Then("{string} can't sign in")]
     public Task ThenCannotSignInAsync(string username) => accounts.AssertCannotSignInAsync(username);

@@ -1,0 +1,124 @@
+import { TitleCasePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { finalize } from 'rxjs';
+import { Requests } from './requests';
+import { ROLES, SignedInUser, User } from './signed-in-user';
+
+interface ListedUser extends User {
+  id: string;
+  isDisabled: boolean;
+}
+
+const NO_ANSWER =
+  "Redeliver didn't say whether it saved this. Check the list before you try again.";
+
+/** Lets an Admin add and change users. */
+@Component({
+  selector: 'app-users',
+  imports: [TitleCasePipe],
+  styleUrl: './users.css',
+  templateUrl: './users.html',
+})
+export class Users {
+  private readonly requests = inject(Requests);
+  private readonly signedIn = inject(SignedInUser);
+  private isSending = false;
+
+  protected readonly roles = ROLES;
+  protected readonly isAdmin = this.signedIn.isAdmin;
+  protected readonly me = computed(() => this.signedIn.user()?.username);
+  protected readonly users = signal<ListedUser[] | undefined>(undefined);
+  /** Roles that were chosen in the list, by the user's ID. They may not be saved yet. */
+  protected readonly chosenRoles = signal<Record<string, string>>({});
+  /** The ID of the user whose password is about to be reset. */
+  protected readonly resetting = signal<string | undefined>(undefined);
+  protected readonly problem = signal<string | undefined>(undefined);
+  protected readonly notice = signal<string | undefined>(undefined);
+
+  constructor() {
+    effect(() => {
+      if (this.isAdmin()) {
+        untracked(() => this.load());
+      }
+    });
+  }
+
+  protected add(
+    event: Event,
+    form: HTMLFormElement,
+    username: string,
+    role: string,
+    password: string,
+  ): void {
+    event.preventDefault();
+    this.send('', { username, role, password }, `Added ${username.trim()}.`, () => form.reset());
+  }
+
+  protected choose(user: ListedUser, role: string): void {
+    this.chosenRoles.update((chosen) => ({ ...chosen, [user.id]: role }));
+  }
+
+  protected changeRole(event: Event, user: ListedUser, select: HTMLSelectElement): void {
+    event.preventDefault();
+    const role = select.value;
+    this.send(`/${user.id}/role`, { role }, `${user.username} now has the role ${role}.`, () =>
+      // The button that had the focus goes away.
+      select.focus(),
+    );
+  }
+
+  protected toggleReset(user: ListedUser): void {
+    this.resetting.update((id) => (id === user.id ? undefined : user.id));
+  }
+
+  protected resetPassword(
+    event: Event,
+    user: ListedUser,
+    password: string,
+    button: HTMLElement,
+  ): void {
+    event.preventDefault();
+    this.send(
+      `/${user.id}/password`,
+      { password },
+      `Reset the password of ${user.username}.`,
+      () => {
+        this.resetting.set(undefined);
+        button.focus();
+      },
+    );
+  }
+
+  protected toggleDisabled(user: ListedUser): void {
+    const [action, done] = user.isDisabled ? ['enable', 'Enabled'] : ['disable', 'Disabled'];
+    this.send(`/${user.id}/${action}`, {}, `${done} ${user.username}.`);
+  }
+
+  private load(): void {
+    this.requests
+      .get<ListedUser[]>('/api/users', this.problem)
+      .subscribe((users) => this.users.set(users));
+  }
+
+  /** Ignores a second click. Disabling the buttons meanwhile would take the focus away from them. */
+  private send(path: string, body: object, notice: string, whenDone?: () => void): void {
+    if (!this.isSending) {
+      this.isSending = true;
+      this.problem.set(undefined);
+      this.notice.set(undefined);
+      this.requests
+        .post(`/api/users${path}`, body, this.problem, { noAnswer: NO_ANSWER })
+        .pipe(
+          finalize(() => {
+            this.isSending = false;
+            // Also after a problem, because someone else may have changed the user.
+            this.load();
+          }),
+        )
+        .subscribe(() => {
+          this.notice.set(notice);
+          whenDone?.();
+        });
+    }
+  }
+}

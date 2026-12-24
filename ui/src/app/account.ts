@@ -13,10 +13,15 @@ import {
   switchMap,
   throwError,
 } from 'rxjs';
+import { ChangePassword } from './change-password';
 import { SessionEnded } from './session-ended';
 import { SignedInUser, User } from './signed-in-user';
 
-type Account = { state: 'setUp' } | { state: 'signIn' } | { state: 'signedIn'; user: User };
+type Account =
+  | { state: 'setUp' }
+  | { state: 'signIn' }
+  | { state: 'changePassword' }
+  | { state: 'signedIn'; user: User };
 
 const MILLISECONDS_BETWEEN_TRIES = 3000;
 
@@ -25,8 +30,12 @@ const MILLISECONDS_TO_ANSWER = 10000;
 
 const OPTIONS = { timeout: MILLISECONDS_TO_ANSWER };
 
-/** Creates the first Admin and signs in. Also signs out, for the page's header. */
+/**
+ * Creates the first Admin and signs in, and makes users change a temporary password first. Also signs out, for the
+ * page's header.
+ */
 @Component({
+  imports: [ChangePassword],
   selector: 'app-account',
   styleUrl: './account.css',
   templateUrl: './account.html',
@@ -37,7 +46,7 @@ export class AccountPanel {
 
   /** Undefined until Redeliver has said who is signed in. */
   protected readonly account = signal<Account | undefined>(undefined);
-  /** Who is signed in, if anyone. */
+  /** Who is signed in, if anyone, and can use the page. */
   readonly user = computed(() => {
     const account = this.account();
     return account?.state === 'signedIn' ? account.user : undefined;
@@ -58,7 +67,7 @@ export class AccountPanel {
   }
 
   /** Asks again who is signed in. */
-  private reload(): void {
+  protected reload(): void {
     this.reloads.next();
   }
 
@@ -111,13 +120,13 @@ export class AccountPanel {
   private postSession(username: string, password: string): Observable<Account> {
     return this.http
       .post<User>('/api/session', { username, password }, OPTIONS)
-      .pipe(map((user): Account => ({ state: 'signedIn', user })));
+      .pipe(map(accountOf));
   }
 
   /** Keeps trying while Redeliver or its database can't be reached. */
   private load(): Observable<Account> {
     return defer(() => this.http.get<User>('/api/session', OPTIONS)).pipe(
-      map((user): Account => ({ state: 'signedIn', user })),
+      map(accountOf),
       catchError((error: HttpErrorResponse) =>
         error.status === 401 ? this.loadSignedOut() : throwError(() => error),
       ),
@@ -130,4 +139,8 @@ export class AccountPanel {
       .get<{ needed: boolean }>('/api/setup', OPTIONS)
       .pipe(map(({ needed }): Account => ({ state: needed ? 'setUp' : 'signIn' })));
   }
+}
+
+function accountOf(user: User): Account {
+  return user.mustChangePassword ? { state: 'changePassword' } : { state: 'signedIn', user };
 }

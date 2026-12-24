@@ -25,6 +25,9 @@ public sealed class Browser(RedeliverApp app) : IDisposable
 
     public Task<Answer> SignOutAsync() => SendAsync(HttpMethod.Delete, "/api/session");
 
+    public Task<Answer> ChangePasswordAsync(string currentPassword, string newPassword) =>
+        SendAsync(HttpMethod.Post, "/api/session/password", new { currentPassword, newPassword });
+
     public async Task<Answer> SendAsync(
         HttpMethod method, string path, object? body = null, params (string Name, string Value)[] headers)
     {

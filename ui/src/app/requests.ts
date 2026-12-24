@@ -44,6 +44,10 @@ export class Requests {
     return catchError((error: HttpErrorResponse) => {
       if (error.status === 401) {
         this.sessionEnded.next();
+      } else if (error.status === 403 && !error.error?.detail) {
+        // The page offers only what the role allows, so an Admin has changed the role.
+        this.sessionEnded.next();
+        problem.set("Your role doesn't allow this any more.");
       } else {
         problem.set(error.error?.detail ?? noAnswer);
       }

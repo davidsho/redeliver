@@ -67,3 +67,39 @@ Feature: Accounts
               | 5        | 0       | refused |
               | 5        | 14      | refused |
               | 5        | 15      | allowed |
+
+    Rule: A temporary password must be changed before the user can do anything else
+
+        Scenario: Signing in for the first time
+            Given Redeliver has an Admin called "david"
+            And "david" has added "olivia" as an operator with a temporary password
+            When "olivia" signs in with the temporary password
+            Then they can't see the failures
+            When they change the temporary password to one of their own
+            Then they can see the failures
+
+    Rule: Disabling a user or resetting their password ends their sessions at once
+
+        Scenario Outline: An Admin <change> a user who is signed in
+            Given Redeliver has an Admin called "david"
+            And "david" has added "olivia" as an operator with a temporary password
+            When "olivia" signs in with the temporary password
+            And "david" <change> "olivia"
+            Then they are signed out
+
+            Examples:
+              | change                 |
+              | disables               |
+              | resets the password of |
+
+    Rule: The last enabled Admin can't be disabled or lose the Admin role
+
+        Scenario Outline: The only Admin <change> their own account
+            Given Redeliver has an Admin called "david"
+            When "david" <change> "david"
+            Then the change is refused, because there would be no Admin left
+
+            Examples:
+              | change            |
+              | disables          |
+              | makes a viewer of |

@@ -18,6 +18,11 @@ p {
   overflow-wrap: anywhere;
 }
 
+/* It has the same space around it as this. */
+app-change-password {
+  padding: 0;
+}
+
 .problem:not(:empty) {
   margin: 16px 0;
   font-weight: 600;

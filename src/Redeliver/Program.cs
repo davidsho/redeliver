@@ -41,6 +41,7 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<SetupCodeIssuer>());
     builder.Services.AddSingleton<AdminSetup>();
     builder.Services.AddSingleton<Sessions>();
+    builder.Services.AddSingleton<UserManagement>();
     builder.Services.AddSingleton(services => new NatsJSContext(services.GetRequiredService<NatsConnection>()));
     builder.Services.AddSingleton<PendingAnnouncements>();
     builder.Services.AddSingleton<OriginalMessages>();
@@ -89,6 +90,7 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapAccounts();
+app.MapUsers();
 app.MapFailures();
 app.MapStreams();
 // For anyone, because the page has to say why when nobody can sign in.

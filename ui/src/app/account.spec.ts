@@ -104,6 +104,27 @@ describe('AccountPanel', () => {
     expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
+  it('makes a user change a temporary password before showing anything else', () => {
+    const temporary = { ...DAVID, mustChangePassword: true };
+    startSignedOut(false);
+    submit({ username: 'david', password: 'temporary horse battery' });
+    http.expectOne({ url: '/api/session', method: 'POST' }).flush(temporary);
+
+    expect(page().textContent).toContain('Choose your own password');
+    expect(page().textContent).toContain('Sign out');
+    expect(fixture.componentInstance.user()).toBeUndefined();
+
+    submit({
+      'current-password': 'temporary horse battery',
+      'new-password': 'correct horse battery',
+    });
+    http.expectOne({ url: '/api/session/password', method: 'POST' }).flush(null);
+    http.expectOne('/api/session').flush(DAVID);
+
+    expect(page().querySelector('form')).toBeNull();
+    expect(fixture.componentInstance.user()).toEqual(DAVID);
+  });
+
   it('says why a sign-in was refused, until the next try', () => {
     startSignedOut(false);
 

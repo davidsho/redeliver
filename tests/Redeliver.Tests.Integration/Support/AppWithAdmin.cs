@@ -23,7 +23,7 @@ public sealed class AppWithAdmin : IAsyncLifetime
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
     }
 
-    /// <summary>Adds a user with the Admin's password. No request does this yet.</summary>
+    /// <summary>Adds a user with the Admin's password, which isn't temporary as it would be if an Admin added them.</summary>
     public Task AddUserAsync(string username, string role) =>
         Postgres.QueryAsync(
             $"""

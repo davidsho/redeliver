@@ -1,0 +1,53 @@
+:host {
+  padding: 0 16px 16px;
+}
+
+p {
+  max-width: 80ch;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+p:empty {
+  margin: 0;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+}
+
+.add label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.add p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.scroller {
+  overflow-x: auto;
+}
+
+table {
+  min-width: 780px;
+}
+
+.line {
+  display: flex;
+  gap: 8px;
+}
+
+/* The others would take its space, and break even short names. */
+th:first-child {
+  min-width: 9rem;
+}
+
+.reset {
+  max-width: 22rem;
+  margin-top: 12px;
+}

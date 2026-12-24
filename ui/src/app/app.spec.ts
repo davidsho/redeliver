@@ -157,6 +157,21 @@ describe('App', () => {
     expect(TestBed.inject(Router).url).toBe(link);
   });
 
+  it.each([
+    ['viewer', false],
+    ['admin', true],
+  ])('lets a %s change their password, and only an Admin manage users', async (role, isAdmin) => {
+    await TestBed.inject(Router).navigateByUrl('/');
+    http.expectOne('/api/session').flush({ username: 'david', role });
+
+    pageText();
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('header a')].map(
+      (link) => link.getAttribute('href'),
+    );
+    expect(links).toContain('/password');
+    expect(links.includes('/users')).toBe(isAdmin);
+  });
+
   it('signs out from the header', async () => {
     await TestBed.inject(Router).navigateByUrl('/');
     http.expectOne('/api/session').flush({ username: 'david', role: 'viewer' });

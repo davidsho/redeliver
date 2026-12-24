@@ -69,7 +69,9 @@ main {
 
 @media (width < 900px) {
   header {
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-block: 4px;
   }
 
   .servers {

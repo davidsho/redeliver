@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, browse the messages in any stream, manage users and their roles, and see whether it can reach NATS and its database. You can't yet edit or publish messages, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -152,6 +152,25 @@ Choose a stream, then switch the middle section from **Failures** to **Messages*
 - **Browsing changes nothing** in the stream or its consumers. Redeliver reads each message by its sequence, without a consumer.
 - **Redeliver's own stream**, `REDELIVER_FAILURES`, can't be browsed.
 
+### Manage users
+
+An Admin can choose **Users** at the top of the page to give each teammate an account of their own, with one of these roles. Each can also do what the ones before it can:
+
+| Role | Can also |
+|---|---|
+| Viewer | See failures and messages |
+| Operator | Replay and discard |
+| Publisher | Edit and publish, which Redeliver can't do yet |
+| Admin | Manage users |
+
+- **You choose a temporary password** when you add a user or reset a password. Redeliver doesn't send it, so pass it on yourself. The user must change it before they can do anything else.
+- **A new role applies at once**, even while the user is signed in.
+- **Disabling a user or resetting their password signs them out everywhere.** Users can't be deleted, so that the record of what they did still makes sense.
+- **There is always an Admin.** The last one who isn't disabled can't be disabled or given another role.
+- **Upper and lower case are the same in usernames**, so there can't be both a `david` and a `David`.
+- **Anyone can change their own password**, with **Change password** at the top of the page. That ends their other sessions. After 5 wrong attempts within 15 minutes, they must wait until those 15 minutes have passed.
+- **Each change is recorded** in the database with who made it, when, whose account it was and what changed, but never a password. If a change can't be recorded, it isn't made.
+
 ### NATS permissions
 
 If you limit what Redeliver's NATS user may do, allow at least:
@@ -174,7 +193,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It holds usernames and a record of who signed in and who replayed or discarded what. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in, who replayed or discarded what, and who changed which user. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 
