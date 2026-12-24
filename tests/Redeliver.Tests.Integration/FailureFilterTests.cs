@@ -162,6 +162,7 @@ public sealed class FailureFilterTests(AppWithAdmin fixture) : IClassFixture<App
     {
         var loaded = await List.ReadAsync();
         loaded.Count.ShouldBe(0);
+        (await List.ReadChangesAsync($"?after={loaded.LastId}")).ShouldBe(new(loaded.Capture, 0, 0));
         await InsertAsync(1, "ORDERS", "billing", "orders.created", "Open", hoursAgo: 0);
 
         (await List.ReadChangesAsync($"?after={loaded.LastId}")).New.ShouldBe(1);

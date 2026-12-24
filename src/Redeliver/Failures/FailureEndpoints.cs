@@ -46,21 +46,22 @@ public static class FailureEndpoints
     {
         await using var context = await database.OpenAsync(cancellationToken);
         // Read first, and nothing newer is listed, so that a failure saved meanwhile counts as new and isn't missed.
+        // Capture saves one failure at a time, so none with a lower ID can appear later.
         var lastId = await context.Failures.MaxAsync(failure => (long?)failure.Id, cancellationToken) ?? 0;
         var matching = filter.Apply(KeptIn(context, settings)).Where(failure => failure.Id <= lastId);
-        var failures = matching;
+        var older = matching;
         if (before is not null)
         {
             // Null if it has been deleted. Then the older ones have been too, and the query finds nothing.
             var last = await context.Failures.Where(failure => failure.Id == before)
                 .Select(failure => (DateTimeOffset?)failure.AnnouncedAt)
                 .SingleOrDefaultAsync(cancellationToken);
-            failures = failures.Where(
+            older = older.Where(
                 failure => failure.AnnouncedAt < last || (failure.AnnouncedAt == last && failure.Id < before));
         }
 
         // One more than a page, to know whether there are older ones. Leaves out the headers and bodies.
-        var found = await failures
+        var found = await older
             .OrderByDescending(failure => failure.AnnouncedAt).ThenByDescending(failure => failure.Id)
             .Take(PageSize + 1)
             .Select(Listed)
@@ -83,11 +84,12 @@ public static class FailureEndpoints
         CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
-        var matching = filter.Apply(KeptIn(context, settings));
-        return new FailureChanges(
-            capture.Status,
-            await matching.CountAsync(cancellationToken),
-            await matching.CountAsync(failure => failure.Id > after, cancellationToken));
+        // One query for both, because every open page asks this every few seconds.
+        var counts = await filter.Apply(KeptIn(context, settings))
+            .GroupBy(_ => 1)
+            .Select(all => new { All = all.Count(), New = all.Count(failure => failure.Id > after) })
+            .SingleOrDefaultAsync(cancellationToken);
+        return new FailureChanges(capture.Status, counts?.All ?? 0, counts?.New ?? 0);
     }
 
     private static async Task<OpenedFailure> OpenAsync(
