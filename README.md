@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, browse the messages in any stream, manage users and their roles, and see whether it can reach NATS and its database. You can't yet edit or publish messages, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, browse the messages in any stream, manage users and their roles, read who did what in the audit log, and see whether it can reach NATS and its database. You can't yet edit or publish messages, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -88,6 +88,7 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `NATS_CREDS_FILE` | If your server uses credentials files | The path to the `.creds` file. In a container, mount the file and make sure the app's user (id 1654) can read it |
 | `POSTGRES_CONNECTION_STRING` | Yes | Your database, such as `Host=db.example.com;Database=redeliver;Username=redeliver;Password=...` |
 | `FAILURE_RETENTION_DAYS` | No | How many days failures are kept, 30 if not set |
+| `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
 
 ### Which failures it captures
 
@@ -161,7 +162,7 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 | Viewer | See failures and messages |
 | Operator | Replay and discard |
 | Publisher | Edit and publish, which Redeliver can't do yet |
-| Admin | Manage users |
+| Admin | Manage users and read the audit log |
 
 - **You choose a temporary password** when you add a user or reset a password. Redeliver doesn't send it, so pass it on yourself. The user must change it before they can do anything else.
 - **A new role applies at once**, even while the user is signed in.
@@ -170,6 +171,18 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 - **Upper and lower case are the same in usernames**, so there can't be both a `david` and a `David`.
 - **Anyone can change their own password**, with **Change password** at the top of the page. That ends their other sessions. After 5 wrong attempts within 15 minutes, they must wait until those 15 minutes have passed.
 - **Each change is recorded** in the database with who made it, when, whose account it was and what changed, but never a password. If a change can't be recorded, it isn't made.
+
+### Read the audit log
+
+An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, discard, reopening, sign-in, sign-out and change to a user, newest first.
+
+- **Filter it** by user, action and time. A user's entries include the changes that others made to their account. The address holds the filters, so you can send it to another Admin.
+- **An entry links to its failure** for as long as the failure is kept. After that, the entry still shows the failure's number and, for a replay, the subject.
+- **"Result unknown"** means that Redeliver stopped, or lost its database, before it could save the result. An action that is still under way shows it too.
+- **"Unknown username"** means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.
+- **It never shows passwords, setup codes or the bodies of messages.** It does show the reason someone gave for a discard, as they wrote it.
+- **Entries are deleted after a year**, unless you set `AUDIT_RETENTION_DAYS`. Nobody can change or delete one in Redeliver.
+- **It isn't tamper-proof.** Anyone with full access to the database can change it.
 
 ### NATS permissions
 

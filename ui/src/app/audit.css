@@ -1,0 +1,49 @@
+:host {
+  padding: 0 16px 16px;
+}
+
+p {
+  max-width: 80ch;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+p:empty {
+  margin: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+}
+
+.filters label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.filters p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.scroller {
+  overflow-x: auto;
+}
+
+table {
+  min-width: 780px;
+}
+
+time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pages {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}

@@ -14,6 +14,7 @@
   @if (account.user(); as user) {
     @if (user.role === 'admin') {
       <a routerLink="/users">Users</a>
+      <a routerLink="/audit">Audit log</a>
     }
     <a routerLink="/password">Change password</a>
     <form (submit)="account.signOut($event)">
