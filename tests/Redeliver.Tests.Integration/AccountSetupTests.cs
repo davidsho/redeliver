@@ -94,6 +94,20 @@ public sealed class AccountSetupTests
     }
 
     [Fact]
+    public async Task A_password_may_have_1000_characters_of_any_kind()
+    {
+        await using var postgres = await PostgresServer.StartNewAsync();
+        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
+        var code = await app.ReadSetupCodeAsync();
+        var longest = string.Concat(Enumerable.Repeat("🔑", 1000));
+        using var browser = new Browser(app);
+
+        (await browser.SetUpAsync(code, "david", longest + "x")).Status.ShouldBe(HttpStatusCode.BadRequest);
+        (await browser.SetUpAsync(code, "david", longest)).Status.ShouldBe(HttpStatusCode.NoContent);
+        (await browser.SignInAsync("david", longest)).Status.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Neither_the_password_nor_the_code_can_be_read_back()
     {
         await using var postgres = await PostgresServer.StartNewAsync();

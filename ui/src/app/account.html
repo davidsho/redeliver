@@ -30,14 +30,7 @@
       <label for="username">Username</label>
       <input #username id="username" autocomplete="username" maxlength="100" required />
       <label for="password">Password</label>
-      <input
-        #password
-        id="password"
-        type="password"
-        autocomplete="current-password"
-        maxlength="1000"
-        required
-      />
+      <input #password id="password" type="password" autocomplete="current-password" required />
       <button [disabled]="busy()">Sign in</button>
     </form>
   }

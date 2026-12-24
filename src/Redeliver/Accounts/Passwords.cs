@@ -46,7 +46,7 @@ internal static class Passwords
 
     public static void ValidateNew(string password)
     {
-        if (password.EnumerateRunes().Count() < ShortestLength)
+        if (CountCharacters(password) < ShortestLength)
         {
             throw new RefusedException(
                 StatusCodes.Status400BadRequest, $"Use a password of at least {ShortestLength} characters.");
@@ -57,10 +57,13 @@ internal static class Passwords
 
     public static void ValidateLength(string password)
     {
-        if (password.Length > LongestLength)
+        if (CountCharacters(password) > LongestLength)
         {
             throw new RefusedException(
                 StatusCodes.Status400BadRequest, $"Use a password of up to {LongestLength} characters.");
         }
     }
+
+    /// <summary>An emoji is one character to the person typing it, but two in a string's length.</summary>
+    private static int CountCharacters(string password) => password.EnumerateRunes().Count();
 }
