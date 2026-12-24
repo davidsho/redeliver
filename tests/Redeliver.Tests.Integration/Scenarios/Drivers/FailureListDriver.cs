@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
-/// <summary>Reads the list of failures as a signed-in Viewer, and replays them as an Operator.</summary>
+/// <summary>Reads the list of failures as a signed-in Viewer, and changes them as an Operator.</summary>
 public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres) : IDisposable
 {
     private readonly Browser _browser = new(app);
@@ -65,10 +65,30 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres)
         answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
     }
 
-    public async Task AssertReplayedAsync()
+    public async Task DiscardAsOperatorAsync(string? reason = null)
+    {
+        await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Operator' """);
+        var answer = await List.DiscardAsync((await List.ReadAsync()).Failures.ShouldHaveSingleItem().Id, reason);
+        answer.Status.ShouldBe(HttpStatusCode.NoContent, answer.Body);
+    }
+
+    public async Task ReopenAsync()
+    {
+        var discarded = (await List.ReadAsync("?status=discarded")).Failures.ShouldHaveSingleItem();
+        var answer = await List.ReopenAsync(discarded.Id);
+        answer.Status.ShouldBe(HttpStatusCode.NoContent, answer.Body);
+    }
+
+    public async Task AssertNoLongerOpenButAsync(string status)
     {
         (await List.ReadAsync("?status=open")).Failures.ShouldBeEmpty();
-        (await List.ReadAsync("?status=replayed")).Failures.ShouldHaveSingleItem();
+        (await List.ReadAsync($"?status={status}")).Failures.ShouldHaveSingleItem();
+    }
+
+    public async Task AssertOpenAgainAsync()
+    {
+        (await List.ReadAsync("?status=open")).Failures.ShouldHaveSingleItem();
+        (await List.ReadAsync("?status=discarded")).Failures.ShouldBeEmpty();
     }
 
     public async Task AssertOpensWithoutMessageAsync()

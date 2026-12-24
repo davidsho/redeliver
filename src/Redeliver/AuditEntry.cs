@@ -2,7 +2,8 @@ namespace Redeliver;
 
 /// <summary>
 /// Who did what, when, and the result. It is saved before the action, with the result unknown, so that an action can't
-/// happen without being recorded. The result is saved together with what the action changes.
+/// happen without being recorded. The result is saved together with what the action changes. An action that changes only
+/// the database can save all of it at once instead.
 /// </summary>
 public sealed class AuditEntry
 {
@@ -25,7 +26,10 @@ public sealed class AuditEntry
 
     public AuditResult Result { get; set; } = AuditResult.Unknown;
 
-    /// <summary>More about the result, such as where a message was stored or why it wasn't.</summary>
+    /// <summary>
+    /// More about the result, such as where a message was stored or why it wasn't. For a discard, the reason the user
+    /// gave, if any.
+    /// </summary>
     public string? Detail { get; set; }
 }
 
@@ -34,7 +38,9 @@ public enum AuditAction
     SetUp,
     SignIn,
     SignOut,
-    Replay
+    Replay,
+    Discard,
+    Reopen
 }
 
 public enum AuditResult

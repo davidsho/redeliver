@@ -72,6 +72,22 @@ Feature: Failures
             And the original message is still in "ORDERS"
             And the failure is no longer open, but replayed
 
+    Rule: An Operator can discard a failure that doesn't need fixing, and change their mind
+
+        Scenario: A failure is discarded
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When an Operator discards the failure because "a test order"
+            Then the failure is no longer open, but discarded
+            And the original message is still in "ORDERS"
+
+        Scenario: A discarded failure is reopened
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            And an Operator has discarded the failure
+            When the Operator reopens the failure
+            Then the failure is open again
+
     Rule: Failures announced while Redeliver can't save them appear later, each once
 
         Scenario: PostgreSQL is down

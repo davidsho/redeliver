@@ -63,6 +63,21 @@ public sealed class FailureList(Browser browser)
     public Task<Answer> ReplayAsync(long id, int version) =>
         browser.SendAsync(HttpMethod.Post, $"/api/failures/{id}/replay", new { version });
 
+    /// <summary>Discards the failure as it is now, as someone who has just opened it does.</summary>
+    public async Task<Answer> DiscardAsync(long id, string? reason = null) =>
+        await DiscardAsync(id, (await OpenAsync(id)).Failure.Version, reason);
+
+    /// <summary>Discards the failure as someone does who opened it when it had this version.</summary>
+    public Task<Answer> DiscardAsync(long id, int version, string? reason = null) =>
+        browser.SendAsync(HttpMethod.Post, $"/api/failures/{id}/discard", new { version, reason });
+
+    /// <summary>Reopens the failure as it is now, as someone who has just opened it does.</summary>
+    public async Task<Answer> ReopenAsync(long id) => await ReopenAsync(id, (await OpenAsync(id)).Failure.Version);
+
+    /// <summary>Reopens the failure as someone does who opened it when it had this version.</summary>
+    public Task<Answer> ReopenAsync(long id, int version) =>
+        browser.SendAsync(HttpMethod.Post, $"/api/failures/{id}/reopen", new { version });
+
     /// <summary>Asks again until the answer is wanted or the time has passed. Returns the last one, to assert on.</summary>
     public async Task<ReportedFailures> WaitForAsync(Func<ReportedFailures, bool> isWanted, TimeSpan time)
     {

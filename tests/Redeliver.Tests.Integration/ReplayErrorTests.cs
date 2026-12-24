@@ -43,7 +43,7 @@ public sealed class ReplayErrorTests : IAsyncLifetime
 
     /// <summary>The test answers in place of JetStream, to say that a stream stores the subject but never confirm.</summary>
     [Fact]
-    public async Task Without_a_confirmation_the_failure_stays_open_and_nobody_can_send_it_meanwhile()
+    public async Task Without_a_confirmation_the_failure_stays_open_and_nobody_can_send_or_discard_it_meanwhile()
     {
         var id = await _servers.AddFailureAsync("ORDERS", "ORDERS.a");
         await _servers.App.Nats.RestartAsync(NatsServer.WithoutJetStream);
@@ -57,8 +57,10 @@ public sealed class ReplayErrorTests : IAsyncLifetime
         var first = List.ReplayAsync(id);
         await sent.Msgs.ReadAsync(Cancellation).AsTask().WaitAsync(TimeThePageWaits, Cancellation);
         var second = await List.ReplayAsync(id);
+        var discard = await List.DiscardAsync(id);
 
         second.Status.ShouldBe(HttpStatusCode.Conflict);
+        discard.Status.ShouldBe(HttpStatusCode.Conflict, "The replay's result would overwrite it");
         var answer = await first;
         asked.Elapsed.ShouldBeLessThan(TimeThePageWaits);
         answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout);

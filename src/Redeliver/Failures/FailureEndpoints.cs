@@ -43,6 +43,18 @@ public static class FailureEndpoints
             (long id, ReplayRequest request, ClaimsPrincipal user, Replays replays, CancellationToken cancellationToken) =>
                 replays.ReplayAsync(id, request.Version, user.Identity!.Name!, cancellationToken))
             .RequireRole(Role.Operator);
+        app.MapPost("/api/failures/{id:long}/discard", async (
+            long id, DiscardRequest request, ClaimsPrincipal user, Discards discards, CancellationToken cancellationToken) =>
+        {
+            await discards.DiscardAsync(id, request.Version, request.Reason, user.Identity!.Name!, cancellationToken);
+            return TypedResults.NoContent();
+        }).RequireRole(Role.Operator);
+        app.MapPost("/api/failures/{id:long}/reopen", async (
+            long id, ReopenRequest request, ClaimsPrincipal user, Discards discards, CancellationToken cancellationToken) =>
+        {
+            await discards.ReopenAsync(id, request.Version, user.Identity!.Name!, cancellationToken);
+            return TypedResults.NoContent();
+        }).RequireRole(Role.Operator);
     }
 
     /// <summary>Returns the newest failures that match, or the newest that are older than the one with the given ID.</summary>

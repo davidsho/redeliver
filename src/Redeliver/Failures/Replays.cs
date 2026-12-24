@@ -19,6 +19,8 @@ public sealed partial class Replays(
     /// </summary>
     private readonly ConcurrentDictionary<long, bool> _sending = [];
 
+    public bool IsSending(long id) => _sending.ContainsKey(id);
+
     public async Task<ReplayResult> ReplayAsync(
         long id, int version, string username, CancellationToken cancellationToken)
     {

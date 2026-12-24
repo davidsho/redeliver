@@ -46,6 +46,9 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
         await failures.RequireSubjectsAsync(first, second);
     }
 
+    [Given("an Operator has discarded the failure")]
+    public Task GivenAnOperatorHasDiscardedTheFailureAsync() => failures.DiscardAsOperatorAsync();
+
     [Given("PostgreSQL is down")]
     public Task GivenPostgresIsDownAsync() => database.StopPostgresAsync();
 
@@ -75,6 +78,12 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
 
     [When("an Operator replays the failure")]
     public Task WhenAnOperatorReplaysTheFailureAsync() => failures.ReplayAsOperatorAsync();
+
+    [When("an Operator discards the failure because {string}")]
+    public Task WhenAnOperatorDiscardsTheFailureAsync(string reason) => failures.DiscardAsOperatorAsync(reason);
+
+    [When("the Operator reopens the failure")]
+    public Task WhenTheOperatorReopensTheFailureAsync() => failures.ReopenAsync();
 
     [When("PostgreSQL comes back")]
     public Task WhenPostgresComesBackAsync() => database.StartPostgresAsync();
@@ -115,7 +124,13 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     public Task ThenTheOriginalMessageIsStillInAsync(string stream) => services.AssertStillStoredAsync(stream);
 
     [Then("the failure is no longer open, but replayed")]
-    public Task ThenTheFailureIsReplayedAsync() => failures.AssertReplayedAsync();
+    public Task ThenTheFailureIsReplayedAsync() => failures.AssertNoLongerOpenButAsync("replayed");
+
+    [Then("the failure is no longer open, but discarded")]
+    public Task ThenTheFailureIsDiscardedAsync() => failures.AssertNoLongerOpenButAsync("discarded");
+
+    [Then("the failure is open again")]
+    public Task ThenTheFailureIsOpenAgainAsync() => failures.AssertOpenAgainAsync();
 
     [Then("it shows only the failure of the message sent to {string}")]
     public void ThenItShowsOnlyTheFailureOfTheMessageSentTo(string subject) => failures.AssertFilteredTo(subject);
