@@ -47,6 +47,9 @@ public sealed class Services : IAsyncDisposable
         return (long)stored.Seq;
     }
 
+    public async Task AcknowledgeNextAsync(string stream, string consumer) =>
+        await (await NextAsync(stream, consumer)).AckAsync(new AckOpts { DoubleAck = true }, Cancellation);
+
     /// <summary>Terminates the consumer's next message.</summary>
     public async Task TerminateNextAsync(string stream, string consumer, string? reason = null)
     {
@@ -88,12 +91,51 @@ public sealed class Services : IAsyncDisposable
         }
     }
 
-    public ValueTask DisposeAsync() => _nats.DisposeAsync();
+    /// <summary>Everything about a stream and its consumer that reading could change.</summary>
+    public async Task<StreamPosition> ReadPositionAsync(string stream, string consumer)
+    {
+        var state = (await JetStream.GetStreamAsync(stream, cancellationToken: Cancellation)).Info.State;
+        var info = (await JetStream.GetConsumerAsync(stream, consumer, Cancellation)).Info;
+        return new StreamPosition(
+            state.Messages, state.FirstSeq, state.LastSeq, state.ConsumerCount,
+            info.Delivered.StreamSeq, info.Delivered.ConsumerSeq, info.AckFloor.StreamSeq,
+            info.NumPending, info.NumAckPending, info.NumRedelivered);
+    }
 
-    private async Task<INatsJSMsg<byte[]>> NextAsync(string stream, string consumer)
+    public async Task WaitForStreamAsync(string stream)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(FailureList.TimeToRecover);
+        var names = new List<string>();
+        while (!names.Contains(stream))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+            await foreach (var name in JetStream.ListStreamNamesAsync(cancellationToken: timeout.Token))
+            {
+                names.Add(name);
+            }
+        }
+    }
+
+    public async Task<INatsJSMsg<byte[]>> NextAsync(string stream, string consumer)
     {
         var found = await JetStream.GetConsumerAsync(stream, consumer, Cancellation);
         return await found.NextAsync<byte[]>(cancellationToken: Cancellation)
             ?? throw new InvalidOperationException($"{consumer} has no message to handle.");
     }
+
+    public ValueTask DisposeAsync() => _nats.DisposeAsync();
 }
+
+/// <summary>What a stream holds, and how far its consumer is.</summary>
+public sealed record StreamPosition(
+    long Messages,
+    ulong First,
+    ulong Last,
+    long Consumers,
+    ulong DeliveredMessage,
+    ulong Deliveries,
+    ulong AcknowledgedMessage,
+    ulong Pending,
+    long Unanswered,
+    long Redelivered);

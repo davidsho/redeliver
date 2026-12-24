@@ -163,7 +163,7 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
         {
             LogProblem(problem);
             throw new RefusedException(
-                StatusCodes.Status503ServiceUnavailable, "Redeliver can't read from NATS at the moment.");
+                StatusCodes.Status503ServiceUnavailable, "Redeliver can't read from NATS at the moment. Its log says why.");
         }
     }
 
