@@ -80,6 +80,21 @@ public sealed class AccountStorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_sign_in_that_fails_while_deleting_old_sessions_leaves_no_session_behind()
+    {
+        await Postgres.QueryAsync(
+            """
+            CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'The disk is full'; END $$;
+            CREATE TRIGGER fail BEFORE DELETE ON "Sessions" EXECUTE FUNCTION fail();
+            """);
+        using var browser = new Browser(_fixture.App);
+
+        (await SignInAsync(browser)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+
+        (await Postgres.QueryAsync("""SELECT count(*) FROM "Sessions" """)).ShouldBe("0");
+    }
+
+    [Fact]
     public async Task Without_the_database_a_signed_in_user_still_sees_why_and_carries_on_once_it_returns()
     {
         using var browser = new Browser(_fixture.App);

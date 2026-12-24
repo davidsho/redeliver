@@ -34,12 +34,13 @@ public sealed class Sessions(UsableDatabase database)
             context.Add(new Session { TokenHash = Hash(token), User = user, LastUsedAt = DateTimeOffset.UtcNow });
         }
 
-        await context.SaveChangesAsync(cancellationToken);
-        ValidateMatched(attempt.Result);
-
-        // Nobody can use the ones that have ended, and nothing else removes them.
+        // Nobody can use the ones that have ended, and nothing else removes them. This comes before the new session is
+        // saved, so that a failure here can't leave one behind that nobody has the token for.
         var oldest = DateTimeOffset.UtcNow - LongestUnused;
         await context.Sessions.Where(session => session.LastUsedAt <= oldest).ExecuteDeleteAsync(cancellationToken);
+
+        await context.SaveChangesAsync(cancellationToken);
+        ValidateMatched(attempt.Result);
         return (token, user!);
     }
 
