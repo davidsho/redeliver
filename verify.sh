@@ -5,6 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+echo "==> Release rules: test"
+node --test .github/release/*.test.mjs
+
 echo "==> UI: install"
 npm ci --prefix ui --no-audit --no-fund
 
