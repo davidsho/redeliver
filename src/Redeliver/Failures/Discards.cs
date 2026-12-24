@@ -31,6 +31,7 @@ public sealed class Discards(UsableDatabase database, FailureSettings settings, 
     private async Task ChangeAsync(
         long id, int version, FailureStatus from, FailureStatus to, AuditEntry entry, CancellationToken cancellationToken)
     {
+        // Only to refuse a failure that doesn't exist or is past its time.
         await KeptFailures.FindAsync(id, database, settings, cancellationToken);
         // Whoever opened the failure while it is being sent saw its new version, but the replay's result would still
         // overwrite this change. Someone with an older version is refused below.
