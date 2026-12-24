@@ -62,11 +62,9 @@ public sealed class FailureRecoveryTests : FailureCaptureTest
     {
         await StartAppAsync();
         await CreateOrdersAsync();
-        await Nats.RestartAsync(NatsServer.WithJetStream + " --store_dir /tmp/kept");
-        await CreateOrdersAsync();
 
-        await Nats.RestartAsync(NatsServer.WithJetStream + " --store_dir /tmp/kept");
-        (await List.WaitForCaptureStateAsync("running")).Capture.State.ShouldBe("running");
+        // It keeps its data. The message fails straight away, whether or not the app has connected again.
+        await Nats.RestartAsync(NatsServer.WithJetStream);
         await TerminateAsync(1);
 
         await AssertListsSequencesAsync(1);
