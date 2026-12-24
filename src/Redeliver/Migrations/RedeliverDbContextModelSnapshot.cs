@@ -142,6 +142,12 @@ namespace Redeliver.Migrations
                     b.Property<long>("Sequence")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Open");
+
                     b.Property<string>("Stream")
                         .IsRequired()
                         .HasColumnType("text");

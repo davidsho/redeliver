@@ -73,4 +73,13 @@ public sealed record ReportedFailure(
     string? Reason,
     DateTimeOffset AnnouncedAt,
     string? Subject,
-    bool IsMessageAvailable);
+    bool IsMessageAvailable,
+    string Status);
+
+public sealed record OpenedFailure(ReportedFailure Failure, ReportedMessage? Message);
+
+public sealed record ReportedMessage(IReadOnlyList<ReportedHeader> Headers, ReportedBody Body);
+
+public sealed record ReportedHeader(string Name, string Value);
+
+public sealed record ReportedBody(long Size, string Format, string Text, bool IsCut);

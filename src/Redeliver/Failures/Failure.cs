@@ -35,6 +35,22 @@ public sealed class Failure
     public byte[]? Headers { get; init; }
 
     public byte[]? Body { get; init; }
+
+    public FailureStatus Status { get; init; }
+}
+
+/// <summary>What has been done about a failure.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FailureStatus>))]
+public enum FailureStatus
+{
+    [JsonStringEnumMemberName("open")]
+    Open,
+
+    [JsonStringEnumMemberName("replayed")]
+    Replayed,
+
+    [JsonStringEnumMemberName("discarded")]
+    Discarded
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<FailureKind>))]

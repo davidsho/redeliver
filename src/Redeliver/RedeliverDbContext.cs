@@ -42,6 +42,7 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
             failure.HasIndex(f => f.AnnouncementId).IsUnique();
             failure.HasIndex(f => new { f.AnnouncedAt, f.Id });
             failure.Property(f => f.Kind).HasConversion<string>();
+            failure.Property(f => f.Status).HasConversion<string>().HasDefaultValue(FailureStatus.Open);
         });
     }
 }

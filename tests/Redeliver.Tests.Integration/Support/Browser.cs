@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -38,13 +39,14 @@ public sealed class Browser(RedeliverApp app) : IDisposable
         return new Answer(
             response.StatusCode,
             await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
-            response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies.Single() : null);
+            response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies.Single() : null,
+            response.Content.Headers);
     }
 
     public void Dispose() => _client.Dispose();
 }
 
-public sealed record Answer(HttpStatusCode Status, string Body, string? SetCookie)
+public sealed record Answer(HttpStatusCode Status, string Body, string? SetCookie, HttpContentHeaders ContentHeaders)
 {
     /// <summary>What the page shows the user when a request is refused.</summary>
     public string? Detail => Read("detail");
