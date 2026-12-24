@@ -69,6 +69,19 @@ public sealed class ReplayTests(AppWithAdmin fixture) : IClassFixture<AppWithAdm
         ]);
     }
 
+    [Fact]
+    public async Task A_header_value_that_is_not_UTF8_keeps_its_bytes()
+    {
+        await _services.CreateStreamAsync("LATIN");
+        // An é as one byte, which on its own isn't valid UTF-8.
+        var headers = Encoding.Latin1.GetBytes("NATS/1.0\r\nName: Andr\u00e9\r\n\r\n");
+        var id = await fixture.AddFailureAsync("LATIN", "LATIN.a", headers: headers);
+
+        (await List.ReplayAsync(id)).Status.ShouldBe(HttpStatusCode.OK);
+
+        Convert.FromBase64String((await _services.ReadAllAsync("LATIN"))[^1].Hdrs!).ShouldBe(headers);
+    }
+
     [Theory]
     [InlineData("FIRST", "Nats-Msg-Id: second", "Original-Nats-Msg-Id: first")]
     [InlineData("LAST", "Original-Nats-Msg-Id: first", "Nats-Msg-Id: second")]
