@@ -1,7 +1,7 @@
 <app-section-panel
   name="streams"
   heading="Streams"
-  hint="Choose a stream or consumer to see what failed in it."
+  hint="Choose a stream or consumer to see what failed in it, or a stream to see its messages."
   [count]="streamCount()"
   [summary]="summary()"
 >
@@ -16,10 +16,26 @@
       [appTypedText]="address().find"
       (typed)="search($event)"
     />
+    <label>
+      <input
+        #failing
+        name="failing"
+        type="checkbox"
+        [checked]="!every.isWanted()"
+        (change)="listEvery(!failing.checked)"
+      />
+      With failures
+    </label>
   </div>
   @if (open.problem(); as problem) {
     <div class="note" role="status">
       <p class="bad">These counts aren't up to date</p>
+      <p>{{ problem }} This page keeps trying.</p>
+    </div>
+  }
+  @if (every.problem(); as problem) {
+    <div class="note" role="status">
+      <p class="bad">Streams may be missing from this list</p>
       <p>{{ problem }} This page keeps trying.</p>
     </div>
   }
@@ -39,17 +55,35 @@
         </li>
       }
     </ul>
-    @if (hasNoFailures()) {
-      <p class="note quiet">No stream has open failures.</p>
+    @if (hasNoStreams()) {
+      <p class="note quiet">
+        {{
+          every.isWanted()
+            ? 'There are no streams.'
+            : 'No stream has open failures. Untick “With failures” to see every stream.'
+        }}
+      </p>
     } @else if (open.counts() && address().find && !streams().length && !general().length) {
-      <p class="note quiet">No streams or consumers match.</p>
+      <p class="note quiet">
+        No streams or consumers match.
+        @if (!every.isWanted()) {
+          Untick “With failures” to search every stream.
+        }
+      </p>
     }
   </nav>
 </app-section-panel>
 
 <ng-template #link let-row>
   <a [routerLink]="row.link" [attr.aria-current]="row.isChosen ? 'true' : null">
-    <span class="name">{{ row.name }}</span>
+    <span class="name">
+      {{ row.name }}
+      @if (row.messages !== undefined) {
+        <span class="messages">
+          {{ row.messages.toLocaleString() }} {{ row.messages === 1 ? 'message' : 'messages' }}
+        </span>
+      }
+    </span>
     @if (row.count !== undefined) {
       &ngsp;<span class="count">{{ row.count.toLocaleString() }}</span>
     }

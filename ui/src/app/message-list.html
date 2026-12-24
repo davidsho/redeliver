@@ -1,0 +1,108 @@
+<app-section-panel
+  name="failures"
+  heading="Messages"
+  [showing]="address().stream"
+  hint="Every message in the chosen stream, newest first."
+  [count]="count()"
+  [summary]="summary()"
+>
+  <app-view-switch />
+  <div class="tools">
+    <input
+      name="subject"
+      type="search"
+      placeholder="Subject, e.g. orders.&gt;"
+      aria-label="Subject, which can hold NATS wildcards"
+      autocomplete="off"
+      spellcheck="false"
+      [appTypedText]="address().subject"
+      (typed)="filterSubject($event)"
+    />
+    <details appPopup>
+      <summary>Jump to</summary>
+      <div class="times">
+        <form (submit)="jumpToSequence($event, sequence.value)">
+          <label for="sequence">Sequence</label>
+          <input
+            #sequence
+            id="sequence"
+            type="number"
+            min="1"
+            max="999999999999999"
+            step="1"
+            required
+            [value]="address().at ?? ''"
+          />
+          <button class="main">Go to sequence</button>
+        </form>
+        <form (submit)="jumpToTime($event, time.value)">
+          <label for="time">Time, in your time zone</label>
+          <input
+            #time
+            id="time"
+            type="datetime-local"
+            step="1"
+            max="9999-12-31T23:59:59"
+            required
+            [value]="toLocalTime(address().time)"
+          />
+          <button class="main">Go to time</button>
+        </form>
+      </div>
+    </details>
+  </div>
+  @if (loaded.problem(); as problem) {
+    <div class="note" role="status">
+      <p class="bad">
+        {{ loaded.page() ? "This list isn't up to date" : "These messages can't be shown" }}
+      </p>
+      <p>{{ problem }} This page keeps trying.</p>
+    </div>
+  }
+  @if (jumpNote(); as note) {
+    <p class="note" role="status">{{ note }}</p>
+  }
+  <div #scroller class="scroller">
+    @if (!address().stream) {
+      <p class="note">Choose a stream from Streams to see its messages.</p>
+    }
+    @if (rows(); as rows) {
+      @if (rows.length > 0) {
+        <ul>
+          @for (row of rows; track row.message.sequence) {
+            @let message = row.message;
+            <li>
+              <a
+                [routerLink]="row.link"
+                [class.target]="row.isTarget"
+                [attr.aria-current]="row.isOpen ? 'true' : null"
+              >
+                <span class="subject">{{ message.subject }}</span>
+                <time class="quiet" [attr.datetime]="message.storedAt">{{
+                  message.storedAt | date: 'd MMM, HH:mm:ss'
+                }}</time>
+                <span class="quiet">#{{ message.sequence }}</span>
+                <span class="quiet"
+                  >{{ message.size | number }} {{ message.size === 1 ? 'byte' : 'bytes' }}</span
+                >
+              </a>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="note">{{ emptyNote() }}</p>
+      }
+    }
+  </div>
+  @if (loaded.page(); as page) {
+    <div class="pages">
+      <button type="button" (click)="showNewest()">Newest</button>
+      @if (page.hasNewer) {
+        <a class="button" [routerLink]="newer()">Newer</a>
+      }
+      @if (page.hasOlder) {
+        <a class="button" [routerLink]="older()">Older</a>
+      }
+    </div>
+  }
+</app-section-panel>

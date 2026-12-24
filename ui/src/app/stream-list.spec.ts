@@ -184,4 +184,99 @@ describe('StreamList', () => {
     expect(page.textOf('streams')).toContain('Not up to date');
     expect(page.textOf('streams')).not.toMatch(/\d/);
   });
+
+  describe('with "With failures" turned off', () => {
+    const ALL = [
+      { name: 'ORDERS', messages: 1204 },
+      { name: 'AUDIT', messages: 0 },
+    ];
+
+    async function openAll(address = '/?streams=all&show=streams'): Promise<void> {
+      await open(address);
+      page.http.expectOne('/api/streams').flush(ALL);
+      await page.wait();
+    }
+
+    it('is on by default, and lists every stream with its messages once it is off', async () => {
+      await open();
+      const box = page.field('failing');
+      expect(box.checked).toBe(true);
+      page.http.expectNone('/api/streams');
+
+      box.click();
+      await page.wait();
+      page.http.expectOne('/api/streams').flush(ALL);
+      await page.wait();
+
+      expect(page.address).toBe('/?streams=all&show=streams');
+      expect(rows()).toEqual([
+        'All streams 1,005',
+        'AUDIT 0 messages 0',
+        'ORDERS 1,204 messages 5',
+        'billing 3',
+        'shipping 2',
+        // Its failures are kept after it is deleted.
+        'PAYMENTS 1,000',
+        'billing 1,000',
+      ]);
+    });
+
+    it('is as the address says, and leaves out the others once it is on again', async () => {
+      await openAll('/failures?stream=ORDERS&streams=all&show=streams,failures');
+      expect(page.field('failing').checked).toBe(false);
+      expect(linkOf(1)).toBe('/failures?stream=AUDIT&streams=all&show=streams,failures');
+
+      page.field('failing').click();
+      await page.wait();
+
+      expect(page.address).toBe('/failures?stream=ORDERS&show=streams,failures');
+      expect(rows().join()).not.toContain('AUDIT');
+      await page.wait(3000);
+      page.http.expectNone('/api/streams');
+    });
+
+    it('says how many streams there are when minimised', async () => {
+      await openAll('/?streams=all');
+
+      expect(page.textOf('streams')).toContain('3 streams');
+    });
+
+    it('keeps the counts up to date, without counting as use of the session', async () => {
+      await openAll();
+      await page.wait(3000);
+
+      const check = page.http.expectOne('/api/streams');
+      expect(check.request.headers.has('Redeliver-Automatic')).toBe(true);
+      check.flush([{ name: 'ORDERS', messages: 1 }]);
+      await page.wait();
+
+      expect(rows()[1]).toBe('ORDERS 1 message 5');
+    });
+
+    it('says when the streams cannot be listed, and still shows those with failures', async () => {
+      await open('/?streams=all&show=streams');
+      page.http.expectOne('/api/streams').flush({ detail: "Can't read from NATS." }, REFUSED);
+      await page.wait();
+
+      expect(page.textOf('streams')).toContain("Can't read from NATS.");
+      expect(rows()[1]).toBe('ORDERS 5');
+    });
+
+    it('says when there are no streams at all', async () => {
+      await open('/?streams=all&show=streams', []);
+      page.http.expectOne('/api/streams').flush([]);
+      await page.wait();
+
+      expect(page.textOf('streams')).toContain('There are no streams');
+    });
+  });
+
+  it('keeps showing messages when another stream is chosen, but not for a consumer', async () => {
+    await open('/messages/42?stream=JOBS&at=40&show=streams,failures,message');
+
+    expect(linkOf(2)).toBe('/messages?stream=ORDERS&show=streams,failures');
+    expect(linkOf(3)).toBe('/failures?stream=ORDERS&consumer=billing&show=streams,failures');
+    expect(linkOf(0)).toBe('/failures?show=streams,failures');
+    expect(chosen()).toEqual(['JOBS 0']);
+  });
 });

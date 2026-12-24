@@ -11,6 +11,7 @@ using Redeliver;
 using Redeliver.Accounts;
 using Redeliver.Failures;
 using Redeliver.Receivers;
+using Redeliver.Streams;
 
 var builder = WebApplication.CreateBuilder(args);
 // Otherwise they log every command, and the database is checked every few seconds.
@@ -47,6 +48,7 @@ try
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
     builder.Services.AddHostedService<FailureExpiry>();
+    builder.Services.AddSingleton<AccountStreams>();
     builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, configureOptions: null);
     // A request that doesn't state who may send it needs a session.
@@ -85,6 +87,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapAccounts();
 app.MapFailures();
+app.MapStreams();
 // For anyone, because the page has to say why when nobody can sign in.
 app.MapGet("/api/connection", async (
     ConnectionCheck natsCheck, DatabaseCheck databaseCheck, CancellationToken cancellationToken) =>

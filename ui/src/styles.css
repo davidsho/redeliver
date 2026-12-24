@@ -94,6 +94,26 @@ button[aria-disabled='true'] {
   opacity: 1;
 }
 
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  padding: 9px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.tabs a[aria-current] {
+  border-color: var(--link);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .quiet {
   color: var(--soft);
 }

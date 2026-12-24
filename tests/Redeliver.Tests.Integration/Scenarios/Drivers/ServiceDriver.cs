@@ -4,16 +4,21 @@ using NATS.Client.JetStream.Models;
 
 using Redeliver.Tests.Integration.Support;
 
+using Shouldly;
+
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
 /// <summary>Acts as a team's services, which know nothing about Redeliver.</summary>
 public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
 {
+    public const string OwnStream = "REDELIVER_FAILURES";
+
     private readonly Services _services = new(app.Nats);
     private readonly Dictionary<string, int> _deliveriesAllowed = [];
 
     private string? _stream;
     private SentMessage? _lastMessage;
+    private StreamPosition? _position;
 
     public SentMessage LastMessage =>
         _lastMessage ?? throw new InvalidOperationException("No earlier step in the scenario sent a message.");
@@ -32,6 +37,24 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
         await _services.CreateStreamAsync(stream, StreamConfigRetention.Workqueue);
         await _services.AddConsumerAsync(stream, consumer);
         _stream = stream;
+    }
+
+    /// <summary>Its consumer has acknowledged the first of 4 messages, and has the second but hasn't answered yet.</summary>
+    public async Task CreateBusyStreamAsync(string retention, string stream, string consumer)
+    {
+        await _services.CreateStreamAsync(stream, retention switch
+        {
+            "limits" => StreamConfigRetention.Limits,
+            "work-queue" => StreamConfigRetention.Workqueue,
+            "interest" => StreamConfigRetention.Interest,
+            _ => throw new ArgumentOutOfRangeException(nameof(retention), retention, "There is no such retention.")
+        });
+        _stream = stream;
+        await _services.AddConsumerAsync(stream, consumer);
+        await SendAsync(4);
+        await _services.AcknowledgeNextAsync(stream, consumer);
+        await _services.NextAsync(stream, consumer);
+        _position = await _services.ReadPositionAsync(stream, consumer);
     }
 
     public async Task AddConsumerAsync(string consumer, int deliveries, string? stream = null)
@@ -61,14 +84,35 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
 
     public Task DeleteLastMessageAsync(string stream) => _services.DeleteMessageAsync(stream, LastMessage.Sequence);
 
-    public ValueTask DisposeAsync() => _services.DisposeAsync();
+    public Task DeleteMessageAsync(string stream, long sequence) => _services.DeleteMessageAsync(stream, sequence);
 
-    private async Task SendAsync(string subject)
+    public Task DeleteStreamAsync(string stream) => _services.DeleteStreamIfAnyAsync(stream);
+
+    public async Task SendAsync(int count)
+    {
+        for (var message = 0; message < count; message++)
+        {
+            await SendAsync($"{Stream}.created");
+        }
+    }
+
+    public async Task SendAsync(string subject)
     {
         var body = $"message {Guid.NewGuid()}";
         var sequence = await _services.PublishAsync(subject, Encoding.UTF8.GetBytes(body));
         _lastMessage = new SentMessage(Stream, subject, sequence, body);
     }
+
+    public Task RequireOwnStreamAsync() => _services.WaitForStreamAsync(OwnStream);
+
+    public async Task AssertUnchangedAsync(string stream, string consumer) =>
+        (await _services.ReadPositionAsync(stream, consumer)).ShouldBe(
+            _position ?? throw new InvalidOperationException("No earlier step in the scenario created a busy consumer."));
+
+    public async Task AssertReceivesNextAsync(string consumer, long sequence) =>
+        ((long)(await _services.NextAsync(Stream, consumer)).Metadata!.Value.Sequence.Stream).ShouldBe(sequence);
+
+    public ValueTask DisposeAsync() => _services.DisposeAsync();
 }
 
 public sealed record SentMessage(string Stream, string Subject, long Sequence, string Body);

@@ -2,7 +2,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, UrlTree } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { Address, addressOf, readAddress, SectionName } from './address';
+import { Address, addressOf, FIRST_PAGE, readAddress, SectionName } from './address';
 
 /** What the page shows, which is whatever its address says. */
 @Injectable({ providedIn: 'root' })
@@ -43,6 +43,12 @@ export class CurrentView {
   linkTo(change: Partial<Address>): UrlTree {
     const { path, queryParams } = addressOf({ ...this.address(), ...change });
     return this.router.createUrlTree([path], { queryParams });
+  }
+
+  /** The address of a list from its start, with nothing chosen from it yet. */
+  linkToList(change: Partial<Address>): UrlTree {
+    const others = this.address().show.filter((section) => section !== 'message');
+    return this.linkTo({ ...FIRST_PAGE, id: undefined, show: [...others, 'failures'], ...change });
   }
 
   /** Back undoes this, unless it replaces the current step. */

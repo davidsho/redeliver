@@ -42,15 +42,10 @@ export class LoadedFailures {
   private readonly changes = signal<Changes | undefined>(undefined);
   private readonly query = computed(
     () => {
-      const {
-        stream,
-        consumer,
-        subject,
-        from,
-        until,
-        status = 'open',
-        before,
-      } = this.view.address();
+      const address = this.view.address();
+      const { stream, consumer, subject, from, until, status = 'open' } = address;
+      // For messages it is a sequence.
+      const before = address.view === 'failures' ? address.before : undefined;
       const values = { stream, consumer, subject, from, until, status, before };
       return Object.fromEntries(
         Object.entries(values).filter((entry): entry is [string, string] => !!entry[1]),

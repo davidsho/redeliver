@@ -14,6 +14,8 @@ public static class PageAddresses
     {
         app.MapFallbackToFile("/failures", Page).AllowAnonymous();
         app.MapFallbackToFile("/failures/{id:long}", Page).AllowAnonymous();
+        app.MapFallbackToFile("/messages", Page).AllowAnonymous();
+        app.MapFallbackToFile("/messages/{sequence:long}", Page).AllowAnonymous();
         app.MapGet("/{*address:regex(^(?!api(/|$)))}", AnswerUnknownAsync).WithOrder(int.MaxValue).AllowAnonymous();
     }
 

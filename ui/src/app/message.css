@@ -28,48 +28,15 @@ dl {
   margin: 0 0 16px;
 }
 
+h3 + dl {
+  margin-top: 12px;
+}
+
 dt {
   color: var(--soft);
 }
 
 dd {
   margin: 0;
-  overflow-wrap: anywhere;
-}
-
-nav {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-nav a {
-  padding: 9px 12px;
-  border-bottom: 2px solid transparent;
-  color: var(--soft);
-  text-decoration: none;
-}
-
-nav a[aria-current] {
-  border-color: var(--link);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.cut {
-  font-weight: 600;
-}
-
-pre {
-  margin: 10px 0;
-  padding: 14px;
-  border-radius: 6px;
-  background: var(--side);
-  font:
-    13px/1.55 ui-monospace,
-    Menlo,
-    monospace;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

@@ -9,13 +9,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { describePlace, Filter, isFiltered, toInstant } from './address';
+import { describePlace, Filter, isFiltered, toInstant, toLocalTime } from './address';
 import { CurrentView } from './current-view';
 import { describeCause } from './failure';
 import { LoadedFailures } from './loaded-failures';
 import { OpenedFailure } from './opened-failure';
+import { Popup } from './popup';
 import { SectionPanel } from './section-panel';
+import { readStep } from './step-keys';
 import { TypedText } from './typed-text';
+import { ViewSwitch } from './view-switch';
 
 const MILLISECONDS_IN_AN_HOUR = 3_600_000;
 const TIME_FORMAT = 'd MMM, HH:mm';
@@ -29,13 +32,11 @@ const NO_FILTER = {
 /** The section that lists the messages that consumers gave up on, newest first. */
 @Component({
   selector: 'app-failure-list',
-  imports: [DatePipe, RouterLink, SectionPanel, TitleCasePipe, TypedText],
+  imports: [DatePipe, Popup, RouterLink, SectionPanel, TitleCasePipe, TypedText, ViewSwitch],
   host: {
-    '(document:click)': 'closeTimes($event)',
     '(document:keydown)': 'stepByKey($event)',
-    '(keydown.escape)': 'closeTimesByKey()',
   },
-  styleUrl: './failure-list.css',
+  styleUrl: './list.css',
   templateUrl: './failure-list.html',
 })
 export class FailureList {
@@ -43,7 +44,7 @@ export class FailureList {
   private readonly opened = inject(OpenedFailure);
   protected readonly loaded = inject(LoadedFailures);
 
-  private readonly times = viewChild.required<ElementRef<HTMLDetailsElement>>('times');
+  private readonly times = viewChild.required(Popup);
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   /** The page that new failures were asked for from, until they are listed. */
   private pageToAddTo: unknown;
@@ -123,44 +124,22 @@ export class FailureList {
     this.filterTimes({ from: read(from, address.from), until: read(until, address.until) });
   }
 
-  protected closeTimes({ target }: Event): void {
-    const times = this.times().nativeElement;
-    if (!times.contains(target as Node)) {
-      times.open = false;
-    }
-  }
-
-  protected closeTimesByKey(): void {
-    const times = this.times().nativeElement;
-    if (times.open) {
-      times.open = false;
-      times.querySelector('summary')!.focus();
-    }
-  }
-
   protected addNew(): void {
     this.pageToAddTo = this.loaded.page();
     this.loaded.reload();
   }
 
-  /** J and K everywhere, and the arrow keys in the list, but not while they mean something else. */
   protected stepByKey(event: KeyboardEvent): void {
-    const target = event.target as Element;
-    const isTyping = target.closest?.('input, select, textarea') != null;
-    const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
-    const isInList = this.scroller().nativeElement.contains(target);
-    const key = event.key.toLowerCase();
-    const isOlder = key === 'j' || (isInList && key === 'arrowdown');
-    const isNewer = key === 'k' || (isInList && key === 'arrowup');
-    const next = isOlder ? this.opened.older() : isNewer ? this.opened.newer() : undefined;
-    if (next !== undefined && !isTyping && !hasModifier) {
+    const step = readStep(event, this.scroller().nativeElement);
+    const next = step && this.opened[step]();
+    if (next !== undefined) {
       event.preventDefault();
       this.opened.stepTo(next);
     }
   }
 
   private filterTimes(change: Filter): void {
-    this.closeTimesByKey();
+    this.times().close();
     this.filter(change);
   }
 
@@ -180,9 +159,4 @@ export class FailureList {
       }
     }
   }
-}
-
-/** What a date and time field needs. */
-function toLocalTime(instant: string | undefined): string {
-  return instant ? formatDate(instant, "yyyy-MM-dd'T'HH:mm:ss", 'en-US') : '';
 }

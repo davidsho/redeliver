@@ -5,9 +5,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Unicode;
 
-namespace Redeliver.Failures;
+namespace Redeliver;
 
-/// <summary>A failure's copy of its message, in a form the page can show.</summary>
+/// <summary>A message's headers and body, in a form the page can show.</summary>
 public sealed record MessageContent(IEnumerable<MessageHeader> Headers, MessageBody Body)
 {
     public static MessageContent From(byte[]? headers, byte[]? body) =>

@@ -12,7 +12,6 @@ public sealed class PendingAnnouncements(NatsJSContext jetStream, FailureSetting
     public const string Name = "REDELIVER_FAILURES";
 
     private const string ConsumerName = "redeliver";
-    private const int StreamNotFound = 10059;
     private const int SubjectsOverlap = 10065;
 
     /// <summary>
@@ -51,7 +50,7 @@ public sealed class PendingAnnouncements(NatsJSContext jetStream, FailureSetting
         {
             config = (await jetStream.GetStreamAsync(Name, cancellationToken: cancellationToken)).Info.Config;
         }
-        catch (NatsJSApiException problem) when (problem.Error.ErrCode == StreamNotFound)
+        catch (NatsJSApiException problem) when (problem.Error.ErrCode == JetStreamErrors.StreamNotFound)
         {
             // It is created next.
         }

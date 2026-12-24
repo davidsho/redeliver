@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 
 using NATS.Client.Core;
@@ -120,8 +121,34 @@ public sealed class FailureStreamTests : FailureCaptureTest
         await AssertListsSequencesAsync(1);
         var own = await Services.JetStream.GetStreamAsync(OwnStream, cancellationToken: Cancellation);
         own.Info.State.Messages.ShouldBe(0, "the announcement should have been acknowledged");
+        var streams = new StreamBrowser(Browser!);
+        (await streams.ListAsync()).ShouldBe([new ReportedStreamSummary("ORDERS", 1)]);
+        (await streams.ReadPageAsync("ORDERS")).Sequences.ShouldBe([1]);
+        (await streams.OpenAsync("ORDERS", 1)).Message.Subject.ShouldBe("ORDERS.created");
         var failure = (await List.ReadAsync()).Failures.ShouldHaveSingleItem();
         (await List.ReadReceiversAsync(failure.Id)).ShouldHaveSingleItem().ToString().ShouldBe("ORDERS: billing");
+    }
+
+    /// <summary>The page waits 10 seconds for an answer.</summary>
+    [Fact]
+    public async Task Reading_streams_says_why_it_fails_within_10_seconds_when_NATS_does_not_answer()
+    {
+        await StartAppAsync();
+        await CreateOrdersAsync();
+        await Nats.FreezeAsync();
+
+        foreach (var path in new[] { "", "/ORDERS/messages", "", "/ORDERS/messages" })
+        {
+            var asked = Stopwatch.StartNew();
+            var answer = await new StreamBrowser(Browser!).AskAsync($"/api/streams{path}");
+
+            answer.Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+            answer.Detail.ShouldNotBeNull().ShouldContain("NATS");
+            asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        }
+
+        // Once for each kind of request, because every open page asks again every few seconds.
+        App!.Log.Count(entry => entry.Category == "Redeliver.Streams.AccountStreams").ShouldBe(2);
     }
 
     /// <summary>The subjects in the README's table row, quoted for the server's configuration.</summary>

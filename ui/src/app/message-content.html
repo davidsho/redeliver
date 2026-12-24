@@ -1,0 +1,61 @@
+<nav class="tabs" aria-label="Parts of the message">
+  <a [routerLink]="bodyTab()" [attr.aria-current]="tab() === 'body' ? 'true' : null">Body</a>
+  <a [routerLink]="headersTab()" [attr.aria-current]="tab() === 'headers' ? 'true' : null"
+    >Headers</a
+  >
+  @if (failureId() !== undefined) {
+    <a [routerLink]="receiversTab()" [attr.aria-current]="tab() === 'receivers' ? 'true' : null"
+      >Receivers</a
+    >
+  }
+</nav>
+@if (tab() === 'headers') {
+  @if (content().headers.length > 0) {
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (header of content().headers; track $index) {
+          <tr>
+            <td>{{ header.name }}</td>
+            <td>{{ header.value }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p>The message has no headers.</p>
+  }
+} @else if (tab() === 'receivers') {
+  <app-receivers [failureId]="failureId()!" />
+} @else {
+  @let body = content().body;
+  @if (body.size === 0) {
+    <p>The body is empty.</p>
+  } @else {
+    <p>
+      @switch (body.format) {
+        @case ('json') {
+          JSON,
+        }
+        @case ('text') {
+          Text,
+        }
+        @case ('binary') {
+          Binary, shown as hex,
+        }
+      }
+      {{ body.size | number }} bytes.
+      <a [href]="bodyUrl()" download>Download the body</a>
+    </p>
+    @if (body.isCut) {
+      <p class="cut">This is only the first 1 MB. Download the body to see all of it.</p>
+    }
+    <!-- Can be reached with the keyboard, to scroll it. -->
+    <pre tabindex="0">{{ body.text }}</pre>
+  }
+}

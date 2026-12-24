@@ -14,6 +14,7 @@
       </button>
     }
   </div>
+  <app-view-switch />
   <div class="tools">
     <input
       #subject="typedText"
@@ -37,7 +38,7 @@
       <option value="discarded">Discarded</option>
       <option value="any">Any status</option>
     </select>
-    <details #times>
+    <details appPopup>
       <summary><span class="hidden-text">Time: </span>{{ timeSummary() }}</summary>
       <form class="times" (submit)="applyTimes($event, from.value, until.value)">
         <div>

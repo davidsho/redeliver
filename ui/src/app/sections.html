@@ -17,6 +17,10 @@
 </div>
 <div class="sections">
   <app-stream-list />
-  <app-failure-list />
+  @if (address().view === 'messages') {
+    <app-message-list />
+  } @else {
+    <app-failure-list />
+  }
   <app-message />
 </div>

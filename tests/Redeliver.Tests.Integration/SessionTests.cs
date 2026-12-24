@@ -20,6 +20,7 @@ public sealed class SessionTests(AppWithAdmin fixture) : IClassFixture<AppWithAd
     [InlineData("DELETE", "/api/session")]
     [InlineData("GET", "/api/failures")]
     [InlineData("GET", "/api/failures/counts")]
+    [InlineData("GET", "/api/streams")]
     [InlineData("GET", "/api/no-such-request")]
     [InlineData("POST", "/api/no-such-request")]
     public async Task Without_a_valid_session_a_request_gets_401(string method, string path)
