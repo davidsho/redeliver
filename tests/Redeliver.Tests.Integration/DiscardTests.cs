@@ -63,6 +63,16 @@ public sealed class DiscardTests(AppWithAdmin fixture) : IClassFixture<AppWithAd
     }
 
     [Fact]
+    public async Task A_request_can_leave_out_the_reason()
+    {
+        var id = await fixture.AddFailureAsync("LEFT_OUT", "LEFT_OUT.a");
+
+        var answer = await _browser.SendAsync(HttpMethod.Post, $"/api/failures/{id}/discard", new { version = 0 });
+
+        answer.Status.ShouldBe(HttpStatusCode.NoContent, answer.Body);
+    }
+
+    [Fact]
     public async Task The_reason_can_have_500_characters()
     {
         var id = await fixture.AddFailureAsync("LONGEST", "LONGEST.a");

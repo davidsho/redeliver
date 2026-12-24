@@ -85,7 +85,7 @@ public sealed class Discards(UsableDatabase database, FailureSettings settings, 
 }
 
 /// <summary>Version is that of the failure the user saw.</summary>
-public sealed record DiscardRequest(int Version, string? Reason);
+public sealed record DiscardRequest(int Version, string? Reason = null);
 
 /// <summary>Version is that of the failure the user saw.</summary>
 public sealed record ReopenRequest(int Version);
