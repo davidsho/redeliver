@@ -35,9 +35,24 @@ public sealed class Services : IAsyncDisposable
             new StreamConfig(stream, [$"{stream}.>"]) { Retention = retention }, Cancellation);
     }
 
-    public async Task AddConsumerAsync(string stream, string consumer, int deliveries = -1) =>
+    /// <summary>Replaces any stream with the same name.</summary>
+    public async Task CreateStreamAsync(StreamConfig stream)
+    {
+        await DeleteStreamIfAnyAsync(stream.Name!);
+        await JetStream.CreateStreamAsync(stream, Cancellation);
+    }
+
+    /// <summary>Without filters, the consumer takes every message in the stream.</summary>
+    public async Task AddConsumerAsync(string stream, string consumer, int deliveries = -1, params string[] filters) =>
         await JetStream.CreateOrUpdateConsumerAsync(
-            stream, new ConsumerConfig(consumer) { MaxDeliver = deliveries }, Cancellation);
+            stream,
+            new ConsumerConfig(consumer)
+            {
+                MaxDeliver = deliveries,
+                FilterSubject = filters.Length == 1 ? filters[0] : null,
+                FilterSubjects = filters.Length > 1 ? filters : null
+            },
+            Cancellation);
 
     /// <summary>Returns the message's sequence.</summary>
     public async Task<long> PublishAsync(string subject, byte[] body, NatsHeaders? headers = null)

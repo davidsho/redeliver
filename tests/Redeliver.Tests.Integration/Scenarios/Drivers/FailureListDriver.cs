@@ -50,6 +50,14 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres)
         opened.Message.ShouldNotBeNull().Body.Text.ShouldBe(message.Body);
     }
 
+    public async Task AssertOnlyReceiverAsync(string stream, string consumer)
+    {
+        var failure = (await List.ReadAsync()).Failures.ShouldHaveSingleItem();
+        var receiver = (await List.ReadReceiversAsync(failure.Id)).ShouldHaveSingleItem();
+        receiver.Stream.ShouldBe(stream);
+        receiver.Consumers.ShouldBe([consumer]);
+    }
+
     public async Task AssertOpensWithoutMessageAsync()
     {
         var opened = await OpenOnlyFailureAsync();

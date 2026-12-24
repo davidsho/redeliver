@@ -90,7 +90,7 @@ public sealed class FailureStreamTests : FailureCaptureTest
     }
 
     [Fact]
-    public async Task Capture_needs_only_the_NATS_permissions_in_the_README()
+    public async Task Redeliver_needs_only_the_NATS_permissions_in_the_README()
     {
         await Nats.RestartWithConfigAsync(
             $$"""
@@ -120,6 +120,8 @@ public sealed class FailureStreamTests : FailureCaptureTest
         await AssertListsSequencesAsync(1);
         var own = await Services.JetStream.GetStreamAsync(OwnStream, cancellationToken: Cancellation);
         own.Info.State.Messages.ShouldBe(0, "the announcement should have been acknowledged");
+        var failure = (await List.ReadAsync()).Failures.ShouldHaveSingleItem();
+        (await List.ReadReceiversAsync(failure.Id)).ShouldHaveSingleItem().ToString().ShouldBe("ORDERS: billing");
     }
 
     /// <summary>The subjects in the README's table row, quoted for the server's configuration.</summary>

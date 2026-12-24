@@ -10,6 +10,7 @@ using Npgsql;
 using Redeliver;
 using Redeliver.Accounts;
 using Redeliver.Failures;
+using Redeliver.Receivers;
 
 var builder = WebApplication.CreateBuilder(args);
 // Otherwise they log every command, and the database is checked every few seconds.
@@ -42,6 +43,7 @@ try
     builder.Services.AddSingleton(services => new NatsJSContext(services.GetRequiredService<NatsConnection>()));
     builder.Services.AddSingleton<PendingAnnouncements>();
     builder.Services.AddSingleton<OriginalMessages>();
+    builder.Services.AddSingleton<ReceiverFinder>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
     builder.Services.AddHostedService<FailureExpiry>();

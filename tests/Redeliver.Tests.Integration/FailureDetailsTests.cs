@@ -197,16 +197,8 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
         return await List.OpenAsync(list.Failures.Single(failure => failure.Stream == stream).Id);
     }
 
-    private async Task<long> InsertAsync(string stream, string body, string age = "0 days") =>
-        long.Parse(
-            (await fixture.Postgres.QueryAsync(
-                $"""
-                INSERT INTO "Failures"
-                    ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body")
-                VALUES (gen_random_uuid(), 'Terminated', '{stream}', 'consumer', 1, 1, now() - interval '{age}', '{stream}.a', {body})
-                RETURNING "Id"
-                """)).Split('\n')[0],
-            System.Globalization.CultureInfo.InvariantCulture);
+    private Task<long> InsertAsync(string stream, string body, string age = "0 days") =>
+        fixture.AddFailureAsync(stream, $"{stream}.a", body, age);
 
     private async Task<Answer> DownloadAsync(long id)
     {

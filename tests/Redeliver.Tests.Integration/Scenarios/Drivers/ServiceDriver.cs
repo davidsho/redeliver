@@ -40,6 +40,9 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
         _deliveriesAllowed[consumer] = deliveries;
     }
 
+    public Task AddFilteredConsumerAsync(string stream, string consumer, string subject) =>
+        _services.AddConsumerAsync(stream, consumer, filters: subject);
+
     public async Task FailUntilTheLimitAsync(string consumer, string subject)
     {
         await SendAsync(subject);
