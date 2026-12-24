@@ -1,0 +1,125 @@
+<h2>Users</h2>
+@if (!isAdmin()) {
+  <p>Only an Admin can manage users.</p>
+} @else {
+  <form #form class="add" (submit)="add($event, form, username.value, role.value, password.value)">
+    <div>
+      <label for="new-username">Username</label>
+      <input #username id="new-username" autocomplete="off" maxlength="100" required />
+    </div>
+    <div>
+      <label for="new-role">Role</label>
+      <select #role id="new-role">
+        @for (each of roles; track each) {
+          <option [value]="each">{{ each | titlecase }}</option>
+        }
+      </select>
+    </div>
+    <div>
+      <label for="temporary-password">Temporary password</label>
+      <!-- Readable, because the Admin has to pass it on. -->
+      <input
+        #password
+        id="temporary-password"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="temporary-password-hint"
+        required
+      />
+    </div>
+    <button class="main">Add user</button>
+    <p id="temporary-password-hint" class="quiet">
+      At least 12 characters. Users must change it when they first sign in. Each role can do what
+      the ones before it can: a Viewer sees failures and messages, an Operator also replays and
+      discards them, a Publisher will also edit and publish, and an Admin also manages users.
+    </p>
+  </form>
+  <p class="bad" role="alert">{{ problem() }}</p>
+  <p role="status">{{ notice() }}</p>
+  @if (users(); as list) {
+    <div class="scroller">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Username</th>
+            <th scope="col">Role</th>
+            <th scope="col">Status</th>
+            <th scope="col">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of list; track user.id) {
+            <tr>
+              <th scope="row">{{ user.username }}{{ user.username === me() ? ' (you)' : '' }}</th>
+              <td>
+                <form class="line" (submit)="changeRole($event, user, select)">
+                  <select
+                    #select
+                    [attr.aria-label]="'Role of ' + user.username"
+                    (change)="choose(user, select.value)"
+                  >
+                    @for (each of roles; track each) {
+                      <option [value]="each" [selected]="each === user.role">
+                        {{ each | titlecase }}
+                      </option>
+                    }
+                  </select>
+                  @if ((chosenRoles()[user.id] ?? user.role) !== user.role) {
+                    <button class="main">Save role</button>
+                  }
+                </form>
+              </td>
+              <td>
+                @if (user.isDisabled) {
+                  <span class="bad">Disabled</span>
+                } @else {
+                  {{ user.mustChangePassword ? 'Has a temporary password' : 'Active' }}
+                }
+              </td>
+              <td>
+                <div class="line">
+                  <button
+                    #reset
+                    type="button"
+                    [attr.aria-label]="'Reset the password of ' + user.username"
+                    [attr.aria-expanded]="resetting() === user.id"
+                    (click)="toggleReset(user)"
+                  >
+                    Reset password
+                  </button>
+                  <button
+                    type="button"
+                    [attr.aria-label]="(user.isDisabled ? 'Enable ' : 'Disable ') + user.username"
+                    (click)="toggleDisabled(user)"
+                  >
+                    {{ user.isDisabled ? 'Enable' : 'Disable' }}
+                  </button>
+                </div>
+                @if (resetting() === user.id) {
+                  <form class="reset" (submit)="resetPassword($event, user, chosen.value, reset)">
+                    <label for="reset-password">New temporary password</label>
+                    <div class="line">
+                      <input
+                        #chosen
+                        id="reset-password"
+                        autocomplete="off"
+                        spellcheck="false"
+                        aria-describedby="reset-password-hint"
+                        required
+                      />
+                      <button class="main">Reset now</button>
+                    </div>
+                    <p id="reset-password-hint" class="quiet">
+                      At least 12 characters. It signs them out, and they must change it when they
+                      next sign in.
+                    </p>
+                  </form>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

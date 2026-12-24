@@ -34,5 +34,11 @@
       <button [disabled]="busy()">Sign in</button>
     </form>
   }
+  @case ('changePassword') {
+    <app-change-password [isRequired]="true" (changed)="reload()" />
+    <form (submit)="signOut($event)">
+      <button [disabled]="busy()">Sign out</button>
+    </form>
+  }
 }
 <p class="problem" role="alert">{{ problem() }}</p>

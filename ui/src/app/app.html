@@ -12,6 +12,10 @@
     }
   </p>
   @if (account.user(); as user) {
+    @if (user.role === 'admin') {
+      <a routerLink="/users">Users</a>
+    }
+    <a routerLink="/password">Change password</a>
     <form (submit)="account.signOut($event)">
       <span class="user">{{ user.username }} ({{ user.role }})</span>
       <button [disabled]="account.busy()">Sign out</button>

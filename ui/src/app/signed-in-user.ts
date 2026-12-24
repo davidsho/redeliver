@@ -1,17 +1,20 @@
 import { computed, Injectable, signal } from '@angular/core';
 
-const ROLES = ['viewer', 'operator', 'publisher', 'admin'] as const;
+/** Each role includes the ones before it. */
+export const ROLES = ['viewer', 'operator', 'publisher', 'admin'] as const;
 
 export interface User {
   username: string;
   role: (typeof ROLES)[number];
+  /** An Admin chose the password, and the server refuses everything else until the user has changed it. */
+  mustChangePassword: boolean;
 }
 
 /** Who is signed in, for the page to leave out what they may not do. The server checks every request itself. */
 @Injectable({ providedIn: 'root' })
 export class SignedInUser {
   readonly user = signal<User | undefined>(undefined);
-  /** Each role includes the ones before it. */
+  readonly isAdmin = computed(() => this.user()?.role === 'admin');
   readonly canReplayAndDiscard = computed(() => {
     const user = this.user();
     return user !== undefined && ROLES.indexOf(user.role) >= ROLES.indexOf('operator');
