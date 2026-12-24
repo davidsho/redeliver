@@ -1,6 +1,10 @@
 :host {
   display: block;
-  margin-bottom: 16px;
+}
+
+/* More than a button needs a line of its own. */
+:host:has(p) {
+  flex-basis: 100%;
 }
 
 section {

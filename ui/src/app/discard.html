@@ -1,0 +1,28 @@
+@let status = failure().status;
+@if (status === 'open' && isAsking()) {
+  <form aria-labelledby="discard-heading" (submit)="discard($event, reason.value)">
+    <h4 id="discard-heading">Discard this failure?</h4>
+    <p>
+      It leaves the list of open failures, and you can reopen it later. The original message isn't
+      touched.
+    </p>
+    <label for="reason">Reason (optional)</label>
+    <input #reason id="reason" autocomplete="off" maxlength="500" />
+    <div class="actions">
+      <button class="main" [disabled]="isSending()">
+        {{ isSending() ? 'Discarding…' : 'Discard now' }}
+      </button>
+      <button type="button" [disabled]="isSending()" (click)="close()">Cancel</button>
+    </div>
+  </form>
+} @else if (status === 'open') {
+  <button #start type="button" (click)="ask()">Discard</button>
+} @else if (status === 'discarded') {
+  <button #start type="button" [disabled]="isSending()" (click)="reopen()">Reopen</button>
+}
+<div class="result" role="status">
+  @if (problem()) {
+    <p class="bad">The change wasn't confirmed</p>
+    <p>{{ problem() }}</p>
+  }
+</div>

@@ -12,7 +12,7 @@ export interface User {
 export class SignedInUser {
   readonly user = signal<User | undefined>(undefined);
   /** Each role includes the ones before it. */
-  readonly canReplay = computed(() => {
+  readonly canReplayAndDiscard = computed(() => {
     const user = this.user();
     return user !== undefined && ROLES.indexOf(user.role) >= ROLES.indexOf('operator');
   });
