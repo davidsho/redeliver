@@ -72,7 +72,7 @@ describe('Discard', () => {
 
     expect(text()).toContain('Discarded');
     expect(page.has('Discard now')).toBe(false);
-    expect(page.has('Reopen')).toBe(true);
+    expect(document.activeElement).toBe(page.control('Reopen'));
     expect(page.textOf('failures')).toContain('No open failures');
   });
 

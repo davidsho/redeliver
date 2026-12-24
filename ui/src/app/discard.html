@@ -15,10 +15,16 @@
       <button type="button" [disabled]="isSending()" (click)="close()">Cancel</button>
     </div>
   </form>
-} @else if (status === 'open') {
-  <button #start type="button" (click)="ask()">Discard</button>
-} @else if (status === 'discarded') {
-  <button #start type="button" [disabled]="isSending()" (click)="reopen()">Reopen</button>
+} @else if (status !== 'replayed') {
+  <!-- One button for both, so that it keeps the focus when the status changes. -->
+  <button
+    #start
+    type="button"
+    [disabled]="isSending()"
+    (click)="status === 'open' ? ask() : reopen()"
+  >
+    {{ status === 'open' ? 'Discard' : 'Reopen' }}
+  </button>
 }
 <div class="result" role="status">
   @if (problem()) {
