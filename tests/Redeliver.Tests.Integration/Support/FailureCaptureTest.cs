@@ -25,7 +25,7 @@ public abstract class FailureCaptureTest : IAsyncLifetime
 
     protected FailureList List => new(Browser!);
 
-    private RedeliverApp? App { get; set; }
+    protected RedeliverApp? App { get; private set; }
 
     protected static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 

@@ -135,7 +135,7 @@ public sealed class FailureStreamTests : FailureCaptureTest
         await CreateOrdersAsync();
         await Nats.FreezeAsync();
 
-        foreach (var path in new[] { "", "/ORDERS/messages" })
+        foreach (var path in new[] { "", "/ORDERS/messages", "", "/ORDERS/messages" })
         {
             var asked = Stopwatch.StartNew();
             var answer = await new StreamBrowser(Browser!).AskAsync($"/api/streams{path}");
@@ -144,6 +144,9 @@ public sealed class FailureStreamTests : FailureCaptureTest
             answer.Detail.ShouldNotBeNull().ShouldContain("NATS");
             asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
         }
+
+        // Once for each kind of request, because every open page asks again every few seconds.
+        App!.Log.Count(entry => entry.Category == "Redeliver.Streams.AccountStreams").ShouldBe(2);
     }
 
     /// <summary>The subjects in the README's table row, quoted for the server's configuration.</summary>

@@ -18,8 +18,13 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
     /// <summary>Less than the 10 seconds the page waits, so that it can say what is wrong.</summary>
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(8);
 
+    // Apart, because listing needs a permission of its own, so it can keep failing while reading works.
+    private readonly LatestProblem _listingProblem = new();
+    private readonly LatestProblem _readingProblem = new();
+
     public Task<List<StreamSummary>> ListAsync(CancellationToken cancellationToken) =>
         AskAsync(
+            _listingProblem,
             async token =>
             {
                 var streams = new List<StreamSummary>();
@@ -33,10 +38,11 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
             cancellationToken);
 
     public Task<StreamSummary> FindAsync(string name, CancellationToken cancellationToken) =>
-        AskAsync(async token => StreamSummary.Of(await OpenAsync(name, token)), cancellationToken);
+        AskAsync(_readingProblem, async token => StreamSummary.Of(await OpenAsync(name, token)), cancellationToken);
 
     public Task<StoredMessage> ReadMessageAsync(string name, long sequence, CancellationToken cancellationToken) =>
         AskAsync(
+            _readingProblem,
             async token =>
             {
                 var stream = await OpenAsync(name, token);
@@ -58,6 +64,7 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
 
     public Task<MessagePage> ReadPageAsync(string name, MessagePlace place, CancellationToken cancellationToken) =>
         AskAsync(
+            _readingProblem,
             async token =>
             {
                 var stream = await OpenAsync(name, token);
@@ -150,18 +157,25 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
         new(StatusCodes.Status404NotFound, $"There is no stream {name}. It may have been deleted.");
 
     /// <summary>Says why if NATS doesn't answer. The client reports a request that got no answer as cancelled.</summary>
-    private async Task<T> AskAsync<T>(Func<CancellationToken, Task<T>> ask, CancellationToken cancellationToken)
+    private async Task<T> AskAsync<T>(
+        LatestProblem latestProblem, Func<CancellationToken, Task<T>> ask, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeToAnswer);
         try
         {
-            return await ask(timeout.Token);
+            var answer = await ask(timeout.Token);
+            latestProblem.IsNew(null);
+            return answer;
         }
         catch (Exception problem) when (
             problem is NatsException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            LogProblem(problem);
+            if (latestProblem.IsNew(problem.Message))
+            {
+                LogProblem(problem);
+            }
+
             throw new RefusedException(
                 StatusCodes.Status503ServiceUnavailable, "Redeliver can't read from NATS at the moment. Its log says why.");
         }
