@@ -35,6 +35,13 @@ public sealed class FailureList(Browser browser)
         return JsonSerializer.Deserialize<ReportedChanges>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
+    public async Task<IReadOnlyList<ReportedCount>> ReadCountsAsync()
+    {
+        var answer = await browser.SendAsync(HttpMethod.Get, "/api/failures/counts");
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+        return JsonSerializer.Deserialize<IReadOnlyList<ReportedCount>>(answer.Body, JsonSerializerOptions.Web)!;
+    }
+
     public async Task<OpenedFailure> OpenAsync(long id)
     {
         var answer = await browser.SendAsync(HttpMethod.Get, $"/api/failures/{id}");
@@ -77,6 +84,8 @@ public sealed record ReportedFailures(
     ReportedCapture Capture, IReadOnlyList<ReportedFailure> Failures, bool HasOlder, int Count, long LastId);
 
 public sealed record ReportedChanges(ReportedCapture Capture, int Count, int New);
+
+public sealed record ReportedCount(string Stream, string Consumer, int Count);
 
 public sealed record ReportedCapture(string State, string? Stream);
 

@@ -27,8 +27,8 @@ interface Changes {
   new: number;
 }
 
-/** The page must say that there are new failures within 5 seconds of NATS announcing them. */
-const MILLISECONDS_BETWEEN_CHECKS = 3000;
+/** The page must show that there are new failures within 5 seconds of NATS announcing them. */
+export const MILLISECONDS_BETWEEN_CHECKS = 3000;
 
 /**
  * The page of the list that the address asks for. New failures are only counted until someone asks for them, so that

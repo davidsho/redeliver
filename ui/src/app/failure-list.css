@@ -13,20 +13,8 @@
   border-bottom: 1px solid var(--line);
 }
 
-[role='search'] {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-[role='search'] input {
-  flex: 1 1 130px;
-}
-
-/* The longest hint. */
-[role='search'] [name='subject'] {
-  flex-grow: 2;
+[name='subject'] {
+  flex: 1 1 180px;
 }
 
 details {

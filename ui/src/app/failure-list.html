@@ -1,6 +1,7 @@
 <app-section-panel
   name="failures"
   heading="Failures"
+  [showing]="place() ?? 'All streams'"
   hint="Every message a consumer gave up on, newest first."
   [count]="count()"
   [summary]="summary()"
@@ -14,40 +15,17 @@
     }
   </div>
   <div class="tools">
-    <form
-      #filters
-      role="search"
-      aria-label="Filter by name"
-      (submit)="submit($event)"
-      (input)="type()"
-    >
-      <input
-        name="stream"
-        type="search"
-        placeholder="Stream"
-        aria-label="Stream, the whole name"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <input
-        name="consumer"
-        type="search"
-        placeholder="Consumer"
-        aria-label="Consumer, the whole name"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <input
-        name="subject"
-        type="search"
-        placeholder="Subject, e.g. orders.&gt;"
-        aria-label="Subject, which can hold NATS wildcards"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <!-- Without it, Enter does nothing in a form with several fields. -->
-      <button hidden>Filter</button>
-    </form>
+    <input
+      #subject="typedText"
+      name="subject"
+      type="search"
+      placeholder="Subject, e.g. orders.&gt;"
+      aria-label="Subject, which can hold NATS wildcards"
+      autocomplete="off"
+      spellcheck="false"
+      [appTypedText]="address().subject"
+      (typed)="filterSubject($event)"
+    />
     <select
       #status
       aria-label="Status"
@@ -92,7 +70,7 @@
       </form>
     </details>
     @if (canClear()) {
-      <a class="button" [routerLink]="unfiltered()" (click)="stopTyping()">Clear filters</a>
+      <a class="button" [routerLink]="unfiltered()" (click)="subject.forget()">Clear filters</a>
     }
   </div>
   @if (loaded.problem(); as problem) {

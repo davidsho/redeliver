@@ -66,31 +66,27 @@ describe('FailureList', () => {
     expect(page.address).toBe('/failures');
   });
 
-  it('filters by names and subject once the typing pauses, from the newest', async () => {
-    await open('/failures?before=7');
+  it('filters by subject once the typing pauses, from the newest', async () => {
+    await open('/failures?stream=ORDERS&before=7');
     page.listRequest();
 
-    page.type('stream', ' ORDERS ');
-    page.type('consumer', 'billing');
     page.type('subject', 'orders.');
     await page.wait(290);
-    expect(page.address).toBe('/failures?before=7');
-    page.type('subject', 'orders.*.paid');
+    expect(page.address).toBe('/failures?stream=ORDERS&before=7');
+    page.type('subject', ' orders.*.paid ');
     await page.wait(300);
 
-    const expected = { stream: 'ORDERS', consumer: 'billing', subject: 'orders.*.paid' };
-    expect(sentParams()).toEqual({ ...expected, status: 'open' });
-    expect(page.address).toBe('/failures?stream=ORDERS&consumer=billing&subject=orders.*.paid');
+    expect(sentParams()).toEqual({ stream: 'ORDERS', subject: 'orders.*.paid', status: 'open' });
+    expect(page.address).toBe('/failures?stream=ORDERS&subject=orders.*.paid');
   });
 
   it('does not wait after Enter', async () => {
     await open();
-    page.type('stream', 'ORDERS');
+    page.type('subject', 'orders.>');
 
-    page.field('stream').form!.requestSubmit();
-    await page.wait();
+    await page.press('Enter', page.field('subject'));
 
-    expect(page.address).toBe('/failures?stream=ORDERS');
+    expect(page.address).toBe('/failures?subject=orders.>');
   });
 
   it('never changes a field while someone types in it', async () => {
@@ -120,8 +116,6 @@ describe('FailureList', () => {
       from,
       before: '9',
     });
-    expect(page.field('stream').value).toBe('ORDERS');
-    expect(page.field('consumer').value).toBe('billing');
     expect(page.field('subject').value).toBe('orders.>');
     expect(page.element.querySelector('select')!.value).toBe('replayed');
     expect(new Date(page.field('from').value)).toEqual(new Date('2026-12-24T08:00:00Z'));
@@ -200,7 +194,7 @@ describe('FailureList', () => {
     await page.wait();
     expect(rows()).toEqual(['orders.eu.paid', 'orders.us.paid']);
     expect(page.has('Show')).toBe(false);
-    expect(document.activeElement).toBe(page.element.querySelector('li a'));
+    expect(document.activeElement).toBe(page.section('failures').querySelector('li a'));
 
     await page.wait(3000);
     expect(page.changesRequest().request.params.get('after')).toBe('70');
@@ -296,21 +290,39 @@ describe('FailureList', () => {
     expect(retry.request.headers.has('Redeliver-Automatic')).toBe(true);
   });
 
+  it('names the stream and consumer that it lists, and has no fields for them', async () => {
+    await open('/failures?stream=ORDERS&consumer=billing');
+    const heading = () => page.section('failures').querySelector('h2')!.textContent;
+
+    expect(heading()).toContain('ORDERS / billing');
+    expect(page.field('stream')).toBeNull();
+    expect(page.field('consumer')).toBeNull();
+    // They are chosen in Streams, so clearing the list's own filters leaves them.
+    expect(page.has('Clear filters')).toBe(false);
+    await page.choose('any');
+    await page.click('Clear filters');
+    expect(page.address).toBe('/failures?stream=ORDERS&consumer=billing');
+
+    await page.click('Streams');
+    await page.click('All streams');
+    expect(heading()).toContain('All streams');
+  });
+
   it('says when no failures match, which is not the same as having none', async () => {
-    await open('/failures?stream=ORDERS');
+    await open('/failures?subject=orders.eu');
     await page.answerList([]);
     expect(page.textOf('failures')).toContain('No failures match these filters');
 
     await page.click('Clear filters');
     expect(page.address).toBe('/failures');
-    expect(page.field('stream').value).toBe('');
+    expect(page.field('subject').value).toBe('');
     await page.answerList([]);
     expect(page.textOf('failures')).toContain('No open failures. A message appears here');
     expect(page.has('Clear filters')).toBe(false);
   });
 
   it('forgets what was being typed when the filters are cleared', async () => {
-    await open('/failures?stream=ORDERS');
+    await open('/failures?status=any');
     page.type('subject', 'orders.eu');
 
     await page.click('Clear filters');

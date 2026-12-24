@@ -13,6 +13,8 @@ export class SectionPanel {
 
   readonly name = input.required<SectionName>();
   readonly heading = input.required<string>();
+  /** What an open section shows, instead of its heading. */
+  readonly showing = input<string>();
   /** Comes before the summary, in large type if there is room. */
   readonly count = input<number>();
   readonly summary = input.required<string>();
