@@ -1,4 +1,63 @@
 <h2>Failures</h2>
+<form (submit)="filter($event)" (reset)="goTo({})">
+  <div>
+    <label for="stream">Stream</label>
+    <input id="stream" name="stream" [value]="address().stream ?? ''" />
+  </div>
+  <div>
+    <label for="consumer">Consumer</label>
+    <input id="consumer" name="consumer" [value]="address().consumer ?? ''" />
+  </div>
+  <div>
+    <label for="subject">Subject</label>
+    <input
+      id="subject"
+      name="subject"
+      placeholder="orders.*.created"
+      aria-describedby="filter-hint"
+      [value]="address().subject ?? ''"
+    />
+  </div>
+  <div>
+    <label for="from">From</label>
+    <input
+      id="from"
+      name="from"
+      type="datetime-local"
+      step="1"
+      max="9999-12-31T23:59:59"
+      [value]="toLocalTime(address().from)"
+    />
+  </div>
+  <div>
+    <label for="until">Until</label>
+    <input
+      id="until"
+      name="until"
+      type="datetime-local"
+      step="1"
+      max="9999-12-31T23:59:59"
+      [value]="toLocalTime(address().until)"
+    />
+  </div>
+  <div>
+    <label for="status">Status</label>
+    <select id="status" name="status" [value]="address().status ?? ''">
+      <option value="">Any</option>
+      <option value="open">Open</option>
+      <option value="replayed">Replayed</option>
+      <option value="discarded">Discarded</option>
+    </select>
+  </div>
+  <div>
+    <button>Filter</button>
+    <button type="reset">Clear</button>
+  </div>
+</form>
+<p id="filter-hint" class="hint">
+  Stream and consumer are whole names. A subject can hold NATS wildcards, such as
+  <code>orders.*.created</code> or <code>orders.&gt;</code>. Times are in your time zone.
+</p>
 @if (problem()) {
   <p class="state bad" role="status">This list isn't up to date</p>
   <p>{{ problem() }} This page keeps trying.</p>
@@ -31,12 +90,17 @@
             <th scope="col" class="number">Sequence</th>
             <th scope="col" class="number">Deliveries</th>
             <th scope="col">What happened</th>
+            <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
           @for (failure of current.failures; track failure.id) {
             <tr>
-              <td class="time">{{ failure.announcedAt | date: 'medium' }}</td>
+              <td class="time">
+                <a [routerLink]="['/failures', failure.id]" queryParamsHandling="preserve">{{
+                  failure.announcedAt | date: 'medium'
+                }}</a>
+              </td>
               <td>{{ failure.stream }}</td>
               <td>{{ failure.consumer }}</td>
               <td>
@@ -48,30 +112,30 @@
               </td>
               <td class="number">{{ failure.sequence }}</td>
               <td class="number">{{ failure.deliveries }}</td>
-              <td>
-                @if (failure.kind === 'deliveryLimit') {
-                  Reached the delivery limit
-                } @else if (failure.reason) {
-                  Terminated: {{ failure.reason }}
-                } @else {
-                  Terminated
-                }
-              </td>
+              <td>{{ describeCause(failure) }}</td>
+              <td>{{ failure.status | titlecase }}</td>
             </tr>
           }
         </tbody>
       </table>
     </div>
-  } @else if (before.value !== undefined) {
+  } @else if (address().before) {
     <p>There are no older failures.</p>
+  } @else if (isFiltered()) {
+    <p>No failures match this filter.</p>
   } @else {
     <p>No failures. A message appears here when a consumer gives up on it.</p>
   }
-  @if (before.value !== undefined) {
-    <button type="button" (click)="before.next(undefined)">Newest</button>
+  @if (address().before) {
+    <button type="button" (click)="goTo({ ...address(), before: undefined })">Newest</button>
   }
   @if (current.hasOlder) {
-    <button type="button" (click)="before.next(current.failures[current.failures.length - 1].id)">
+    <button
+      type="button"
+      (click)="
+        goTo({ ...address(), before: '' + current.failures[current.failures.length - 1].id })
+      "
+    >
       Older
     </button>
   }

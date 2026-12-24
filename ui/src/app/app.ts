@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterOutlet } from '@angular/router';
 import { catchError, exhaustMap, of, timer } from 'rxjs';
 import { AccountPanel } from './account';
-import { FailureList } from './failures';
 
 interface Connections {
   nats: {
@@ -24,7 +24,7 @@ const MILLISECONDS_TO_ANSWER = 5000;
 
 @Component({
   selector: 'app-root',
-  imports: [AccountPanel, FailureList],
+  imports: [AccountPanel, RouterOutlet],
   styleUrl: './app.css',
   templateUrl: './app.html',
 })

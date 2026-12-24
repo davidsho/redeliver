@@ -11,6 +11,8 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres)
 {
     private readonly Browser _browser = new(app);
 
+    private ReportedFailures? _filtered;
+
     private FailureList List => new(_browser);
 
     /// <summary>Signs in, creating the account the first time, and removes failures left by earlier scenarios.</summary>
@@ -29,6 +31,31 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres)
     public async Task RequireFailuresInAsync(string consumer) =>
         (await List.WaitForCountAsync(1, FailureList.TimeToAppear)).ShouldHaveSingleItem().Consumer
             .ShouldBe(consumer, "Precondition failed: the failure should be in the list");
+
+    public async Task RequireSubjectsAsync(params string[] subjects) =>
+        (await List.WaitForCountAsync(subjects.Length, FailureList.TimeToAppear)).Select(failure => failure.Subject)
+            .ShouldBe(subjects, ignoreOrder: true, "Precondition failed: the failures should be in the list");
+
+    public async Task FilterBySubjectAsync(string subject) =>
+        _filtered = await List.ReadAsync($"?subject={Uri.EscapeDataString(subject)}");
+
+    public void AssertFilteredTo(string subject) =>
+        (_filtered ?? throw new InvalidOperationException("No earlier step in the scenario filtered the list."))
+            .Failures.ShouldHaveSingleItem().Subject.ShouldBe(subject);
+
+    public async Task AssertOpensAsync(SentMessage message)
+    {
+        var opened = await OpenOnlyFailureAsync();
+        opened.Failure.Subject.ShouldBe(message.Subject);
+        opened.Message.ShouldNotBeNull().Body.Text.ShouldBe(message.Body);
+    }
+
+    public async Task AssertOpensWithoutMessageAsync()
+    {
+        var opened = await OpenOnlyFailureAsync();
+        opened.Failure.IsMessageAvailable.ShouldBeFalse();
+        opened.Message.ShouldBeNull();
+    }
 
     public async Task AssertReachedLimitAsync(SentMessage message, string consumer, int deliveries)
     {
@@ -68,6 +95,9 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres)
     }
 
     public void Dispose() => _browser.Dispose();
+
+    private async Task<OpenedFailure> OpenOnlyFailureAsync() =>
+        await List.OpenAsync((await List.ReadAsync()).Failures.ShouldHaveSingleItem().Id);
 
     private async Task<ReportedFailure> AssertListsAsync(SentMessage message, string consumer)
     {

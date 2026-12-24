@@ -30,12 +30,29 @@ Feature: Failures
             When the original message is deleted from "ORDERS"
             Then Redeliver still has its copy of the message
 
+    Rule: Opening a failure shows its message, even after the original is gone
+
+        Scenario: A message is opened after the original was deleted
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When the original message is deleted from "ORDERS"
+            Then opening the failure shows the message's subject and body
+
+    Rule: The list can be filtered, and a subject filter accepts NATS wildcards
+
+        Scenario: Only one of two failed messages has a matching subject
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated messages sent to "ORDERS.eu.created" and "ORDERS.eu.paid"
+            When the list is filtered by the subject "ORDERS.*.created"
+            Then it shows only the failure of the message sent to "ORDERS.eu.created"
+
     Rule: If the message was gone before it could be copied, the failure is still listed
 
         Scenario: A message is terminated in a work queue
             Given the work queue "JOBS" with a consumer "worker"
             When "worker" terminates a message sent to "JOBS.resize" because "no such image"
             Then the list shows the failure in "worker", whose message is no longer available
+            And opening the failure says that its message is no longer available
 
     Rule: Failures announced while Redeliver can't save them appear later, each once
 
