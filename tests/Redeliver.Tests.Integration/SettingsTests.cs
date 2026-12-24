@@ -92,13 +92,18 @@ public sealed class SettingsTests
     public async Task With_a_retention_it_cannot_use_the_app_exits_with_an_error_naming_the_setting(string days)
     {
         var (exitCode, error) = await RunAppAsync("nats://localhost:4222", credentialsFile: "", retentionDays: days);
+        var (auditExitCode, auditError) =
+            await RunAppAsync("nats://localhost:4222", credentialsFile: "", auditRetentionDays: days);
 
         exitCode.ShouldBe(1);
         error.ShouldContain("FAILURE_RETENTION_DAYS");
+        auditExitCode.ShouldBe(1);
+        auditError.ShouldContain("AUDIT_RETENTION_DAYS");
     }
 
     private static async Task<(int ExitCode, string Error)> RunAppAsync(
-        string natsUrl, string credentialsFile, string postgres = "Host=localhost", string retentionDays = "")
+        string natsUrl, string credentialsFile, string postgres = "Host=localhost", string retentionDays = "",
+        string auditRetentionDays = "")
     {
         var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Redeliver.dll")])
         {
@@ -109,6 +114,7 @@ public sealed class SettingsTests
                 ["NATS_CREDS_FILE"] = credentialsFile,
                 ["POSTGRES_CONNECTION_STRING"] = postgres,
                 ["FAILURE_RETENTION_DAYS"] = retentionDays,
+                ["AUDIT_RETENTION_DAYS"] = auditRetentionDays,
                 ["ASPNETCORE_URLS"] = "http://127.0.0.1:0"
             }
         };

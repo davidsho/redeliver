@@ -14,7 +14,8 @@ namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>The real app, as Program.cs builds it, with a NATS server of its own.</summary>
 public sealed class RedeliverApp(
-    NatsServer nats, string credentialsFile = "", string postgres = PostgresServer.Unreachable, string retentionDays = "")
+    NatsServer nats, string credentialsFile = "", string postgres = PostgresServer.Unreachable, string retentionDays = "",
+    string auditRetentionDays = "")
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -95,6 +96,7 @@ public sealed class RedeliverApp(
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);
+        builder.UseSetting("AUDIT_RETENTION_DAYS", auditRetentionDays);
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
     }
 

@@ -1,9 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace Redeliver.Failures;
+using Redeliver.Audit;
+using Redeliver.Failures;
 
-/// <summary>Deletes failures, and their copies of messages, once they have been kept for long enough.</summary>
-public sealed class FailureExpiry(UsableDatabase database, FailureSettings settings) : BackgroundService
+namespace Redeliver;
+
+/// <summary>
+/// Deletes failures, with their copies of messages, and audit entries, each once they have been kept for long enough.
+/// </summary>
+public sealed class Expiry(UsableDatabase database, FailureSettings failures, AuditSettings audit) : BackgroundService
 {
     private static readonly TimeSpan TimeBetweenChecks = TimeSpan.FromMinutes(1);
 
@@ -22,8 +27,10 @@ public sealed class FailureExpiry(UsableDatabase database, FailureSettings setti
         try
         {
             await using var context = await database.OpenAsync(cancellationToken);
-            var oldest = DateTimeOffset.UtcNow - settings.Retention;
-            await context.Failures.Where(failure => failure.AnnouncedAt <= oldest).ExecuteDeleteAsync(cancellationToken);
+            var oldestFailure = DateTimeOffset.UtcNow - failures.Retention;
+            await context.Failures.Where(failure => failure.AnnouncedAt <= oldestFailure).ExecuteDeleteAsync(cancellationToken);
+            var oldestEntry = DateTimeOffset.UtcNow - audit.Retention;
+            await context.AuditEntries.Where(entry => entry.At <= oldestEntry).ExecuteDeleteAsync(cancellationToken);
         }
         catch (Exception problem) when (problem is RefusedException || DatabaseCheck.IsFromPostgres(problem))
         {

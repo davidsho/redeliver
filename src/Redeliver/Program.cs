@@ -28,6 +28,7 @@ try
     var natsSettings = NatsSettings.Read(builder.Configuration);
     var postgresSettings = PostgresSettings.Read(builder.Configuration);
     builder.Services.AddSingleton(FailureSettings.Read(builder.Configuration));
+    builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(services =>
         natsSettings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
     builder.Services.AddSingleton(services =>
@@ -52,7 +53,7 @@ try
     builder.Services.AddSingleton<Discards>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
-    builder.Services.AddHostedService<FailureExpiry>();
+    builder.Services.AddHostedService<Expiry>();
     builder.Services.AddSingleton<AccountStreams>();
     builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, configureOptions: null);

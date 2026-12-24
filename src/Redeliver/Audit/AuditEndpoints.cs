@@ -18,11 +18,14 @@ public static class AuditEndpoints
         long? before,
         [AsParameters] AuditFilter filter,
         UsableDatabase database,
+        AuditSettings settings,
         FailureSettings failureSettings,
         CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
-        var entries = filter.Apply(context.AuditEntries, context.Users);
+        // They are deleted only every so often.
+        var oldest = DateTimeOffset.UtcNow - settings.Retention;
+        var entries = filter.Apply(context.AuditEntries.Where(entry => entry.At > oldest), context.Users);
         if (before is not null)
         {
             // Null if it has been deleted. Then the older ones have been too, and the query finds nothing.
