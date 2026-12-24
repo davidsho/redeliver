@@ -1,0 +1,17 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.sections {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 20rem;
+}
+
+@media (width < 900px) {
+  .sections {
+    flex-direction: column;
+  }
+}

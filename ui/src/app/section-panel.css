@@ -1,0 +1,170 @@
+:host {
+  display: contents;
+}
+
+section {
+  display: flex;
+  flex: 0 0 56px;
+  border-right: 1px solid var(--line);
+}
+
+section.open {
+  flex: 1 1 0;
+}
+
+#message.open {
+  flex-grow: 1.35;
+}
+
+section.home {
+  flex: 1;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 8px 8px 16px;
+}
+
+h2 {
+  margin: 0 auto 0 0;
+  padding: 2px;
+  font-size: 17px;
+}
+
+.strip {
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: flex-start;
+  padding: 16px 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--side);
+  white-space: normal;
+}
+
+.strip:hover {
+  background: var(--pick);
+}
+
+.name {
+  font-weight: 700;
+}
+
+.summary {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  display: none;
+}
+
+section:not(.home) .name,
+section:not(.home) .summary {
+  writing-mode: vertical-rl;
+}
+
+section:not(.home) strong {
+  font-weight: inherit;
+}
+
+.home .strip {
+  gap: 8px;
+  align-items: flex-start;
+  padding: clamp(20px, 4vw, 56px);
+  text-align: left;
+}
+
+.home .name {
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.home .summary {
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: 17px;
+}
+
+.home strong {
+  font-size: clamp(44px, 6vw, 84px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.home .hint {
+  display: block;
+  max-width: 34ch;
+  color: var(--soft);
+}
+
+.home .strip::after {
+  margin-top: 14px;
+  padding: 7px 16px;
+  border: 1px solid var(--soft);
+  border-radius: 6px;
+  content: 'Open' / '';
+}
+
+.home .strip:hover::after {
+  border-color: var(--act);
+  background: var(--act);
+  color: #fff;
+}
+
+@media (width < 900px) {
+  section {
+    flex-basis: 52px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .head {
+    gap: 6px;
+  }
+
+  section:not(.home) .strip {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 16px;
+  }
+
+  section:not(.home) .name,
+  section:not(.home) .summary {
+    writing-mode: initial;
+  }
+
+  section:not(.home) .summary {
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .home .strip {
+    gap: 4px;
+    justify-content: center;
+    padding: 12px 20px;
+  }
+
+  .home .summary {
+    margin-top: 0;
+  }
+
+  .home .strip::after {
+    display: none;
+  }
+}

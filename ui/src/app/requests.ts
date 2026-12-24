@@ -12,13 +12,17 @@ export class Requests {
   private readonly http = inject(HttpClient);
   private readonly sessionEnded = inject(SessionEnded);
 
-  /** If it fails, says why in `problem`, or that the session has ended, and completes without a value. */
+  /**
+   * If it fails, says why in `problem`, or that the session has ended, and completes without a value. The server
+   * doesn't count an automatic request as using the session, so that it can still end.
+   */
   get<T>(
     url: string,
     problem: WritableSignal<string | undefined>,
-    options: { params?: Record<string, string>; headers?: Record<string, string> } = {},
+    { params, isAutomatic }: { params?: Record<string, string>; isAutomatic?: boolean } = {},
   ): Observable<T> {
-    return this.http.get<T>(url, { ...options, timeout: MILLISECONDS_TO_ANSWER }).pipe(
+    const headers: Record<string, string> = isAutomatic ? { 'Redeliver-Automatic': 'true' } : {};
+    return this.http.get<T>(url, { params, headers, timeout: MILLISECONDS_TO_ANSWER }).pipe(
       catchError((error: HttpErrorResponse) => {
         if (error.status === 401) {
           this.sessionEnded.next();

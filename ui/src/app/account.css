@@ -1,17 +1,16 @@
+:host {
+  padding: 0 16px;
+}
+
 form {
   display: grid;
-  gap: 0.5rem;
+  gap: 8px;
   max-width: 20rem;
 }
 
-input,
 button {
-  padding: 0.5rem;
-  font: inherit;
-}
-
-button {
-  margin-top: 0.5rem;
+  justify-content: center;
+  margin-top: 8px;
 }
 
 p {
@@ -19,7 +18,7 @@ p {
   overflow-wrap: anywhere;
 }
 
-.problem {
-  margin: 1rem 0;
+.problem:not(:empty) {
+  margin: 16px 0;
   font-weight: 600;
 }

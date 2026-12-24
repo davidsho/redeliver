@@ -1,0 +1,39 @@
+<section
+  [id]="name()"
+  [attr.aria-labelledby]="name() + '-heading'"
+  [class.open]="isOpen()"
+  [class.home]="view.shown().length === 0"
+>
+  <button
+    type="button"
+    class="strip"
+    aria-expanded="false"
+    [hidden]="isOpen()"
+    (click)="view.open(name())"
+  >
+    <span class="name">{{ heading() }}</span>
+    <span class="summary">
+      @if (count() !== undefined) {
+        <strong>{{ count()!.toLocaleString() }}</strong>&ngsp;
+      }
+      {{ summary() }}
+    </span>
+    <span class="hint">{{ hint() }}</span>
+  </button>
+  <!-- Stays in the page while minimised, to keep its place and what was typed. -->
+  <div class="content" [hidden]="!isOpen()">
+    <div class="head">
+      <h2 [id]="name() + '-heading'" tabindex="-1">{{ heading() }}</h2>
+      <ng-content select="[headAction]" />
+      <button
+        type="button"
+        aria-expanded="true"
+        [attr.aria-label]="'Minimise ' + heading()"
+        (click)="view.minimise(name())"
+      >
+        Minimise
+      </button>
+    </div>
+    <ng-content />
+  </div>
+</section>

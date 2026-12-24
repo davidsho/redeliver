@@ -1,0 +1,21 @@
+@let current = capture();
+<div class="banner" role="status">
+  @switch (current?.state) {
+    @case ('blockedByStream') {
+      <p class="bad">New failures aren't being captured</p>
+      <p>
+        The stream <strong>{{ current?.stream }}</strong> is in the way. NATS lets only one stream
+        record failure announcements, so Redeliver starts once that stream is removed or no longer
+        records <code>$JS.EVENT.ADVISORY</code> subjects.
+      </p>
+    }
+    @case ('notRunning') {
+      <p class="bad">New failures aren't being captured at the moment</p>
+      <p>Redeliver keeps trying. Its log says what went wrong.</p>
+    }
+  }
+</div>
+<div class="sections">
+  <app-failure-list />
+  <app-message />
+</div>

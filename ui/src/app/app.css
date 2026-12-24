@@ -1,5 +1,76 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.skip {
+  position: absolute;
+  top: 8px;
+  left: -999px;
+  z-index: 2;
+}
+
+.skip:focus {
+  left: 8px;
+}
+
+header {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  color: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.connection {
+  margin: 0 0 0 auto;
+  color: var(--soft);
+}
+
+.connected::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  content: '';
+}
+
+form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.user {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 main {
-  max-width: 70rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+@media (width < 900px) {
+  header {
+    gap: 10px;
+  }
+
+  .servers {
+    display: none;
+  }
 }

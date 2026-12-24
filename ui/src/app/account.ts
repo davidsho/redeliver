@@ -29,7 +29,7 @@ const MILLISECONDS_TO_ANSWER = 10000;
 
 const OPTIONS = { timeout: MILLISECONDS_TO_ANSWER };
 
-/** Creates the first Admin, signs in and signs out. */
+/** Creates the first Admin and signs in. Also signs out, for the page's header. */
 @Component({
   selector: 'app-account',
   styleUrl: './account.css',
@@ -41,9 +41,13 @@ export class AccountPanel {
 
   /** Undefined until Redeliver has said who is signed in. */
   protected readonly account = signal<Account | undefined>(undefined);
-  readonly isSignedIn = computed(() => this.account()?.state === 'signedIn');
+  /** Who is signed in, if anyone. */
+  readonly user = computed(() => {
+    const account = this.account();
+    return account?.state === 'signedIn' ? account.user : undefined;
+  });
   protected readonly problem = signal<string | undefined>(undefined);
-  protected readonly busy = signal(false);
+  readonly busy = signal(false);
 
   constructor() {
     merge(this.reloads, inject(SessionEnded))
@@ -73,7 +77,7 @@ export class AccountPanel {
     this.send(event, this.postSession(username, password));
   }
 
-  protected signOut(event: Event): void {
+  signOut(event: Event): void {
     this.send(
       event,
       this.http.delete('/api/session', OPTIONS).pipe(

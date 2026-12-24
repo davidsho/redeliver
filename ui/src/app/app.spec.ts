@@ -3,7 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
+import { simulateLayout } from '../testing/signed-in-page';
 import { routes } from './app.routes';
+
+const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -11,6 +14,7 @@ describe('App', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    simulateLayout();
     TestBed.configureTestingModule({
       imports: [App],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
@@ -49,11 +53,11 @@ describe('App', () => {
     expect(pageText()).toContain('Checking the connections');
   });
 
-  it("shows that it is connected, and the server's version", () => {
+  it("shows both servers' versions while there is nothing wrong", () => {
     answer('connected', '2.15.4');
 
-    expect(pageText()).toContain('Connected to NATS');
-    expect(pageText()).toContain('2.15.4');
+    expect(pageText()).toContain('Connected to NATS 2.15.4 and PostgreSQL 19.0');
+    expect(pageText()).not.toContain('Connection problem');
   });
 
   it('says when JetStream is not available', () => {
@@ -76,28 +80,26 @@ describe('App', () => {
     expect(pageText()).toContain('Connected to NATS');
   });
 
-  it("shows that it is connected to PostgreSQL, and the server's version", () => {
-    answerDatabase('connected', '19.0');
-
-    expect(pageText()).toContain('Connected to PostgreSQL');
-    expect(pageText()).toContain('19.0');
-  });
-
   it('shows that PostgreSQL stopped while NATS is still connected, then that it came back', () => {
     answerDatabase('notAvailable');
+    expect(pageText()).toContain('Connection problem');
     expect(pageText()).toContain("Redeliver's database isn't available");
-    expect(pageText()).toContain('Connected to NATS');
+    expect(pageText()).not.toContain('Not connected to NATS');
 
     vi.advanceTimersByTime(3000);
     answerDatabase('connected', '19.0');
-    expect(pageText()).toContain('Connected to PostgreSQL');
+    expect(pageText()).toContain('and PostgreSQL 19.0');
+    expect(pageText()).not.toContain("isn't available");
   });
 
-  it('still shows PostgreSQL when NATS is not connected', () => {
-    answer('notConnected');
+  it('explains both problems when neither server is connected', () => {
+    http.expectOne('/api/connection').flush({
+      nats: { state: 'notConnected', serverVersion: null },
+      database: { state: 'notAvailable', serverVersion: null },
+    });
 
     expect(pageText()).toContain('Not connected to NATS');
-    expect(pageText()).toContain('Connected to PostgreSQL');
+    expect(pageText()).toContain("Redeliver's database isn't available");
   });
 
   it('says which version is needed when PostgreSQL is too old', () => {
@@ -130,25 +132,68 @@ describe('App', () => {
     expect(pageText()).toContain('Connected to NATS');
   });
 
-  it('shows failures only while someone is signed in, and asks to sign in when the session ends', async () => {
-    await TestBed.inject(Router).navigateByUrl('/');
-    http.expectOne('/api/session').flush(null, { status: 401, statusText: 'Unauthorized' });
-    http.expectOne('/api/setup').flush({ needed: false });
+  it('shows a link to someone who was signed out as soon as they sign in, until the session ends', async () => {
+    const link = '/failures/7?stream=ORDERS&status=any';
+    await TestBed.inject(Router).navigateByUrl(link);
+    askToSignIn();
     expect(pageText()).not.toContain('Failures');
 
-    fixture.debugElement
-      .query((element) => element.name === 'form')
-      .triggerEventHandler('submit', new Event('submit'));
+    submit();
     http
       .expectOne({ method: 'POST', url: '/api/session' })
       .flush({ username: 'david', role: 'viewer' });
     expect(pageText()).toContain('Failures');
+    expect(pageText()).toContain('david (viewer)');
 
-    vi.advanceTimersByTime(0);
-    http.expectOne('/api/failures').flush(null, { status: 401, statusText: 'Unauthorized' });
-    http.expectOne('/api/session').flush(null, { status: 401, statusText: 'Unauthorized' });
-    http.expectOne('/api/setup').flush({ needed: false });
+    await load();
+    const list = http.expectOne((sent) => sent.url === '/api/failures');
+    expect(list.request.params.get('stream')).toBe('ORDERS');
+    expect(list.request.params.get('status')).toBe('any');
+    http.expectOne('/api/failures/7');
+    list.flush(null, SIGNED_OUT);
+    askToSignIn();
     expect(pageText()).not.toContain('Failures');
     expect(pageText()).toContain('Sign in');
+    expect(TestBed.inject(Router).url).toBe(link);
   });
+
+  it('signs out from the header', async () => {
+    await TestBed.inject(Router).navigateByUrl('/');
+    http.expectOne('/api/session').flush({ username: 'david', role: 'viewer' });
+    expect(pageText()).toContain('Sign out');
+
+    submit();
+    http.expectOne({ method: 'DELETE', url: '/api/session' }).flush(null);
+
+    expect(pageText()).toContain('Sign in');
+    expect(pageText()).not.toContain('david');
+  });
+
+  it('treats a session that had ended already as signed out', async () => {
+    await TestBed.inject(Router).navigateByUrl('/');
+    http.expectOne('/api/session').flush({ username: 'david', role: 'viewer' });
+    pageText();
+
+    submit();
+    http.expectOne({ method: 'DELETE', url: '/api/session' }).flush(null, SIGNED_OUT);
+
+    expect(pageText()).toContain('Sign in');
+  });
+
+  function askToSignIn(): void {
+    http.expectOne('/api/session').flush(null, SIGNED_OUT);
+    http.expectOne('/api/setup').flush({ needed: false });
+  }
+
+  function submit(): void {
+    pageText();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+
+  async function load(): Promise<void> {
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(1);
+  }
 });

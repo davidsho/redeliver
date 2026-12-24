@@ -1,20 +1,147 @@
+/* All text has a contrast of at least 4.5:1 on each background it can be on, --pick included. */
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  --bg: light-dark(#fff, #15171a);
+  --side: light-dark(#f3f3f1, #1c1f23);
+  --pick: light-dark(#dfeafc, #1d3557);
+  --ink: light-dark(#17191c, #eceef0);
+  --soft: light-dark(#5b6067, #a2a9b1);
+  --line: light-dark(#d9dadb, #33383e);
+  --link: light-dark(#0b57c2, #8ab8ff);
+  --act: #0b57c2;
+  --bad: light-dark(#b3261e, #ff9a90);
+  --good: light-dark(#17703a, #7fd69b);
 }
 
-.state {
-  padding-left: 0.75rem;
-  border-left: 0.25rem solid GrayText;
-  font-size: 1.25rem;
-  font-weight: 600;
+* {
+  box-sizing: border-box;
+  min-width: 0;
 }
 
-.good {
-  border-color: #1a7f37;
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+}
+
+a {
+  color: var(--link);
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+button,
+input,
+select {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+button,
+.button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+button:hover,
+.button:hover {
+  border-color: var(--soft);
+}
+
+button:disabled,
+button[aria-disabled='true'] {
+  border-color: transparent;
+  color: var(--soft);
+  cursor: default;
+}
+
+.main {
+  border-color: var(--act);
+  background: var(--act);
+  color: #fff;
+}
+
+::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+.quiet {
+  color: var(--soft);
 }
 
 .bad {
-  border-color: #cf222e;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.banner {
+  flex: none;
+}
+
+/* What is wrong, for as long as it is. */
+.banner:has(p) {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+
+.banner p {
+  max-width: 80ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.banner .title {
+  font-weight: 600;
+}
+
+.hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Easier to touch, and iOS zooms in on fields with smaller text. */
+@media (width < 900px) {
+  button,
+  .button,
+  input,
+  select {
+    min-height: 44px;
+  }
+
+  input,
+  select {
+    font-size: 16px;
+  }
 }
