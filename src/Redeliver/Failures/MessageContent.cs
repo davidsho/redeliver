@@ -88,7 +88,7 @@ public sealed record MessageBody(long Size, BodyFormat Format, string Text, bool
 
     private static string FormatHex(ReadOnlyMemory<byte> body) =>
         string.Join('\n', body.ToArray().Chunk(HexBytesPerLine)
-            .Select(line => string.Join(' ', line.Select(value => Convert.ToHexStringLower([value])))));
+            .Select(line => BitConverter.ToString(line).Replace('-', ' ').ToLowerInvariant()));
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<BodyFormat>))]
