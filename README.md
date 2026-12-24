@@ -60,6 +60,7 @@ docker compose logs redeliver | grep "setup code"
 
 - Passwords need at least 12 characters.
 - After 5 failed attempts for a username within 15 minutes, nobody can sign in with it until those 15 minutes have passed.
+- After 20 failed attempts from one network address within 15 minutes, whatever the usernames, nobody can sign in or create the first Admin from it until those 15 minutes have passed. The log names the address. People who are already signed in carry on. An IPv6 /64 network counts as one address.
 - A session ends after 8 hours without use.
 
 ### Choose a version
@@ -76,7 +77,15 @@ docker compose pull && docker compose up
 
 ### Let others reach it
 
-Put Redeliver behind a proxy that serves HTTPS and passes on the original `Host` and `X-Forwarded-Proto` headers. Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, so that browsers send the session cookie only over HTTPS, and make sure Redeliver can be reached only through the proxy.
+Put Redeliver behind a proxy that serves HTTPS, and make sure it can be reached only through the proxy. The proxy must:
+
+- pass on the original `Host` header.
+- set `X-Forwarded-Proto` to the original scheme, `https`.
+- set `X-Forwarded-For` to the caller's address, or add it to the end of what the caller sent. It must not pass on the caller's own header unchanged, or callers could avoid the limit on failed sign-ins. In nginx, use `proxy_set_header X-Forwarded-For $remote_addr;`.
+
+Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` on Redeliver, so that it uses these headers. Browsers then send the session cookie only over HTTPS, and the limit on failed sign-ins applies to each caller. Without `X-Forwarded-For`, everyone shares the proxy's address, so one person's failed attempts can stop everyone from signing in.
+
+Redeliver uses only the last address in `X-Forwarded-For`. If there are several proxies, the last one must put the caller's address there, not the previous proxy's.
 
 ### Settings
 

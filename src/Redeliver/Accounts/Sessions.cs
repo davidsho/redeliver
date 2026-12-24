@@ -15,19 +15,27 @@ public sealed class Sessions(UsableDatabase database)
 
     /// <summary>Returns the new session's token and its user.</summary>
     public async Task<(string Token, User User)> SignInAsync(
-        string username, string password, CancellationToken cancellationToken)
+        string username, string password, CallerAttempt callerAttempt, CancellationToken cancellationToken)
     {
         Usernames.Validate(username);
         Passwords.ValidateLength(password);
 
         await using var context = await database.OpenAsync(cancellationToken);
-        var attempt = await RecordAttemptAsync(context, AuditAction.SignIn, username, cancellationToken);
-        ValidateNotRefused(attempt.Result);
+        AuditEntry attempt;
+        User? user;
+        bool matches;
+        // Recorded only once it has its turn, so that one abandoned while it waits doesn't count as a guess.
+        using (await Passwords.WaitForTurnAsync(cancellationToken))
+        {
+            callerAttempt.CountsAsFailed = true;
+            attempt = await RecordAttemptAsync(context, AuditAction.SignIn, username, cancellationToken);
+            ValidateNotRefused(attempt.Result);
+            user = await context.Users.SingleOrDefaultAsync(
+                found => found.NormalisedUsername == attempt.NormalisedUsername, cancellationToken);
+            matches = Passwords.Matches(user?.PasswordHash, password);
+        }
 
-        var user = await context.Users.SingleOrDefaultAsync(
-            found => found.NormalisedUsername == attempt.NormalisedUsername, cancellationToken);
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var matches = await Passwords.MatchesAsync(user?.PasswordHash, password, cancellationToken);
 
         // Nobody can use the ones that have ended, and nothing else removes them. This comes before the new session is
         // saved, so that a failure here can't leave one behind that nobody has the token for.
@@ -49,6 +57,7 @@ public sealed class Sessions(UsableDatabase database)
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         ValidateSignedIn(attempt.Result);
+        callerAttempt.CountsAsFailed = false;
         return (token, user!);
     }
 
@@ -105,7 +114,12 @@ public sealed class Sessions(UsableDatabase database)
 
         var user = await context.Users.SingleAsync(
             found => found.NormalisedUsername == attempt.NormalisedUsername, cancellationToken);
-        var matches = await Passwords.MatchesAsync(user.PasswordHash, currentPassword, cancellationToken);
+        bool matches;
+        using (await Passwords.WaitForTurnAsync(cancellationToken))
+        {
+            matches = Passwords.Matches(user.PasswordHash, currentPassword);
+        }
+
         var newHash = Passwords.Hash(newPassword);
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
