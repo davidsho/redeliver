@@ -53,7 +53,8 @@ public static class ReplayHeaders
 
     private static void ValidateCanBeSent(List<(string Name, string? Value)> lines)
     {
-        var wrong = lines.Find(line => line.Value is null || !line.Name.All(character => character is > ' ' and <= '~'));
+        var wrong = lines.Find(line =>
+            line.Value is null || line.Name.Length == 0 || !line.Name.All(character => character is > ' ' and <= '~'));
         if (wrong.Name is not null)
         {
             throw new ReplayProblemException(

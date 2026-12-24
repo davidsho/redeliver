@@ -85,6 +85,7 @@ public sealed class ReplayTests(AppWithAdmin fixture) : IClassFixture<AppWithAdm
     [Theory]
     [InlineData("Bad name: value")]
     [InlineData("no colon")]
+    [InlineData(": no name")]
     public async Task A_header_that_cannot_be_sent_unchanged_is_an_error_and_nothing_is_sent(string header)
     {
         await _services.CreateStreamAsync("MALFORMED");
