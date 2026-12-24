@@ -34,6 +34,7 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
         modelBuilder.Entity<AuditEntry>(entry =>
         {
             entry.HasIndex(e => new { e.NormalisedUsername, e.At });
+            entry.HasIndex(e => new { e.At, e.Id });
             entry.Property(e => e.Action).HasConversion<string>();
             entry.Property(e => e.Result).HasConversion<string>();
         });

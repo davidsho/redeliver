@@ -45,7 +45,8 @@ public sealed class RoleTests(AppWithAdmin fixture) : IClassFixture<AppWithAdmin
         ["POST /api/users/{id:guid}/role"] = Role.Admin,
         ["POST /api/users/{id:guid}/password"] = Role.Admin,
         ["POST /api/users/{id:guid}/disable"] = Role.Admin,
-        ["POST /api/users/{id:guid}/enable"] = Role.Admin
+        ["POST /api/users/{id:guid}/enable"] = Role.Admin,
+        ["GET /api/audit"] = Role.Admin
     };
 
     /// <summary>All that someone with a temporary password may do.</summary>

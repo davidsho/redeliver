@@ -18,6 +18,7 @@ public sealed class RedeliverApp(
     string credentialsFile = "",
     string postgres = PostgresServer.Unreachable,
     string retentionDays = "",
+    string auditRetentionDays = "",
     bool isBehindProxy = false)
     : WebApplicationFactory<Program>
 {
@@ -103,6 +104,7 @@ public sealed class RedeliverApp(
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);
+        builder.UseSetting("AUDIT_RETENTION_DAYS", auditRetentionDays);
         // What ASPNETCORE_FORWARDEDHEADERS_ENABLED sets.
         builder.UseSetting("FORWARDEDHEADERS_ENABLED", isBehindProxy.ToString());
         builder.ConfigureLogging(logging => logging.AddFakeLogging());

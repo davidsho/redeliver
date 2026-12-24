@@ -45,9 +45,11 @@ public abstract class FailureCaptureTest : IAsyncLifetime
         GC.SuppressFinalize(this);
     }
 
-    protected async Task StartAppAsync(string retentionDays = "", string captureState = "running")
+    protected async Task StartAppAsync(
+        string retentionDays = "", string captureState = "running", string auditRetentionDays = "")
     {
-        App = new RedeliverApp(Nats, postgres: Postgres.ConnectionString, retentionDays: retentionDays);
+        App = new RedeliverApp(
+            Nats, postgres: Postgres.ConnectionString, retentionDays: retentionDays, auditRetentionDays: auditRetentionDays);
         Browser = new Browser(App);
         (await App.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
         if ((await Browser.ReadSetupAsync()).Read("needed") == "True")
@@ -68,10 +70,10 @@ public abstract class FailureCaptureTest : IAsyncLifetime
         }
     }
 
-    protected async Task RestartAppAsync(string retentionDays = "")
+    protected async Task RestartAppAsync(string retentionDays = "", string auditRetentionDays = "")
     {
         await StopAppAsync();
-        await StartAppAsync(retentionDays);
+        await StartAppAsync(retentionDays, auditRetentionDays: auditRetentionDays);
     }
 
     /// <summary>Creates the stream again if there is one.</summary>

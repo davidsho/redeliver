@@ -1,0 +1,139 @@
+<h2>Audit log</h2>
+@if (!isAdmin()) {
+  <p>Only an Admin can read the audit log.</p>
+} @else {
+  <form
+    #form
+    class="filters"
+    (submit)="apply($event, username.value, action.value, from.value, until.value)"
+  >
+    <div>
+      <label for="audit-username">User</label>
+      <input
+        #username
+        id="audit-username"
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="100"
+        [value]="filter()['username'] ?? ''"
+      />
+    </div>
+    <div>
+      <label for="audit-action">Action</label>
+      <select #action id="audit-action">
+        <option value="">Any action</option>
+        @for (each of actionNames; track each) {
+          <option [value]="each" [selected]="each === filter()['action']">
+            {{ actions[each] }}
+          </option>
+        }
+      </select>
+    </div>
+    <div>
+      <label for="audit-from">From</label>
+      <input
+        #from
+        id="audit-from"
+        type="datetime-local"
+        step="1"
+        max="9999-12-31T23:59:59"
+        [value]="toLocalTime(filter()['from'])"
+      />
+    </div>
+    <div>
+      <label for="audit-until">Until</label>
+      <input
+        #until
+        id="audit-until"
+        type="datetime-local"
+        step="1"
+        max="9999-12-31T23:59:59"
+        [value]="toLocalTime(filter()['until'])"
+      />
+    </div>
+    <button class="main">Apply</button>
+    @if (isFiltered()) {
+      <a class="button" routerLink="/audit" (click)="form.reset()">Clear filters</a>
+    }
+    <p class="quiet">
+      A user's entries include changes that others made to their account. Times are in your time
+      zone, and Until isn't included.
+    </p>
+  </form>
+  <p class="bad" role="alert">{{ problem() }}</p>
+  @if (page(); as page) {
+    @if (page.entries.length > 0) {
+      <div class="scroller">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">User</th>
+              <th scope="col">Action</th>
+              <th scope="col">About</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of page.entries; track entry.id) {
+              <tr>
+                <td>
+                  <time [attr.datetime]="entry.at">{{ entry.at | date: 'd MMM y, HH:mm:ss' }}</time>
+                </td>
+                <td>
+                  @if (entry.username) {
+                    {{ entry.username }}
+                  } @else {
+                    <span class="quiet">Unknown username</span>
+                  }
+                </td>
+                <td>{{ actions[entry.action] }}</td>
+                <td>
+                  @if (entry.affectedUsername) {
+                    <div>{{ entry.affectedUsername }}</div>
+                  }
+                  @if (entry.failureId) {
+                    <div>
+                      @if (entry.isFailureKept) {
+                        <a [routerLink]="['/failures', entry.failureId]"
+                          >Failure {{ entry.failureId }}</a
+                        >
+                      } @else {
+                        Failure {{ entry.failureId }} (deleted)
+                      }
+                    </div>
+                  }
+                  @if (entry.subject) {
+                    <div class="quiet">{{ entry.subject }}</div>
+                  }
+                </td>
+                <td>
+                  <div [class.bad]="entry.result !== 'succeeded'">{{ results[entry.result] }}</div>
+                  @if (entry.detail) {
+                    <div class="quiet">{{ entry.detail }}</div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (before()) {
+      <p>There are no older entries.</p>
+    } @else if (isFiltered()) {
+      <p>No entries match these filters.</p>
+    } @else {
+      <p>Nothing has been recorded.</p>
+    }
+  } @else if (!problem()) {
+    <p class="quiet">Loading…</p>
+  }
+  <div class="pages">
+    @if (before()) {
+      <a class="button" routerLink="/audit" [queryParams]="filter()">Newest</a>
+    }
+    @if (older(); as older) {
+      <a class="button" routerLink="/audit" [queryParams]="older">Older</a>
+    }
+  </div>
+}

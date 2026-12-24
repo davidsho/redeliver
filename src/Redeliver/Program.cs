@@ -9,6 +9,7 @@ using Npgsql;
 
 using Redeliver;
 using Redeliver.Accounts;
+using Redeliver.Audit;
 using Redeliver.Failures;
 using Redeliver.Receivers;
 using Redeliver.Streams;
@@ -27,6 +28,7 @@ try
     var natsSettings = NatsSettings.Read(builder.Configuration);
     var postgresSettings = PostgresSettings.Read(builder.Configuration);
     builder.Services.AddSingleton(FailureSettings.Read(builder.Configuration));
+    builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(services =>
         natsSettings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
     builder.Services.AddSingleton(services =>
@@ -53,7 +55,7 @@ try
     builder.Services.AddSingleton<Discards>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
-    builder.Services.AddHostedService<FailureExpiry>();
+    builder.Services.AddHostedService<Expiry>();
     builder.Services.AddSingleton<AccountStreams>();
     builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, configureOptions: null);
@@ -95,6 +97,7 @@ app.MapAccounts();
 app.MapUsers();
 app.MapFailures();
 app.MapStreams();
+app.MapAudit();
 // For anyone, because the page has to say why when nobody can sign in.
 app.MapGet("/api/connection", async (
     ConnectionCheck natsCheck, DatabaseCheck databaseCheck, CancellationToken cancellationToken) =>
