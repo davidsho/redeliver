@@ -69,6 +69,16 @@ public sealed class AuditFilterTests(AppWithAdmin fixture) : IClassFixture<AppWi
     public async Task A_filter_Redeliver_cannot_understand_is_refused(string filter) =>
         (await _browser.SendAsync(HttpMethod.Get, $"/api/audit?{filter}")).Status.ShouldBe(HttpStatusCode.BadRequest);
 
+    /// <summary>Otherwise the filter would confirm a guess at what someone typed by mistake, such as their password.</summary>
+    [Fact]
+    public async Task A_username_that_no_user_has_finds_nothing()
+    {
+        await InsertAsync("typed by mistake", "SignIn", DateTimeOffset.UtcNow);
+
+        (await Log.ReadAsync()).Entries.ShouldHaveSingleItem().Username.ShouldBeNull();
+        (await Log.ReadAsync("?username=typed%20by%20mistake")).Entries.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Older_pages_hold_every_other_entry_once_even_of_the_same_moment()
     {

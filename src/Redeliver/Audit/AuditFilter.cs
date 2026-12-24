@@ -4,7 +4,8 @@ namespace Redeliver.Audit;
 
 /// <summary>
 /// Which entries to list. Anything left out or empty matches every entry. A username finds what that user did and what
-/// was done to their account. Until isn't included, so that one range can end where the next begins.
+/// was done to their account, and one that no user has finds nothing, because the list doesn't show those. Until isn't
+/// included, so that one range can end where the next begins.
 /// </summary>
 /// <remarks>Action is text because ASP.NET Core would accept only "SignIn", and the list says "signIn".</remarks>
 public sealed record AuditFilter(string? Username, string? Action, DateTimeOffset? From, DateTimeOffset? Until)
@@ -16,8 +17,8 @@ public sealed record AuditFilter(string? Username, string? Action, DateTimeOffse
         if (!string.IsNullOrEmpty(Username))
         {
             var normalised = Usernames.Normalise(Username);
-            entries = entries.Where(entry => entry.NormalisedUsername == normalised
-                || users.Any(user => user.NormalisedUsername == normalised && user.Username == entry.AffectedUsername));
+            entries = entries.Where(entry => users.Any(user => user.NormalisedUsername == normalised
+                && (user.NormalisedUsername == entry.NormalisedUsername || user.Username == entry.AffectedUsername)));
         }
 
         if (action is not null)
