@@ -27,6 +27,14 @@ public sealed class FailureList(Browser browser)
         return JsonSerializer.Deserialize<ReportedFailures>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
+    /// <summary>Asks what has changed since the list was loaded, as the page does every few seconds.</summary>
+    public async Task<ReportedChanges> ReadChangesAsync(string query)
+    {
+        var answer = await browser.SendAsync(HttpMethod.Get, $"/api/failures/changes{query}");
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+        return JsonSerializer.Deserialize<ReportedChanges>(answer.Body, JsonSerializerOptions.Web)!;
+    }
+
     public async Task<OpenedFailure> OpenAsync(long id)
     {
         var answer = await browser.SendAsync(HttpMethod.Get, $"/api/failures/{id}");
@@ -66,7 +74,9 @@ public sealed class FailureList(Browser browser)
 }
 
 public sealed record ReportedFailures(
-    ReportedCapture Capture, IReadOnlyList<ReportedFailure> Failures, bool HasOlder);
+    ReportedCapture Capture, IReadOnlyList<ReportedFailure> Failures, bool HasOlder, int Count, long LastId);
+
+public sealed record ReportedChanges(ReportedCapture Capture, int Count, int New);
 
 public sealed record ReportedCapture(string State, string? Stream);
 

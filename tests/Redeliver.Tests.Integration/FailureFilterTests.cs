@@ -35,6 +35,7 @@ public sealed class FailureFilterTests(AppWithAdmin fixture) : IClassFixture<App
     [InlineData("status=open", "1 2 4")]
     [InlineData("status=replayed", "3")]
     [InlineData("status=discarded", "5")]
+    [InlineData("status=any", "1 2 3 4 5")]
     [InlineData("from=2_HOURS_AGO", "1 2")]
     [InlineData("until=2_HOURS_AGO", "3 4 5")]
     [InlineData("from=4_HOURS_AGO&until=2_HOURS_AGO", "3 4")]
@@ -127,15 +128,49 @@ public sealed class FailureFilterTests(AppWithAdmin fixture) : IClassFixture<App
     }
 
     [Fact]
+    public async Task Counts_every_failure_that_matches_and_not_only_those_on_the_page()
+    {
+        await InsertManyAsync(count: 300);
+
+        (await List.ReadAsync("?stream=EVEN")).Count.ShouldBe(150);
+        var second = await List.ReadAsync($"?stream=EVEN&before={(await List.ReadAsync("?stream=EVEN")).Failures[^1].Id}");
+        second.Failures.Count.ShouldBe(50);
+        second.Count.ShouldBe(150);
+    }
+
+    [Fact]
+    public async Task Changes_count_only_new_failures_that_match()
+    {
+        await InsertAsync(1, "ORDERS", "billing", "orders.created", "Open", hoursAgo: 1);
+        await InsertAsync(2, "PAYMENTS", "billing", "payments.taken", "Open", hoursAgo: 1);
+        var loaded = await List.ReadAsync("?stream=ORDERS");
+
+        (await List.ReadChangesAsync($"?stream=ORDERS&after={loaded.LastId}")).ShouldBe(new(loaded.Capture, 1, 0));
+
+        await InsertAsync(3, "PAYMENTS", "billing", "payments.taken", "Open", hoursAgo: 0);
+        await InsertAsync(4, "ORDERS", "billing", "orders.created", "Discarded", hoursAgo: 0);
+        await InsertAsync(5, "ORDERS", "billing", "orders.created", "Open", hoursAgo: 0);
+        // NATS announced it before the ones that are listed, but Redeliver couldn't read its message until now.
+        await InsertAsync(6, "ORDERS", "billing", "orders.created", "Open", hoursAgo: 9);
+
+        (await List.ReadChangesAsync($"?stream=ORDERS&status=open&after={loaded.LastId}"))
+            .ShouldBe(new(loaded.Capture, 3, 2));
+    }
+
+    [Fact]
+    public async Task An_empty_list_can_be_asked_for_changes()
+    {
+        var loaded = await List.ReadAsync();
+        loaded.Count.ShouldBe(0);
+        await InsertAsync(1, "ORDERS", "billing", "orders.created", "Open", hoursAgo: 0);
+
+        (await List.ReadChangesAsync($"?after={loaded.LastId}")).New.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Older_pages_keep_to_the_filter()
     {
-        await fixture.Postgres.QueryAsync(
-            """
-            INSERT INTO "Failures" ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt")
-            SELECT gen_random_uuid(), 'Terminated', CASE WHEN n % 2 = 0 THEN 'EVEN' ELSE 'ODD' END, 'consumer', n, 1,
-                now() - n * interval '1 minute'
-            FROM generate_series(1, 300) n
-            """);
+        await InsertManyAsync(count: 300);
 
         var newest = await List.ReadAsync("?stream=EVEN");
         var older = await List.ReadAsync($"?stream=EVEN&before={newest.Failures[^1].Id}");
@@ -156,7 +191,21 @@ public sealed class FailureFilterTests(AppWithAdmin fixture) : IClassFixture<App
         var answer = await List.ReadAsync($"?{filter}");
         waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2), filter);
         answer.Failures.Count.ShouldBe(count);
+
+        waited.Restart();
+        await List.ReadChangesAsync($"?{filter}&after={answer.LastId}");
+        waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2), $"changes for {filter}");
     }
+
+    /// <summary>Half in the stream EVEN and half in ODD, the newest first.</summary>
+    private async Task InsertManyAsync(int count) =>
+        await fixture.Postgres.QueryAsync(
+            $"""
+            INSERT INTO "Failures" ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt")
+            SELECT gen_random_uuid(), 'Terminated', CASE WHEN n % 2 = 0 THEN 'EVEN' ELSE 'ODD' END, 'consumer', n, 1,
+                now() - n * interval '1 minute'
+            FROM generate_series(1, {count}) n
+            """);
 
     /// <summary>Half an hour off, so that no failure is exactly at the limit.</summary>
     private static string WithTimes(string filter) =>

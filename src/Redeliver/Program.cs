@@ -89,6 +89,7 @@ app.MapGet("/api/connection", async (
     await Task.WhenAll(nats, database);
     return new Connections(await nats, await database);
 }).AllowAnonymous();
+app.MapPage();
 
 await app.RunAsync();
 return 0;

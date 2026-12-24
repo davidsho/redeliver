@@ -24,4 +24,35 @@ public sealed class OneOriginTests
         api.StatusCode.ShouldBe(HttpStatusCode.OK);
         api.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/json");
     }
+
+    /// <summary>The page says that an address doesn't exist, so it is the answer to those too.</summary>
+    [Theory]
+    [InlineData("/failures", HttpStatusCode.OK)]
+    [InlineData("/failures/7?stream=ORDERS&show=message", HttpStatusCode.OK)]
+    [InlineData("/nothing/here", HttpStatusCode.NotFound)]
+    [InlineData("/failures/7.", HttpStatusCode.NotFound)]
+    [InlineData("/failures/seven", HttpStatusCode.NotFound)]
+    public async Task Every_address_outside_the_API_opens_the_page_for_anyone(string address, HttpStatusCode status)
+    {
+        await using var app = await RedeliverApp.StartNewAsync();
+        using var client = app.CreateClient();
+
+        using var page = await client.GetAsync(address, TestContext.Current.CancellationToken);
+
+        page.StatusCode.ShouldBe(status);
+        page.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("text/html");
+        (await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("<app-root");
+    }
+
+    [Fact]
+    public async Task An_API_address_that_does_not_exist_is_not_answered_with_the_page()
+    {
+        await using var app = await RedeliverApp.StartNewAsync();
+        using var client = app.CreateClient();
+
+        using var answer = await client.GetAsync("/api/nothing", TestContext.Current.CancellationToken);
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await answer.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
 }
