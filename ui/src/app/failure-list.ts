@@ -50,7 +50,8 @@ export class FailureList {
   private readonly times = viewChild.required<ElementRef<HTMLDetailsElement>>('times');
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private typing: ReturnType<typeof setTimeout> | undefined;
-  private isAddingNew = false;
+  /** The page that new failures were asked for from, until they are listed. */
+  private pageToAddTo: unknown;
 
   /** Not affected by the other sections, so that opening one doesn't move the list. */
   private readonly isShown = computed(() => this.view.shown().includes('failures'));
@@ -156,7 +157,7 @@ export class FailureList {
   }
 
   protected addNew(): void {
-    this.isAddingNew = true;
+    this.pageToAddTo = this.loaded.page();
     this.loaded.reload();
   }
 
@@ -211,8 +212,8 @@ export class FailureList {
   private showPlace(): void {
     const scroller = this.scroller().nativeElement;
     const row = scroller.querySelector<HTMLElement>('[aria-current]');
-    if (this.isAddingNew) {
-      this.isAddingNew = false;
+    if (this.pageToAddTo && this.pageToAddTo !== this.loaded.page()) {
+      this.pageToAddTo = undefined;
       scroller.scrollTop = 0;
       // The button that had the focus is gone.
       scroller.querySelector('a')?.focus({ preventScroll: true });

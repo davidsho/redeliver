@@ -206,6 +206,22 @@ describe('FailureList', () => {
     expect(page.changesRequest().request.params.get('after')).toBe('70');
   });
 
+  it('does not lose the place when the new failures cannot be loaded', async () => {
+    await open('/failures/7');
+    await page.answerList([FAILURE, OTHER]);
+    await page.wait(3000);
+    await page.answerChanges(5, 3);
+    await page.click('Show 3 new');
+    page.listRequest().flush(null, REFUSED);
+    await page.wait();
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    await page.press('j');
+
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(page.has('Show 3 new')).toBe(true);
+  });
+
   it('does not offer new failures on an older page, where they do not belong', async () => {
     await open('/failures?before=9');
     await page.answerList([FAILURE]);
