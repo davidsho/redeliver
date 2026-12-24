@@ -72,6 +72,78 @@ describe('Message', () => {
     expect(text()).toContain('The message has no headers');
   });
 
+  describe('Receivers', () => {
+    const NOTE = "receivers outside this NATS account can't be shown";
+
+    async function openReceivers(): Promise<void> {
+      await open('/failures/7?tab=receivers');
+      await answer(BODY);
+    }
+
+    it('lists the streams and consumers in a tab of their own, and asks only when it is opened', async () => {
+      await open();
+      await answer(BODY);
+      page.http.expectNone('/api/failures/7/receivers');
+
+      await page.click('Receivers');
+      expect(page.address).toBe('/failures/7?tab=receivers');
+      expect(text()).toContain('Loading');
+      await page.answerReceivers(7, [
+        { stream: 'ORDERS', consumers: ['billing', 'shipping'] },
+        { stream: 'ORDERS_COPY', consumers: [] },
+      ]);
+
+      const rows = [...page.section('message').querySelectorAll('tbody tr')];
+      expect(rows.map((row) => [...row.children].map((cell) => cell.textContent.trim()))).toEqual([
+        ['ORDERS', 'billing'],
+        ['ORDERS', 'shipping'],
+        ['ORDERS_COPY', 'No matching consumer'],
+      ]);
+      expect(text()).not.toContain('Loading');
+      expect(text()).toContain(NOTE);
+      expect(find('pre')).toBeNull();
+      expect(page.control('Receivers').getAttribute('aria-current')).toBe('true');
+    });
+
+    it('says when no stream stores the subject', async () => {
+      await openReceivers();
+      await page.answerReceivers(7, []);
+
+      expect(text()).toContain('No stream stores this subject');
+      expect(text()).toContain(NOTE);
+      expect(find('table')).toBeNull();
+    });
+
+    it('shows an error and never an empty list when the receivers are not known', async () => {
+      await openReceivers();
+      page.http
+        .expectOne('/api/failures/7/receivers')
+        .flush({ detail: "NATS didn't say." }, { status: 503, statusText: 'Unavailable' });
+      await page.wait();
+
+      expect(text()).toContain("The receivers can't be shown");
+      expect(text()).toContain("NATS didn't say.");
+      expect(text()).toContain(NOTE);
+      expect(text()).not.toContain('No stream stores');
+      expect(text()).not.toContain('Loading');
+      expect(find('table')).toBeNull();
+    });
+
+    it("shows those of the next failure after a step, and never the last one's", async () => {
+      await openReceivers();
+      await page.answerList([FAILURE, OLDER]);
+      await page.answerReceivers(7, [{ stream: 'ORDERS', consumers: ['billing'] }]);
+
+      await page.press('j');
+      await page.answerFailure(OLDER, { headers: [], body: BODY });
+      expect(find('table')).toBeNull();
+      await page.answerReceivers(9, [{ stream: 'LATE', consumers: ['late'] }]);
+
+      expect(find('tbody')!.textContent).toContain('LATE');
+      expect(find('tbody')!.textContent).not.toContain('billing');
+    });
+  });
+
   it('shows HTML and script in a body, a header and a reason as text', async () => {
     const attack = '<img src=x onerror=alert(1)><script>alert(1)</script>';
     await open();
@@ -210,6 +282,15 @@ describe('Message', () => {
   });
 
   describe('of a stream', () => {
+    it('has no receivers, and shows the body if the address asks for them', async () => {
+      await open('/messages/42?stream=ORDERS&tab=receivers');
+      await page.answerMessage(STORED, { headers: HEADERS, body: BODY });
+
+      expect(text()).not.toContain('Receivers');
+      expect(page.control('Body').getAttribute('aria-current')).toBe('true');
+      expect(find('pre')).not.toBeNull();
+    });
+
     it('shows its details, headers and body as for a failure', async () => {
       await open('/messages/42?stream=ORDERS');
       await page.answerMessage(STORED, { headers: HEADERS, body: { ...BODY, isCut: true } });

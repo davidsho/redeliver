@@ -54,6 +54,14 @@ Feature: Failures
             Then the list shows the failure in "worker", whose message is no longer available
             And opening the failure says that its message is no longer available
 
+    Rule: A failure shows who would receive its message if it were sent again
+
+        Scenario: One of two consumers takes the message's subject
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "ORDERS" also has a consumer "refunds" that takes only "ORDERS.refunded"
+            And "billing" has terminated a message, which is in the list
+            Then the failure shows that "billing" in "ORDERS" would receive the message, and no other consumer
+
     Rule: Failures announced while Redeliver can't save them appear later, each once
 
         Scenario: PostgreSQL is down

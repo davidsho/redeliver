@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
 using Redeliver.Accounts;
+using Redeliver.Receivers;
 
 namespace Redeliver.Failures;
 
@@ -34,6 +35,7 @@ public static class FailureEndpoints
         app.MapGet("/api/failures/counts", CountOpenAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}", OpenAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}/body", DownloadBodyAsync).RequireRole(Role.Viewer);
+        app.MapGet("/api/failures/{id:long}/receivers", FindReceiversAsync).RequireRole(Role.Viewer);
     }
 
     /// <summary>Returns the newest failures that match, or the newest that are older than the one with the given ID.</summary>
@@ -120,9 +122,24 @@ public static class FailureEndpoints
     {
         var failure = await FindAsync(id, database, settings, cancellationToken);
         return failure.Subject is null
-            ? throw new RefusedException(StatusCodes.Status404NotFound, "The message is no longer available.")
+            ? throw MessageNotAvailable()
             : TypedResults.File(failure.Body ?? [], MediaTypeNames.Application.Octet, $"failure-{id}-body");
     }
+
+    /// <summary>Returns who would receive the message if it were sent again, as the streams are now.</summary>
+    private static async Task<IReadOnlyList<Receiver>> FindReceiversAsync(
+        long id,
+        UsableDatabase database,
+        FailureSettings settings,
+        ReceiverFinder receivers,
+        CancellationToken cancellationToken)
+    {
+        var failure = await FindAsync(id, database, settings, cancellationToken);
+        return await receivers.FindAsync(failure.Subject ?? throw MessageNotAvailable(), cancellationToken);
+    }
+
+    private static RefusedException MessageNotAvailable() =>
+        new(StatusCodes.Status404NotFound, "The message is no longer available.");
 
     private static async Task<Failure> FindAsync(
         long id, UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)

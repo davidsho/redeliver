@@ -65,6 +65,7 @@
         <app-message-content
           [content]="message"
           [bodyUrl]="'/api/failures/' + details.id + '/body'"
+          [failureId]="details.id"
         />
       } @else {
         <p>

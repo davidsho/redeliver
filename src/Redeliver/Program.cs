@@ -10,6 +10,7 @@ using Npgsql;
 using Redeliver;
 using Redeliver.Accounts;
 using Redeliver.Failures;
+using Redeliver.Receivers;
 using Redeliver.Streams;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +44,7 @@ try
     builder.Services.AddSingleton(services => new NatsJSContext(services.GetRequiredService<NatsConnection>()));
     builder.Services.AddSingleton<PendingAnnouncements>();
     builder.Services.AddSingleton<OriginalMessages>();
+    builder.Services.AddSingleton<ReceiverFinder>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
     builder.Services.AddHostedService<FailureExpiry>();

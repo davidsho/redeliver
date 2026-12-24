@@ -4,6 +4,10 @@ import { formatDate } from '@angular/common';
 const SECTIONS = ['streams', 'failures', 'message'] as const;
 export type SectionName = (typeof SECTIONS)[number];
 
+/** The parts of a message, each in a tab. The first is shown if the address names none. */
+const TABS = ['body', 'headers', 'receivers'] as const;
+export type TabName = (typeof TABS)[number];
+
 /** The start of a list, which newer and older pages and jumps move away from. */
 export const FIRST_PAGE = {
   before: undefined,
@@ -43,7 +47,7 @@ export interface Address extends Filter {
   streams?: 'all';
   /** What to search the names of streams and consumers for. */
   find?: string;
-  tab: 'body' | 'headers';
+  tab: TabName;
   show: SectionName[];
 }
 
@@ -78,7 +82,7 @@ export function readAddress(path: string, params: Record<string, string>): Addre
     ...Object.fromEntries(Object.entries(known).filter(([, value]) => value)),
     exists,
     view,
-    tab: params['tab'] === 'headers' ? 'headers' : 'body',
+    tab: TABS.find((name) => name === params['tab']) ?? 'body',
     show: shown
       ? SECTIONS.filter((name) => shown.includes(name))
       : exists

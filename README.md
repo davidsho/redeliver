@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet replay or discard a failure, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it if it were sent again, browse the messages in any stream, and see whether it can reach NATS and its database. You can't yet replay or discard a failure, edit or publish messages, manage users, read the audit log, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services. It will also let you send them again. It doesn't manage servers, streams or consumers.
 
@@ -112,6 +112,14 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 - **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list.
 - **The page shows at most the first 1 MB of a body**, and you can download all of it.
 
+### See who would receive a message
+
+**Receivers**, beside the message's body and headers, lists every stream that would store the message if it were sent again, and the consumers in it that would receive it. It includes streams that copy from others, as a source or a mirror, and follows filters and renamed subjects.
+
+- **It shows the streams and consumers as they are now**, not as they were when the message failed.
+- **It can't show everyone.** Plain subscribers, receivers outside this NATS account or JetStream domain, and streams fed by another stream's `republish` setting are not listed.
+- **It shows an error rather than an incomplete list**, such as when NATS can't describe a stream whose servers are down. A stream that renames subjects with a function other than `wildcard` and `partition` gives an error too.
+
 ### Browse the messages in a stream
 
 Choose a stream, then switch the middle section from **Failures** to **Messages**. To find a stream without failures, untick **With failures** first.
@@ -128,7 +136,7 @@ If you limit what Redeliver's NATS user may do, allow at least:
 
 | Allow | Subjects |
 |---|---|
-| Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.LIST`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
+| Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.LIST`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.LIST.*`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
 | Subscribe | `_INBOX.>` |
 
 ### The database

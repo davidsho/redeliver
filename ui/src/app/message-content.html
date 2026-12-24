@@ -1,12 +1,15 @@
 <nav class="tabs" aria-label="Parts of the message">
-  <a [routerLink]="bodyTab()" [attr.aria-current]="address().tab === 'body' ? 'true' : null"
-    >Body</a
-  >
-  <a [routerLink]="headersTab()" [attr.aria-current]="address().tab === 'headers' ? 'true' : null"
+  <a [routerLink]="bodyTab()" [attr.aria-current]="tab() === 'body' ? 'true' : null">Body</a>
+  <a [routerLink]="headersTab()" [attr.aria-current]="tab() === 'headers' ? 'true' : null"
     >Headers</a
   >
+  @if (failureId() !== undefined) {
+    <a [routerLink]="receiversTab()" [attr.aria-current]="tab() === 'receivers' ? 'true' : null"
+      >Receivers</a
+    >
+  }
 </nav>
-@if (address().tab === 'headers') {
+@if (tab() === 'headers') {
   @if (content().headers.length > 0) {
     <table>
       <thead>
@@ -27,6 +30,8 @@
   } @else {
     <p>The message has no headers.</p>
   }
+} @else if (tab() === 'receivers') {
+  <app-receivers [failureId]="failureId()!" />
 } @else {
   @let body = content().body;
   @if (body.size === 0) {

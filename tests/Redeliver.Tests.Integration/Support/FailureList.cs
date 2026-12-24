@@ -49,6 +49,13 @@ public sealed class FailureList(Browser browser)
         return JsonSerializer.Deserialize<OpenedFailure>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
+    public async Task<IReadOnlyList<ReportedReceiver>> ReadReceiversAsync(long id)
+    {
+        var answer = await browser.SendAsync(HttpMethod.Get, $"/api/failures/{id}/receivers");
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+        return JsonSerializer.Deserialize<IReadOnlyList<ReportedReceiver>>(answer.Body, JsonSerializerOptions.Web)!;
+    }
+
     /// <summary>Asks again until the answer is wanted or the time has passed. Returns the last one, to assert on.</summary>
     public async Task<ReportedFailures> WaitForAsync(Func<ReportedFailures, bool> isWanted, TimeSpan time)
     {
@@ -109,3 +116,9 @@ public sealed record ReportedMessage(IReadOnlyList<ReportedHeader> Headers, Repo
 public sealed record ReportedHeader(string Name, string Value);
 
 public sealed record ReportedBody(long Size, string Format, string Text, bool IsCut);
+
+public sealed record ReportedReceiver(string Stream, IReadOnlyList<string> Consumers)
+{
+    /// <summary>Lets the assertions compare consumers and name them.</summary>
+    public override string ToString() => $"{Stream}: {string.Join(", ", Consumers)}";
+}

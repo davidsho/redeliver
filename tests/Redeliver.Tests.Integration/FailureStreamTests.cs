@@ -125,6 +125,8 @@ public sealed class FailureStreamTests : FailureCaptureTest
         (await streams.ListAsync()).ShouldBe([new ReportedStreamSummary("ORDERS", 1)]);
         (await streams.ReadPageAsync("ORDERS")).Sequences.ShouldBe([1]);
         (await streams.OpenAsync("ORDERS", 1)).Message.Subject.ShouldBe("ORDERS.created");
+        var failure = (await List.ReadAsync()).Failures.ShouldHaveSingleItem();
+        (await List.ReadReceiversAsync(failure.Id)).ShouldHaveSingleItem().ToString().ShouldBe("ORDERS: billing");
     }
 
     /// <summary>The page waits 10 seconds for an answer.</summary>
