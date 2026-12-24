@@ -3,26 +3,23 @@ import {
   afterRenderEffect,
   Component,
   computed,
-  DestroyRef,
   ElementRef,
   inject,
   untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Filter, isFiltered, toInstant } from './address';
+import { describePlace, Filter, isFiltered, toInstant } from './address';
 import { CurrentView } from './current-view';
 import { describeCause } from './failure';
 import { LoadedFailures } from './loaded-failures';
 import { OpenedFailure } from './opened-failure';
 import { SectionPanel } from './section-panel';
+import { TypedText } from './typed-text';
 
-const MILLISECONDS_AFTER_TYPING = 300;
 const MILLISECONDS_IN_AN_HOUR = 3_600_000;
 const TIME_FORMAT = 'd MMM, HH:mm';
 const NO_FILTER = {
-  stream: undefined,
-  consumer: undefined,
   subject: undefined,
   from: undefined,
   until: undefined,
@@ -32,7 +29,7 @@ const NO_FILTER = {
 /** The section that lists the messages that consumers gave up on, newest first. */
 @Component({
   selector: 'app-failure-list',
-  imports: [DatePipe, RouterLink, SectionPanel, TitleCasePipe],
+  imports: [DatePipe, RouterLink, SectionPanel, TitleCasePipe, TypedText],
   host: {
     '(document:click)': 'closeTimes($event)',
     '(document:keydown)': 'stepByKey($event)',
@@ -46,10 +43,8 @@ export class FailureList {
   private readonly opened = inject(OpenedFailure);
   protected readonly loaded = inject(LoadedFailures);
 
-  private readonly filters = viewChild.required<ElementRef<HTMLFormElement>>('filters');
   private readonly times = viewChild.required<ElementRef<HTMLDetailsElement>>('times');
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
-  private typing: ReturnType<typeof setTimeout> | undefined;
   /** The page that new failures were asked for from, until they are listed. */
   private pageToAddTo: unknown;
 
@@ -57,13 +52,14 @@ export class FailureList {
   private readonly isShown = computed(() => this.view.shown().includes('failures'));
 
   protected readonly address = this.view.address;
+  protected readonly place = computed(() => describePlace(this.address()));
   protected readonly isFiltered = computed(() => isFiltered(this.address()));
   /** False if "Clear filters" would change nothing. */
   protected readonly canClear = computed(
     () => this.isFiltered() || (this.address().status ?? 'open') !== 'open',
   );
   protected readonly summary = computed(() => {
-    const words = this.canClear() ? 'match' : 'open';
+    const words = this.canClear() || this.place() ? 'match' : 'open';
     return this.loaded.problem() ? 'Not up to date' : this.loaded.page() ? words : 'Loading…';
   });
   protected readonly count = computed(() =>
@@ -96,8 +92,6 @@ export class FailureList {
   protected readonly toLocalTime = toLocalTime;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopTyping());
-    afterRenderEffect(() => this.fillTextFields(this.address()));
     afterRenderEffect(() => {
       this.loaded.page();
       this.opened.steps();
@@ -106,24 +100,12 @@ export class FailureList {
     });
   }
 
-  /** Waits until the typing pauses. */
-  protected type(): void {
-    this.stopTyping();
-    this.typing = setTimeout(() => this.applyText(), MILLISECONDS_AFTER_TYPING);
-  }
-
-  protected submit(event: Event): void {
-    event.preventDefault();
-    this.applyText();
-  }
-
-  protected stopTyping(): void {
-    clearTimeout(this.typing);
-    this.typing = undefined;
-  }
-
   protected filter(change: Filter): void {
     this.view.goTo({ ...change, before: undefined });
+  }
+
+  protected filterSubject(subject: string | undefined): void {
+    this.view.goTo({ subject, before: undefined }, { replace: true });
   }
 
   protected filterLastHours(hours: number): void {
@@ -180,32 +162,6 @@ export class FailureList {
   private filterTimes(change: Filter): void {
     this.closeTimesByKey();
     this.filter(change);
-  }
-
-  private applyText(): void {
-    this.stopTyping();
-    const form = new FormData(this.filters().nativeElement);
-    const read = (name: string) => (form.get(name) as string).trim() || undefined;
-    const text = {
-      stream: read('stream'),
-      consumer: read('consumer'),
-      subject: read('subject'),
-    };
-    const { stream, consumer, subject } = this.address();
-    if (JSON.stringify(text) !== JSON.stringify({ stream, consumer, subject })) {
-      this.view.goTo({ ...text, before: undefined }, { replace: true });
-    }
-  }
-
-  /** Leaves the fields alone while someone types, or it would undo their last letters. */
-  private fillTextFields({ stream = '', consumer = '', subject = '' }: Filter): void {
-    const fields = this.filters().nativeElement;
-    for (const [name, value] of Object.entries({ stream, consumer, subject })) {
-      const field = fields.elements.namedItem(name) as HTMLInputElement;
-      if (this.typing === undefined && field.value.trim() !== value) {
-        field.value = value;
-      }
-    }
   }
 
   /** Shows the first of the new failures, or else the open one, which takes the focus along if it was in the list. */

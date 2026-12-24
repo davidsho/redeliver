@@ -1,0 +1,57 @@
+<app-section-panel
+  name="streams"
+  heading="Streams"
+  hint="Choose a stream or consumer to see what failed in it."
+  [count]="streamCount()"
+  [summary]="summary()"
+>
+  <div class="tools">
+    <input
+      name="find"
+      type="search"
+      placeholder="Search streams"
+      aria-label="Search streams and consumers"
+      autocomplete="off"
+      spellcheck="false"
+      [appTypedText]="address().find"
+      (typed)="search($event)"
+    />
+  </div>
+  @if (open.problem(); as problem) {
+    <div class="note" role="status">
+      <p class="bad">These counts aren't up to date</p>
+      <p>{{ problem }} This page keeps trying.</p>
+    </div>
+  }
+  <nav class="scroller" aria-label="Streams and consumers">
+    <ul>
+      @for (row of general(); track row.name) {
+        <li><ng-container *ngTemplateOutlet="link; context: { $implicit: row }" /></li>
+      }
+      @for (stream of streams(); track stream.name) {
+        <li>
+          <ng-container *ngTemplateOutlet="link; context: { $implicit: stream }" />
+          <ul>
+            @for (consumer of stream.consumers; track consumer.name) {
+              <li><ng-container *ngTemplateOutlet="link; context: { $implicit: consumer }" /></li>
+            }
+          </ul>
+        </li>
+      }
+    </ul>
+    @if (hasNoFailures()) {
+      <p class="note quiet">No stream has open failures.</p>
+    } @else if (open.counts() && address().find && !streams().length && !general().length) {
+      <p class="note quiet">No streams or consumers match.</p>
+    }
+  </nav>
+</app-section-panel>
+
+<ng-template #link let-row>
+  <a [routerLink]="row.link" [attr.aria-current]="row.isChosen ? 'true' : null">
+    <span class="name">{{ row.name }}</span>
+    @if (row.count !== undefined) {
+      &ngsp;<span class="count">{{ row.count.toLocaleString() }}</span>
+    }
+  </a>
+</ng-template>

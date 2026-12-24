@@ -189,7 +189,7 @@ describe('Message', () => {
   it('steps with the arrow keys in the list, and takes the focus along', async () => {
     await open('/failures/7');
     await page.answerList([NEWER, FAILURE, OLDER]);
-    const row = page.element.querySelector<HTMLElement>('li [aria-current]')!;
+    const row = page.section('failures').querySelector<HTMLElement>('li [aria-current]')!;
     row.focus();
 
     await page.press('ArrowDown', row);

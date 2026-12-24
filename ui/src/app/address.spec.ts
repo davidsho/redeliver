@@ -20,6 +20,8 @@ describe('The address', () => {
     ['/failures/7?show=none', []],
     ['/?show=message', ['message']],
     ['/failures?show=message,failures,other', ['failures', 'message']],
+    ['/failures/7?show=message,failures,streams', ['streams', 'failures', 'message']],
+    ['/?show=streams', ['streams']],
     ['/nothing/here', ['message']],
   ])('%s opens %j', (address, show) => {
     expect(read(address).show).toEqual(show);
@@ -28,7 +30,7 @@ describe('The address', () => {
   it('holds the filters, the page of the list, the failure and the tab', () => {
     expect(
       read(
-        '/failures/7?stream=A&consumer=b&subject=c.%3E&from=2026-12-24T08:00:00Z&until=2026-12-24T09:00:00Z&status=any&before=9&tab=headers',
+        '/failures/7?stream=A&consumer=b&subject=c.%3E&from=2026-12-24T08:00:00Z&until=2026-12-24T09:00:00Z&status=any&before=9&find=bill&tab=headers',
       ),
     ).toEqual({
       exists: true,
@@ -40,6 +42,7 @@ describe('The address', () => {
       until: '2026-12-24T09:00:00.000Z',
       status: 'any',
       before: '9',
+      find: 'bill',
       tab: 'headers',
       show: ['failures', 'message'],
     });
@@ -72,6 +75,9 @@ describe('The address', () => {
     '/?show=message',
     '/failures?show=failures,message',
     '/failures?stream=A&show=none',
+    '/?show=streams',
+    '/?find=bill&show=streams',
+    '/failures?find=bill&show=streams,failures',
     '/failures/7?stream=A&status=any&before=9&tab=headers',
   ])('is written as it was read: %s', (address) => {
     expect(write({}, address)).toBe(address);

@@ -14,6 +14,14 @@ section.open {
   flex: 1 1 0;
 }
 
+#streams.open {
+  background: var(--side);
+}
+
+#streams.open:not(.alone) {
+  flex: 0 0 290px;
+}
+
 #message.open {
   flex-grow: 1.35;
 }
@@ -40,7 +48,10 @@ section.home {
 h2 {
   margin: 0 auto 0 0;
   padding: 2px;
+  overflow: hidden;
   font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .strip {

@@ -9,17 +9,18 @@ import {
   untracked,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { SectionName } from './address';
+import { describePlace, SectionName } from './address';
 import { CurrentView } from './current-view';
 import { FailureList } from './failure-list';
 import { LoadedFailures } from './loaded-failures';
 import { Message } from './message';
 import { OpenedFailure } from './opened-failure';
+import { StreamList } from './stream-list';
 
 /** What someone who is signed in sees: the sections, side by side if there is room. */
 @Component({
   selector: 'app-sections',
-  imports: [FailureList, Message],
+  imports: [FailureList, Message, StreamList],
   providers: [LoadedFailures, OpenedFailure],
   styleUrl: './sections.css',
   templateUrl: './sections.html',
@@ -36,7 +37,8 @@ export class Sections implements OnDestroy {
   protected readonly capture = inject(LoadedFailures).capture;
 
   private readonly shownInTitle = computed(() => {
-    const { exists, stream } = this.view.address();
+    const { exists } = this.view.address();
+    const place = describePlace(this.view.address());
     const id = this.opened.id();
     const failure = this.opened.answer()?.failure;
     const shown = this.view.shown();
@@ -46,9 +48,11 @@ export class Sections implements OnDestroy {
     } else if (id !== undefined) {
       name = `${failure ? (failure.subject ?? 'Message no longer available') : 'Failure'} #${id}`;
     } else if (shown.includes('failures')) {
-      name = stream ? `Failures in ${stream}` : 'Failures';
+      name = place ? `Failures in ${place}` : 'Failures';
     } else if (shown.includes('message')) {
       name = 'Message';
+    } else if (shown.includes('streams')) {
+      name = 'Streams';
     }
     return name;
   });

@@ -8,6 +8,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { SectionName } from '../app/address';
 import { routes } from '../app/app.routes';
 
 export const FAILURE = {
@@ -112,15 +113,15 @@ export class SignedInPage {
     this.harness.detectChanges();
   }
 
-  section(name: 'failures' | 'message'): HTMLElement {
+  section(name: SectionName): HTMLElement {
     return this.element.querySelector(`#${name}`)!;
   }
 
-  textOf(name: 'failures' | 'message'): string {
+  textOf(name: SectionName): string {
     return readShown(this.section(name));
   }
 
-  isOpen(name: 'failures' | 'message'): boolean {
+  isOpen(name: SectionName): boolean {
     return this.section(name).querySelector('[aria-expanded="false"]')!.hasAttribute('hidden');
   }
 
@@ -188,6 +189,15 @@ export class SignedInPage {
 
   async answerChanges(count: number, added: number, capture = RUNNING): Promise<void> {
     this.changesRequest().flush({ capture, count, new: added });
+    await this.wait();
+  }
+
+  countsRequest(): TestRequest {
+    return this.http.expectOne('/api/failures/counts');
+  }
+
+  async answerCounts(counts: object[]): Promise<void> {
+    this.countsRequest().flush(counts);
     await this.wait();
   }
 

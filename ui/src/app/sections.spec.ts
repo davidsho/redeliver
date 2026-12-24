@@ -22,18 +22,24 @@ describe('Sections', () => {
   }
 
   function shown(): string[] {
-    return (['failures', 'message'] as const).filter((name) => page.isOpen(name));
+    return (['streams', 'failures', 'message'] as const).filter((name) => page.isOpen(name));
   }
 
   function title(): string {
     return TestBed.inject(Title).getTitle();
   }
 
-  it('are both minimised at /, with a summary', async () => {
+  it('are all minimised at /, with a summary', async () => {
     await open('/');
     await page.answerList([FAILURE], { count: 1144 });
+    await page.answerCounts([
+      { stream: 'ORDERS', consumer: 'billing', count: 1100 },
+      { stream: 'ORDERS', consumer: 'shipping', count: 40 },
+      { stream: 'JOBS', consumer: 'worker', count: 4 },
+    ]);
 
     expect(shown()).toEqual([]);
+    expect(page.textOf('streams')).toContain('2 with open failures');
     expect(page.textOf('failures')).toContain('1,144 open');
     expect(page.textOf('message')).toContain('None selected');
     expect(title()).toBe('Redeliver');
@@ -80,6 +86,7 @@ describe('Sections', () => {
   it('show a failure beside the list, without loading the list again', async () => {
     await open('/failures?stream=ORDERS');
     await page.answerList([FAILURE]);
+    await page.answerCounts([]);
     const list = page.section('failures').querySelector('ul');
 
     await page.click('orders.eu.paid');
@@ -109,6 +116,13 @@ describe('Sections', () => {
 
     await page.click('Minimise Message');
     expect(shown()).toEqual([]);
+
+    await page.click('Streams');
+    expect(shown()).toEqual(['streams']);
+    page.control('All streams').focus();
+    await page.click('All streams');
+    expect(shown()).toEqual(['failures']);
+    expect(document.activeElement).toBe(page.section('failures').querySelector('h2'));
   });
 
   it('let Back undo opening, choosing and filtering', async () => {
@@ -154,6 +168,8 @@ describe('Sections', () => {
   it.each([
     ['/failures', 'Failures | Redeliver'],
     ['/failures?stream=ORDERS', 'Failures in ORDERS | Redeliver'],
+    ['/failures?stream=ORDERS&consumer=billing', 'Failures in ORDERS / billing | Redeliver'],
+    ['/?show=streams', 'Streams | Redeliver'],
     ['/?show=message', 'Message | Redeliver'],
     ['/nothing', 'Page not found | Redeliver'],
     ['/failures/7', 'Failure #7 | Redeliver'],
@@ -213,7 +229,8 @@ describe('Sections', () => {
     const signedOut = { status: 401, statusText: 'Unauthorized' };
     page.listRequest().flush(null, signedOut);
     page.http.expectOne('/api/failures/7').flush(null, signedOut);
+    page.countsRequest().flush(null, signedOut);
 
-    expect(ended).toBe(2);
+    expect(ended).toBe(3);
   });
 });

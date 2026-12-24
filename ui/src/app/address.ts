@@ -1,5 +1,5 @@
 /** In the order they are on the page. */
-const SECTIONS = ['failures', 'message'] as const;
+const SECTIONS = ['streams', 'failures', 'message'] as const;
 export type SectionName = (typeof SECTIONS)[number];
 
 /** Which failures to list. The server takes the same names. */
@@ -21,6 +21,8 @@ export interface Address extends Filter {
   id?: number;
   /** Lists the failures older than the one with this ID, or the newest without it. */
   before?: string;
+  /** What to search the names of streams and consumers for. */
+  find?: string;
   tab: 'body' | 'headers';
   show: SectionName[];
 }
@@ -39,6 +41,7 @@ export function readAddress(path: string, params: Record<string, string>): Addre
     until: toInstant(params['until']),
     status: params['status'],
     before: params['before'],
+    find: params['find'],
   };
   const shown = params['show']?.split(',');
   return {
@@ -55,7 +58,7 @@ export function readAddress(path: string, params: Record<string, string>): Addre
 
 /** The shortest address that shows this. */
 export function addressOf(address: Address): { path: string; queryParams: Record<string, string> } {
-  const { id, stream, consumer, subject, from, until, status, before, tab } = address;
+  const { id, stream, consumer, subject, from, until, status, before, find, tab } = address;
   const show = SECTIONS.filter((name) => address.show.includes(name));
   const values = {
     stream,
@@ -71,6 +74,7 @@ export function addressOf(address: Address): { path: string; queryParams: Record
   const isDefault = show.join() === shownByDefault(isList, id).join();
   const all = {
     ...values,
+    find,
     tab: id === undefined || tab === 'body' ? undefined : tab,
     show: isDefault ? undefined : show.join() || 'none',
   };
@@ -83,10 +87,18 @@ export function addressOf(address: Address): { path: string; queryParams: Record
   };
 }
 
-/** Whether it leaves out failures that someone may be looking for. Listing only open ones is usual. */
-export function isFiltered({ stream, consumer, subject, from, until, status }: Filter): boolean {
+/**
+ * Whether the list's own filters leave out failures that someone may be looking for. Listing only open ones is usual.
+ * The stream and consumer are chosen in another section.
+ */
+export function isFiltered({ subject, from, until, status }: Filter): boolean {
   const isUsualStatus = [undefined, 'open', 'any'].includes(status);
-  return !isUsualStatus || [stream, consumer, subject, from, until].some((value) => value);
+  return !isUsualStatus || [subject, from, until].some((value) => value);
+}
+
+/** The chosen stream and consumer in words, or undefined if neither is chosen. */
+export function describePlace({ stream, consumer }: Filter): string | undefined {
+  return consumer ? `${stream ?? 'Any stream'} / ${consumer}` : stream;
 }
 
 /** The address holds UTC, so that it means the same to someone in another time zone. */

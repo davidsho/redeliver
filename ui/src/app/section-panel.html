@@ -3,6 +3,7 @@
   [attr.aria-labelledby]="name() + '-heading'"
   [class.open]="isOpen()"
   [class.home]="view.shown().length === 0"
+  [class.alone]="view.shown().length === 1"
 >
   <button
     type="button"
@@ -23,7 +24,13 @@
   <!-- Stays in the page while minimised, to keep its place and what was typed. -->
   <div class="content" [hidden]="!isOpen()">
     <div class="head">
-      <h2 [id]="name() + '-heading'" tabindex="-1">{{ heading() }}</h2>
+      <h2 [id]="name() + '-heading'" tabindex="-1" [title]="showing() ?? ''">
+        @if (showing()) {
+          <span class="hidden-text">{{ heading() }}: </span>{{ showing() }}
+        } @else {
+          {{ heading() }}
+        }
+      </h2>
       <ng-content select="[headAction]" />
       <button
         type="button"
