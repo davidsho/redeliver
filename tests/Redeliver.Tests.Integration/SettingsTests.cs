@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.Versioning;
 
 using Redeliver.Tests.Integration.Support;
@@ -19,6 +20,17 @@ public sealed class SettingsTests
 
         exitCode.ShouldBe(1);
         error.ShouldContain("NATS_URL");
+    }
+
+    [Fact]
+    public async Task When_a_setting_stops_the_app_the_error_names_its_version()
+    {
+        var version = typeof(Program).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+
+        var (_, error) = await RunAppAsync(natsUrl: "", credentialsFile: "");
+
+        error.ShouldContain($"Redeliver {version} ");
     }
 
     [Fact]

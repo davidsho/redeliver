@@ -66,7 +66,7 @@ try
 }
 catch (InvalidSettingException problem)
 {
-    await Console.Error.WriteLineAsync(problem.Message);
+    await Console.Error.WriteLineAsync($"Redeliver {AppVersion.Current} can't start: {problem.Message}");
     return 1;
 }
 
