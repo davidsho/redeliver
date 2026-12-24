@@ -56,6 +56,12 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 21. An Operator can replay a filtered set of failures as a background job with a rate limit. It shows sent, failed and remaining counts, and can be cancelled.
 22. If the app restarts mid-job, the job shows as interrupted and can be resumed. It must not resume by itself.
 
+### Releases
+
+23. Merging a PR that calls for a new version, by criterion 24, publishes it with no manual step: a container image for amd64 and arm64, and a GitHub release listing what changed. Versions below 1.0.0 are marked as pre-releases.
+24. Versions follow Semantic Versioning, and PR titles follow Conventional Commits. The first release is 0.1.0. After that, `fix` raises the patch number, `feat` the minor, and a breaking change of any type the major, so the first one after 0.x gives 1.0.0. Breaking means `!` before the title's colon, or a `BREAKING CHANGE:` footer in the squashed commit. Other types, such as `chore`, `test`, `docs`, `ci` and `refactor`, don't release by themselves. Their changes go out with the next release.
+25. A published version is never replaced, and nothing is published unless the checks passed on the merged commit itself.
+
 ## Decisions
 
 | Decision | Reason |
@@ -72,6 +78,9 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
 | NATS 2.14 is the oldest supported version | CI runs every test against 2.14 and 2.15. |
 | Apache 2.0, public from the start | Same licence as the NATS server. |
+| Images are published to `ghcr.io/davidsho/redeliver` | The workflow signs in with its own token, so there is no registry secret to keep. |
+| PRs are merged only by squashing | The squashed commit takes the PR title, which sets the version. A rebase would drop that title and put each commit on `main` under its own. |
+| Every `fix`, `feat` or breaking change is released when it is merged, starting before replay exists | It proves the release process early. The README says what is missing. |
 | Named "Redeliver", described as "for NATS" | Linux Foundation policy says a mark such as NATS should not be part of a product name. |
 
 NATS behaviour marked "Tested" was checked on a single 2.15.4 server.
