@@ -22,8 +22,9 @@ Nothing differed from what we expected, but one open question was settled: we th
 | 2. Worker killed, started again at once | Killed 10:30:16 | 10:30:43.8 | 28 seconds |
 | 3. Query expired in the queue | Terminated 10:34:43.2 | 10:34:43.2 | None |
 
-- **The wait after a kill is Lightdash's, not Redeliver's.** Its consumer allows 30 seconds for an acknowledgement, and a running query renews that every 5 seconds. So a killed query is announced 25 to 30 seconds after the kill.
-- **Redeliver listed failures 1 and 3 within about a second** of the announcement. We asked for its list every half second. We didn't time failure 2, which was there when we next looked.
+- **The wait after a kill is Lightdash's, not Redeliver's.** Its consumer allows 30 seconds for an acknowledgement: `ack_wait` is 30000000000 nanoseconds in the settings we recorded. Lightdash's code renews that every 5 seconds while a query runs (`ACK_PROGRESS_INTERVAL_MS` in [`NatsWorker.ts`](https://github.com/lightdash/lightdash/blob/3.554.0/packages/backend/src/nats/NatsWorker.ts)). From those two numbers, we expect the announcement 25 to 30 seconds after a kill, and both measured delays fit.
+- **Kill times are to the nearest second**, from `date` straight after the kill. Announcement times are NATS's own, which Redeliver lists as `announcedAt`.
+- **Redeliver listed failures 1 and 3 within about a second** of the announcement. We asked for its list every half second, with `watch_failures` in the steps below. We didn't time failure 2, which was there when we next looked.
 
 ## Versions
 
@@ -34,6 +35,8 @@ Nothing differed from what we expected, but one open question was settled: we th
 | NATS | 2.15.4 (`nats:2.15`) |
 | Redeliver's database | PostgreSQL 19.0 (`postgres:19-alpine`) |
 | Lightdash's database | `pgvector/pgvector:pg15` |
+| Lightdash's file storage | `coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9` |
+| NATS command line | 0.5.1 (`natsio/nats-box@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f`) |
 | Machine | Apple Silicon Mac, macOS 27.0, Docker 29.8.0 |
 
 The Redeliver image wasn't a local build: its ID, `496052e071e6…`, is the one the registry gives for 0.1.0 on arm64.
@@ -113,14 +116,14 @@ You need Docker, `curl` and `jq`. The passwords are only for this check.
          POSTGRES_PASSWORD: password
 
      minio:
-       image: coollabsio/minio:latest
+       image: coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
        entrypoint: ["sh", "-c", "mkdir -p /data/default && exec minio server /data"]
        environment:
          MINIO_ROOT_USER: minioadmin
          MINIO_ROOT_PASSWORD: minioadmin
 
      nats-box:
-       image: natsio/nats-box:latest
+       image: natsio/nats-box@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
        command: ["sleep", "infinity"]
        environment:
          NATS_URL: nats://nats:4222
@@ -140,6 +143,17 @@ You need Docker, `curl` and `jq`. The passwords are only for this check.
    settings() {
      nats stream info WAREHOUSE_QUERY_JOBS --json | jq -S '{config, created}'
      nats consumer info WAREHOUSE_QUERY_JOBS worker-warehouse --json | jq -S '{config, created}'
+   }
+   redeliver() { curl -s -b redeliver.jar -c redeliver.jar -X "$1" -H 'content-type: application/json' "http://localhost:8080$2" ${3:+-d "$3"}; }
+   # Prints the time and the whole list whenever the list changes.
+   watch_failures() {
+     local previous= current
+     while true; do
+       current=$(redeliver GET /api/failures | jq -c '.failures')
+       [ "$current" = "$previous" ] || echo "$(date -u +%T) $current"
+       previous=$current
+       sleep 0.5
+     done
    }
    ```
 
@@ -171,6 +185,13 @@ You need Docker, `curl` and `jq`. The passwords are only for this check.
    docker compose up -d redeliver
    ```
 
+   Sign in with the username and password you chose, and leave `watch_failures` running in a second terminal, in the same folder and with the same functions:
+
+   ```bash
+   redeliver POST /api/session '{"username":"...","password":"..."}'
+   watch_failures
+   ```
+
 6. **Normal query.** Run it, and check that Redeliver lists nothing:
 
    ```bash
@@ -179,12 +200,13 @@ You need Docker, `curl` and `jq`. The passwords are only for this check.
 
    If its status isn't `ready` yet, ask for the result again.
 
-7. **Killed query.** `query` returns only after 120 seconds, because Lightdash first runs the SQL itself to find its columns, then queues it. Kill the worker within the next 120 seconds:
+7. **Killed query.** Lightdash runs the SQL twice, for 120 seconds each time: first itself, to find the columns, and then in the worker, from the queue. `query` returns after the first run, just as the worker starts the second, so killing the worker 10 seconds later stops it in the middle:
 
    ```bash
    query 'select pg_sleep(120)'
    sleep 10
    docker compose kill lightdash-worker
+   date -u +%T
    ```
 
    Wait for the failure to appear, then start the worker with `docker compose up -d --no-deps lightdash-worker`. Do it again, starting the worker straight after killing it.
