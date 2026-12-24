@@ -9,8 +9,8 @@ using Xunit;
 namespace Redeliver.Tests.Integration;
 
 /// <summary>
-/// Loops of streams that copy from each other. NATS 2.14 and 2.15 refuse to create one, so these can't use a real
-/// server.
+/// Settings that a real server can't be given: NATS 2.14 and 2.15 refuse to create streams that copy from each other
+/// in a loop, and renames that use a wildcard the subject doesn't have.
 /// </summary>
 public sealed class StoredCopiesTests
 {
@@ -38,5 +38,21 @@ public sealed class StoredCopiesTests
         ];
 
         StoredCopies.Find(streams, "a.1").ShouldBe([new("A", "a.1"), new("B", "x.a.1")]);
+    }
+
+    [Theory]
+    [InlineData("x.$5")]
+    [InlineData("x.{{wildcard(5)}}")]
+    [InlineData("x.{{wildcard(one)}}")]
+    [InlineData("x.{{partition(many,1)}}")]
+    [InlineData("x.{{partition(10,5)}}")]
+    public void A_rename_that_makes_no_sense_is_refused_with_its_name(string to)
+    {
+        StreamConfig[] streams =
+        [
+            new("A", ["a.>"]) { SubjectTransform = new SubjectTransform { Src = "a.*", Dest = to } }
+        ];
+
+        Should.Throw<RefusedException>(() => StoredCopies.Find(streams, "a.1")).Message.ShouldContain(to[2..]);
     }
 }

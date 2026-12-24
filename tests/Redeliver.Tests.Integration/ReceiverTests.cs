@@ -96,6 +96,7 @@ public sealed class ReceiverTests(AppWithAdmin fixture) : IClassFixture<AppWithA
     [InlineData("R6", "R6.a.b", "")]
     [InlineData("R7", "R7.*.*", "x.{{partition(1000,2,1)}}.{{wildcard(1)}}")]
     [InlineData("R8", "R8.>", "{{partition(1000)}}.>")]
+    [InlineData("R9", "R9.>", "{{partition(0)}}.>")]
     public async Task Renames_subjects_as_NATS_does(string stream, string from, string to)
     {
         var copy = $"{stream}_COPY";

@@ -45,19 +45,28 @@ internal static partial class SubjectRename
             "PARTITION" => Partition(
                 arguments[0], arguments.Length == 1 ? subject : string.Concat(arguments.Skip(1).Select(Wildcard))),
             // The rest are rare, and one of them is random. A guess could leave out a receiver.
-            _ => throw new RefusedException(
-                StatusCodes.Status501NotImplemented,
-                $"Redeliver can't work out who would receive this message, because a stream renames it with {part}.")
+            _ => throw NotUnderstood()
         };
 
-        string Wildcard(string number) => wildcards[int.Parse(number, CultureInfo.InvariantCulture) - 1];
+        string Wildcard(string number) =>
+            wildcards.ElementAtOrDefault(ReadNumber(number) - 1) ?? throw NotUnderstood();
+
+        string Partition(string count, string text) =>
+            PartitionOf(text, ReadNumber(count)).ToString(CultureInfo.InvariantCulture);
+
+        int ReadNumber(string number) =>
+            int.TryParse(number, CultureInfo.InvariantCulture, out var read) ? read : throw NotUnderstood();
+
+        RefusedException NotUnderstood() => new(
+            StatusCodes.Status501NotImplemented,
+            $"Redeliver can't work out who would receive this message, because a stream renames it with {part}.");
     }
 
-    /// <summary>NATS picks the partition from the text's 32-bit FNV-1a hash.</summary>
-    private static string Partition(string count, string text)
+    /// <summary>NATS picks the partition from the text's 32-bit FNV-1a hash. With a count of 0, it is always 0.</summary>
+    private static uint PartitionOf(string text, int count)
     {
         var hash = Encoding.UTF8.GetBytes(text).Aggregate(2166136261, (hash, next) => unchecked((hash ^ next) * 16777619));
-        return (hash % uint.Parse(count, CultureInfo.InvariantCulture)).ToString(CultureInfo.InvariantCulture);
+        return count == 0 ? 0 : hash % unchecked((uint)count);
     }
 
     [GeneratedRegex(@"^\$(?<number>[0-9]+)$")]
