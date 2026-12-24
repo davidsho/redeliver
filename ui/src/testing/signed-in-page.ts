@@ -206,6 +206,11 @@ export class SignedInPage {
     this.http.expectOne(`/api/failures/${id}`).flush({ failure, message });
     await this.wait();
   }
+
+  async answerReceivers(id: number, receivers: object[]): Promise<void> {
+    this.http.expectOne(`/api/failures/${id}/receivers`).flush(receivers);
+    await this.wait();
+  }
 }
 
 /** Leaves out what is hidden. */

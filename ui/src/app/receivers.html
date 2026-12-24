@@ -1,0 +1,41 @@
+<div role="status">
+  @if (problem()) {
+    <p class="bad">The receivers can't be shown</p>
+    <p>{{ problem() }}</p>
+  } @else if (receivers() === undefined) {
+    <p class="quiet">Loading…</p>
+  } @else if (receivers()!.length === 0) {
+    <p>No stream stores this subject, so no consumer would receive the message.</p>
+  } @else {
+    <p>If it were sent again, the message would go to:</p>
+  }
+</div>
+@if (receivers()?.length) {
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Stream</th>
+        <th scope="col">Consumer</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (receiver of receivers(); track receiver.stream) {
+        @for (consumer of receiver.consumers; track consumer) {
+          <tr>
+            <td>{{ receiver.stream }}</td>
+            <td>{{ consumer }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td>{{ receiver.stream }}</td>
+            <td class="quiet">No matching consumer</td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+}
+<p class="quiet">
+  Plain subscribers, streams fed by another stream's republish setting, and receivers outside this
+  NATS account can't be shown.
+</p>

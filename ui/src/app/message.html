@@ -68,6 +68,11 @@
             [attr.aria-current]="address().tab === 'headers' ? 'true' : null"
             >Headers</a
           >
+          <a
+            [routerLink]="receiversTab()"
+            [attr.aria-current]="address().tab === 'receivers' ? 'true' : null"
+            >Receivers</a
+          >
         </nav>
         @if (address().tab === 'headers') {
           @if (message.headers.length > 0) {
@@ -90,6 +95,8 @@
           } @else {
             <p>The message has no headers.</p>
           }
+        } @else if (address().tab === 'receivers') {
+          <app-receivers [failureId]="failure.id" />
         } @else {
           @let body = message.body;
           @if (body.size === 0) {
