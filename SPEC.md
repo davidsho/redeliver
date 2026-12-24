@@ -21,7 +21,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 2. Failures announced while the app is stopped or its database is down appear once both are running again. Failures from before the app's first start do not.
 3. The failure keeps its own copy of the message, which survives the original being removed. Failures are kept for 30 days by default, configurable.
 4. If the message was gone before it could be copied, the failure is still listed, marked "message no longer available", and can't be replayed.
-5. An administrator can turn on "keep a copy" for a stream in configuration. Terminated messages from that stream can then be read and replayed, even in work-queue and interest streams. It is off by default, and the docs explain its storage cost and the extra consumer it adds.
+5. An administrator can turn on "keep a copy" for a stream in configuration. Terminated messages from that stream can then be read and replayed, even in work-queue and interest streams. It is off by default. The docs explain its storage cost, the extra consumer it adds and the [limits we found](docs/keep-a-copy.md): the stream keeps handled messages for longer, and some may reach the app twice. A stream that refuses new messages when full can't be copied, because the copy could block publishing.
 6. If another stream already records NATS failure announcements, the app says which one and that capture isn't running.
 7. Failures can be filtered by stream, consumer, subject, time and status (open, replayed, discarded).
 8. A Viewer can browse messages in any stream, with headers and body, without affecting its consumers.
@@ -72,6 +72,8 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | All `$` subjects are blocked | Tested: a plain publish to `$KV.…` overwrites key-value data. |
 | PostgreSQL holds the app's own data: failures and their message copies, users, sessions, the audit log and jobs | Filtering failures needs indexed queries. Access to the NATS account must not give control over users or the audit log. Sign-in and history must survive a NATS outage. The cost is a second service to run. |
 | JetStream, in the monitored account, holds only the stream that catches failure announcements and the optional "keep a copy" streams | Failure announcements stay within an account, and NATS has to hold them while the app or its database is down. An announcement is acknowledged only after it is saved in PostgreSQL. |
+| "Keep a copy" uses a NATS mirror that always has a size limit, and drops its oldest messages when full | Tested on 2.14.11 and 2.15.4: it copied every message terminated at once at over 1,000 a second. A copy that refused new messages when full lost some and held the rest in the user's stream, and one without a size limit used up the storage the user's stream needed. |
+| A "keep a copy" mirror also has an age limit | Redeliver needs a copy only until it has saved the failure, so older ones waste storage and keep the data for longer than necessary. |
 | PostgreSQL 16 is the oldest supported version, and no other database is supported | CI runs every test against 16 and 19. Each extra kind of database would add tests and upgrade steps. |
 | EF Core reads and writes the app's own data, and its migrations upgrade the database | Several tables, combined filters and "someone else changed it first" checks need little code, and upgrades use a standard tool. |
 | The audit log is not described as tamper-proof | Anyone with full access to the database can change it. |
@@ -83,8 +85,4 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | Every `fix`, `feat` or breaking change is released when it is merged, starting before replay exists | It proves the release process early. The README says what is missing. |
 | Named "Redeliver", described as "for NATS" | Linux Foundation policy says a mark such as NATS should not be part of a product name. |
 
-NATS behaviour marked "Tested" was checked on a single 2.15.4 server.
-
-## Open questions
-
-- **"Keep a copy" when the mirror falls behind or is offline.** Test whether messages are missed or held in the user's stream, before building criterion 5.
+NATS behaviour marked "Tested" was checked on a single 2.15.4 server, unless it names other versions.
