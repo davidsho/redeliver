@@ -1,11 +1,10 @@
 import { DatePipe, formatDate, TitleCasePipe } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, exhaustMap, map, Observable, switchMap, timer } from 'rxjs';
+import { exhaustMap, map, Observable, switchMap, timer } from 'rxjs';
 import { describeCause, Failure } from './failure';
-import { SessionEnded } from './session-ended';
+import { Requests } from './requests';
 
 interface FailurePage {
   capture: {
@@ -31,9 +30,6 @@ interface Address {
 /** A failure must be in the list within 5 seconds of NATS announcing it. */
 const MILLISECONDS_BETWEEN_REFRESHES = 3000;
 
-/** Longer than the server takes to notice that its database doesn't answer. */
-const MILLISECONDS_TO_ANSWER = 10000;
-
 /** Lists the messages that consumers gave up on, newest first, and keeps the list up to date. */
 @Component({
   selector: 'app-failures',
@@ -42,9 +38,8 @@ const MILLISECONDS_TO_ANSWER = 10000;
   templateUrl: './failures.html',
 })
 export class FailureList {
-  private readonly http = inject(HttpClient);
+  private readonly requests = inject(Requests);
   private readonly router = inject(Router);
-  private readonly sessionEnded = inject(SessionEnded);
   private readonly addresses = inject(ActivatedRoute).queryParamMap.pipe(map(readAddress));
 
   protected readonly address = toSignal(this.addresses, { requireSync: true });
@@ -97,22 +92,10 @@ export class FailureList {
 
   /** The server doesn't count an automatic request as using the session, so that it can still end. */
   private load(address: Address, isAutomatic: boolean): Observable<FailurePage> {
-    return this.http
-      .get<FailurePage>('/api/failures', {
-        params: { ...address },
-        headers: isAutomatic ? { 'Redeliver-Automatic': 'true' } : {},
-        timeout: MILLISECONDS_TO_ANSWER,
-      })
-      .pipe(
-        catchError((error: HttpErrorResponse) => {
-          if (error.status === 401) {
-            this.sessionEnded.next();
-          } else {
-            this.problem.set(error.error?.detail ?? "Redeliver didn't answer as expected.");
-          }
-          return EMPTY;
-        }),
-      );
+    return this.requests.get<FailurePage>('/api/failures', this.problem, {
+      params: { ...address },
+      headers: isAutomatic ? { 'Redeliver-Automatic': 'true' } : {},
+    });
   }
 }
 

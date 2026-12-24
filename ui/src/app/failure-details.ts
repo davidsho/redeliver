@@ -1,11 +1,10 @@
 import { DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, EMPTY, Observable, switchMap } from 'rxjs';
+import { Observable, switchMap } from 'rxjs';
 import { describeCause, Failure } from './failure';
-import { SessionEnded } from './session-ended';
+import { Requests } from './requests';
 
 interface OpenedFailure {
   failure: Failure;
@@ -16,9 +15,6 @@ interface OpenedFailure {
   } | null;
 }
 
-/** Longer than the server takes to notice that its database doesn't answer. */
-const MILLISECONDS_TO_ANSWER = 10000;
-
 /** Shows one failure with its message. */
 @Component({
   selector: 'app-failure-details',
@@ -27,8 +23,7 @@ const MILLISECONDS_TO_ANSWER = 10000;
   templateUrl: './failure-details.html',
 })
 export class FailureDetails {
-  private readonly http = inject(HttpClient);
-  private readonly sessionEnded = inject(SessionEnded);
+  private readonly requests = inject(Requests);
 
   /** From the address. */
   readonly id = input.required<string>();
@@ -50,17 +45,6 @@ export class FailureDetails {
   private load(id: string): Observable<OpenedFailure> {
     this.opened.set(undefined);
     this.problem.set(undefined);
-    return this.http
-      .get<OpenedFailure>(`/api/failures/${id}`, { timeout: MILLISECONDS_TO_ANSWER })
-      .pipe(
-        catchError((error: HttpErrorResponse) => {
-          if (error.status === 401) {
-            this.sessionEnded.next();
-          } else {
-            this.problem.set(error.error?.detail ?? "Redeliver didn't answer as expected.");
-          }
-          return EMPTY;
-        }),
-      );
+    return this.requests.get<OpenedFailure>(`/api/failures/${id}`, this.problem);
   }
 }
