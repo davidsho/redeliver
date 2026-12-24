@@ -18,7 +18,8 @@ public sealed record FailureFilter(
 {
     public IQueryable<Failure> Apply(IQueryable<Failure> failures)
     {
-        Validate();
+        ValidateText();
+        var status = ReadStatus();
         if (!string.IsNullOrEmpty(Stream))
         {
             failures = failures.Where(failure => failure.Stream == Stream);
@@ -47,28 +48,36 @@ public sealed record FailureFilter(
             failures = failures.Where(failure => failure.AnnouncedAt < until);
         }
 
-        if (!string.IsNullOrEmpty(Status))
+        if (status is not null)
         {
-            var status = Enum.Parse<FailureStatus>(Status, ignoreCase: true);
             failures = failures.Where(failure => failure.Status == status);
         }
 
         return failures;
     }
 
-    private void Validate()
+    private void ValidateText()
     {
         // PostgreSQL refuses it in text, which would look like a problem with the database.
         if (new[] { Stream, Consumer, Subject }.Any(text => text?.Contains('\0') == true))
         {
             throw new RefusedException(StatusCodes.Status400BadRequest, "A filter can't contain a null character.");
         }
+    }
 
-        if (!string.IsNullOrEmpty(Status) && !Enum.TryParse<FailureStatus>(Status, ignoreCase: true, out _))
+    /// <summary>Accepts only the names, because Enum.Parse also takes numbers and lists.</summary>
+    private FailureStatus? ReadStatus()
+    {
+        var statuses = Enum.GetValues<FailureStatus>()
+            .Where(status => status.ToString().Equals(Status, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (!string.IsNullOrEmpty(Status) && statuses.Count == 0)
         {
             throw new RefusedException(
                 StatusCodes.Status400BadRequest, "The status can be open, replayed or discarded.");
         }
+
+        return statuses.Count == 0 ? null : statuses[0];
     }
 
     /// <summary>

@@ -100,6 +100,8 @@ public sealed class FailureFilterTests(AppWithAdmin fixture) : IClassFixture<App
     [InlineData("consumer=a%00b")]
     [InlineData("subject=a%00b")]
     [InlineData("status=lost")]
+    [InlineData("status=5")]
+    [InlineData("status=open,replayed")]
     [InlineData("from=yesterday")]
     public async Task A_filter_that_makes_no_sense_is_refused(string filter) =>
         (await _browser.SendAsync(HttpMethod.Get, $"/api/failures?{filter}")).Status
