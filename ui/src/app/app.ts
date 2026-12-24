@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, exhaustMap, of, timer } from 'rxjs';
+import { AccountPanel } from './account';
 
 interface Connections {
   nats: {
@@ -22,6 +23,7 @@ const MILLISECONDS_TO_ANSWER = 5000;
 
 @Component({
   selector: 'app-root',
+  imports: [AccountPanel],
   styleUrl: './app.css',
   templateUrl: './app.html',
 })

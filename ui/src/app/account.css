@@ -1,0 +1,25 @@
+form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 20rem;
+}
+
+input,
+button {
+  padding: 0.5rem;
+  font: inherit;
+}
+
+button {
+  margin-top: 0.5rem;
+}
+
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  margin: 1rem 0;
+  font-weight: 600;
+}

@@ -1,0 +1,151 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AccountPanel } from './account';
+
+const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
+const DAVID = { username: 'david', role: 'admin' };
+
+describe('AccountPanel', () => {
+  let fixture: ComponentFixture<AccountPanel>;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      imports: [AccountPanel],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AccountPanel);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+
+  function page(): HTMLElement {
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function startSignedOut(setupNeeded: boolean): void {
+    http.expectOne('/api/session').flush(null, SIGNED_OUT);
+    http.expectOne('/api/setup').flush({ needed: setupNeeded });
+  }
+
+  function submit(values: Record<string, string> = {}): void {
+    for (const [id, value] of Object.entries(values)) {
+      page().querySelector<HTMLInputElement>(`#${id}`)!.value = value;
+    }
+    page()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+
+  function refuse(url: string, status: number, detail: string): void {
+    http.expectOne({ url, method: 'POST' }).flush({ detail }, { status, statusText: 'Refused' });
+  }
+
+  it('shows who is signed in', () => {
+    http.expectOne('/api/session').flush(DAVID);
+
+    expect(page().textContent).toContain('Signed in as david (admin)');
+  });
+
+  it('creates the first Admin and signs them in', () => {
+    startSignedOut(true);
+    expect(page().textContent).toContain('Create the first Admin');
+
+    submit({ code: 'ABC', username: 'david', password: 'correct horse battery' });
+    const setup = http.expectOne({ url: '/api/setup', method: 'POST' });
+    expect(setup.request.body).toEqual({
+      code: 'ABC',
+      username: 'david',
+      password: 'correct horse battery',
+    });
+    setup.flush(null);
+    http.expectOne({ url: '/api/session', method: 'POST' }).flush(DAVID);
+
+    expect(page().textContent).toContain('Signed in as david');
+  });
+
+  it('says why the setup was refused, and keeps what was typed', () => {
+    startSignedOut(true);
+
+    submit({ code: 'ABC', username: 'david', password: 'correct horse battery' });
+    refuse('/api/setup', 403, "That isn't the current setup code.");
+
+    expect(page().textContent).toContain("That isn't the current setup code.");
+    expect(page().querySelector<HTMLInputElement>('#username')!.value).toBe('david');
+  });
+
+  it('asks to sign in instead when someone else created the Admin first', () => {
+    startSignedOut(true);
+
+    submit({ code: 'ABC', username: 'david', password: 'correct horse battery' });
+    refuse('/api/setup', 409, 'Redeliver already has an Admin.');
+    startSignedOut(false);
+
+    expect(page().querySelector('h2')!.textContent).toContain('Sign in');
+    expect(page().textContent).toContain('already has an Admin');
+  });
+
+  it('signs in and out', () => {
+    startSignedOut(false);
+
+    submit({ username: 'david', password: 'correct horse battery' });
+    http.expectOne({ url: '/api/session', method: 'POST' }).flush(DAVID);
+    expect(page().textContent).toContain('Signed in as david');
+
+    submit();
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+    expect(page().querySelector('h2')!.textContent).toContain('Sign in');
+  });
+
+  it('says why a sign-in was refused, until the next try', () => {
+    startSignedOut(false);
+
+    submit({ username: 'david', password: 'wrong' });
+    refuse('/api/session', 401, 'The username or password is wrong.');
+    expect(page().textContent).toContain('The username or password is wrong.');
+
+    submit({ password: 'correct horse battery' });
+    expect(page().textContent).not.toContain('The username or password is wrong.');
+  });
+
+  it('says so when Redeliver does not answer a sign-in', () => {
+    startSignedOut(false);
+
+    submit({ username: 'david', password: 'correct horse battery' });
+    http.expectOne({ url: '/api/session', method: 'POST' }).error(new ProgressEvent('error'));
+
+    expect(page().textContent).toContain('Try again');
+    expect(page().querySelector('button')!.disabled).toBe(false);
+  });
+
+  it('treats a session that had ended already as signed out', () => {
+    http.expectOne('/api/session').flush(DAVID);
+    page();
+
+    submit();
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null, SIGNED_OUT);
+
+    expect(page().querySelector('h2')!.textContent).toContain('Sign in');
+  });
+
+  it('keeps trying while the database is not available', () => {
+    http.expectOne('/api/session').flush(null, SIGNED_OUT);
+    http
+      .expectOne('/api/setup')
+      .flush({ detail: 'No database' }, { status: 503, statusText: 'Service Unavailable' });
+    expect(page().querySelector('form')).toBeNull();
+
+    vi.advanceTimersByTime(3000);
+    startSignedOut(false);
+
+    expect(page().textContent).toContain('Sign in');
+  });
+});

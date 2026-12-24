@@ -12,6 +12,7 @@ Reqnroll scenarios that run the real app against real NATS and PostgreSQL server
 - **Each feature gets an app, a NATS server and a PostgreSQL server of its own**, so features run at the same time. Scenarios in one feature share them and run in order, so each one starts by putting the servers in the state it needs.
 - **Stopping NATS or PostgreSQL** stops the server inside its container, which keeps its address the same when it returns.
 - **Waiting:** the connection steps ask again until the expected state appears, for up to the 10 seconds the page has to show it.
+- **Passing time:** the account steps make what is stored that much older, rather than waiting or changing the clock.
 - A step definition that no feature uses fails the run. After renaming or deleting a feature file, delete `bin/`, because the old copy there still counts.
 
 Run one feature by its tag, after building the UI once:
