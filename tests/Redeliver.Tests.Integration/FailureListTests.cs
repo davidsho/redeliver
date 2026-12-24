@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using NATS.Client.Core;
 using NATS.Client.JetStream.Models;
@@ -141,6 +143,48 @@ public sealed class FailureListTests(AppWithAdmin fixture) : IClassFixture<AppWi
         await WaitForFailureInAsync(stream);
     }
 
+    /// <summary>Any client that may publish to these subjects can send one, whatever it says.</summary>
+    [Theory]
+    [InlineData("stream", "a.b")]
+    [InlineData("stream", "a b")]
+    [InlineData("stream", "*")]
+    [InlineData("stream", ">")]
+    [InlineData("stream", "")]
+    [InlineData("stream", "a\0b")]
+    [InlineData("consumer", "a\0b")]
+    [InlineData("id", "a\0b")]
+    [InlineData("id", "")]
+    [InlineData("stream_seq", "0")]
+    [InlineData("stream_seq", "-1")]
+    public async Task A_forged_announcement_is_ignored_and_does_not_stop_capture(string field, string value)
+    {
+        var after = $"AFTER_{Guid.NewGuid():N}";
+        var forged = CreateAnnouncement("FORGED", Guid.NewGuid().ToString());
+        forged[field] = field == "stream_seq" ? long.Parse(value, CultureInfo.InvariantCulture) : value;
+
+        await AnnounceAsync(forged);
+        await AnnounceAsync(after, Guid.NewGuid().ToString());
+
+        await WaitForFailureInAsync(after);
+        (await List.ReadAsync()).Failures.ShouldNotContain(
+            failure => failure.Stream == "FORGED" || failure.Stream == value);
+        (await List.WaitForCaptureStateAsync("running")).Capture.State.ShouldBe("running");
+    }
+
+    [Fact]
+    public async Task A_forged_announcement_with_an_endless_ID_does_not_stop_capture()
+    {
+        var after = $"AFTER_{Guid.NewGuid():N}";
+        var random = new byte[10_000];
+        new Random(5).NextBytes(random);
+
+        await AnnounceAsync("ENDLESS", Convert.ToHexString(random));
+        await AnnounceAsync(after, Guid.NewGuid().ToString());
+
+        await WaitForFailureInAsync(after);
+        (await List.ReadAsync()).Failures.ShouldNotContain(failure => failure.Stream == "ENDLESS");
+    }
+
     [Fact]
     public async Task Older_failures_come_page_by_page_newest_first()
     {
@@ -202,18 +246,22 @@ public sealed class FailureListTests(AppWithAdmin fixture) : IClassFixture<AppWi
     }
 
     /// <summary>Sends what NATS sends when a consumer terminates the stream's first message.</summary>
-    private async Task AnnounceAsync(string stream, string id) => await _services.PublishAsync(
-        $"$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.{stream}.consumer",
-        JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            type = "io.nats.jetstream.advisory.v1.terminated",
-            id,
-            timestamp = DateTimeOffset.UtcNow,
-            stream,
-            consumer = "consumer",
-            stream_seq = 1,
-            deliveries = 1
-        }));
+    private Task AnnounceAsync(string stream, string id) => AnnounceAsync(CreateAnnouncement(stream, id));
+
+    private async Task AnnounceAsync(JsonObject announcement) => await _services.PublishAsync(
+        "$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.stream.consumer",
+        JsonSerializer.SerializeToUtf8Bytes(announcement));
+
+    private static JsonObject CreateAnnouncement(string stream, string id) => new()
+    {
+        ["type"] = "io.nats.jetstream.advisory.v1.terminated",
+        ["id"] = id,
+        ["timestamp"] = DateTimeOffset.UtcNow,
+        ["stream"] = stream,
+        ["consumer"] = "consumer",
+        ["stream_seq"] = 1,
+        ["deliveries"] = 1
+    };
 
     private async Task<ReportedFailure> WaitForFailureInAsync(string stream) =>
         (await List.WaitForAsync(
