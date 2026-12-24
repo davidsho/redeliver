@@ -56,6 +56,12 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 21. An Operator can replay a filtered set of failures as a background job with a rate limit. It shows sent, failed and remaining counts, and can be cancelled.
 22. If the app restarts mid-job, the job shows as interrupted and can be resumed. It must not resume by itself.
 
+### Releases
+
+23. Merging a user-facing change to `main` publishes a new version with no manual step: a container image for amd64 and arm64, and a GitHub pre-release listing what changed.
+24. The PR title decides the version. Before 1.0, `feat` and breaking changes raise the middle number and `fix` and `perf` raise the last. Other types don't release. Automation must never publish 1.0.0 or later.
+25. A published version is never replaced, and nothing is published unless its checks passed.
+
 ## Decisions
 
 | Decision | Reason |
@@ -72,6 +78,9 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
 | NATS 2.14 is the oldest supported version | CI runs every test against 2.14 and 2.15. |
 | Apache 2.0, public from the start | Same licence as the NATS server. |
+| Images are published to `ghcr.io/davidsho/redeliver` | The workflow signs in with its own token, so there is no registry secret to keep. |
+| PRs are merged only by squashing | The squashed commit takes the PR title, which decides the version. A rebase would drop that title and put each commit on `main` under its own. |
+| Every user-facing merge is released, starting at 0.1.0 before replay exists | It proves the release process early. The README says what is missing. |
 | Named "Redeliver", described as "for NATS" | Linux Foundation policy says a mark such as NATS should not be part of a product name. |
 
 NATS behaviour marked "Tested" was checked on a single 2.15.4 server.
