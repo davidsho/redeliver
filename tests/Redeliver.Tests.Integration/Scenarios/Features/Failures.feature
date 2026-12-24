@@ -1,0 +1,47 @@
+@Failures
+Feature: Failures
+
+    Redeliver lists the messages that consumers gave up on, across every service that uses the NATS account. It learns
+    about them from the announcements NATS already makes, so no service, stream or consumer has to change.
+
+    Rule: A message that a consumer gives up on appears as a failure
+
+        Scenario: A message reaches its consumer's delivery limit
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            When "billing" fails to handle a message sent to "ORDERS.created"
+            Then the list shows the failure in "billing" within 5 seconds, after 2 deliveries
+
+        Scenario: A consumer terminates a message and says why
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            When "billing" terminates a message sent to "ORDERS.created" because "no such customer"
+            Then the list shows the failure in "billing" within 5 seconds, with the reason "no such customer"
+
+        Scenario: Two consumers give up on the same message
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "ORDERS" also has a consumer "shipping" that allows 2 deliveries
+            When "billing" and "shipping" both terminate the same message
+            Then the list shows one failure in "billing" and one in "shipping"
+
+    Rule: A failure keeps its own copy of the message
+
+        Scenario: The original message is deleted later
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When the original message is deleted from "ORDERS"
+            Then Redeliver still has its copy of the message
+
+    Rule: If the message was gone before it could be copied, the failure is still listed
+
+        Scenario: A message is terminated in a work queue
+            Given the work queue "JOBS" with a consumer "worker"
+            When "worker" terminates a message sent to "JOBS.resize" because "no such image"
+            Then the list shows the failure in "worker", whose message is no longer available
+
+    Rule: Failures announced while Redeliver can't save them appear later, each once
+
+        Scenario: PostgreSQL is down
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And PostgreSQL is down
+            When "billing" terminates 3 messages
+            And PostgreSQL comes back
+            Then the list shows the 3 failures in "billing", each once

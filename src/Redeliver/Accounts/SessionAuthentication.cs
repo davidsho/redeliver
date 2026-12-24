@@ -18,14 +18,21 @@ public sealed class SessionAuthentication(
     public const string SchemeName = "Session";
     public const string CookieName = "redeliver-session";
 
+    /// <summary>
+    /// The page sends this when it refreshes by itself. That must not count as using the session, or one left open on
+    /// an unattended screen would never end.
+    /// </summary>
+    public const string AutomaticHeader = "Redeliver-Automatic";
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var token = Request.Cookies[CookieName];
         // Requests that anyone may send must work without the database, so that the page can say it isn't available.
         var isForAnyone = Context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        var isAutomatic = Request.Headers.ContainsKey(AutomaticHeader);
         var user = isForAnyone || string.IsNullOrEmpty(token)
             ? null
-            : await sessions.UseAsync(token, Context.RequestAborted);
+            : await sessions.UseAsync(token, isAutomatic, Context.RequestAborted);
         return user is null
             ? AuthenticateResult.NoResult()
             : AuthenticateResult.Success(new AuthenticationTicket(PrincipalFor(user), SchemeName));

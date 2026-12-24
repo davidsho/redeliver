@@ -14,7 +14,7 @@ namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>The real app, as Program.cs builds it, with a NATS server of its own.</summary>
 public sealed class RedeliverApp(
-    NatsServer nats, string credentialsFile = "", string postgres = PostgresServer.Unreachable)
+    NatsServer nats, string credentialsFile = "", string postgres = PostgresServer.Unreachable, string retentionDays = "")
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -80,6 +80,9 @@ public sealed class RedeliverApp(
         static bool HoldsCode(FakeLogRecord entry) => entry.GetStructuredStateValue("Code") is not null;
     }
 
+    /// <summary>Stops the app but leaves NATS running, for another app to carry on with.</summary>
+    public ValueTask StopAsync() => base.DisposeAsync();
+
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
@@ -91,6 +94,7 @@ public sealed class RedeliverApp(
         builder.UseSetting("NATS_URL", Nats.Url);
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
+        builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
     }
 

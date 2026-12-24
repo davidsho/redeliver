@@ -2,9 +2,9 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, and see whether it can reach NATS and its database.
+**Status:** early development. So far you can sign in, see which messages failed, and see whether it can reach NATS and its database.
 
-Redeliver will show the messages your consumers failed to process and let you send them again, without changes to your services. It doesn't manage servers, streams or consumers.
+Redeliver shows the messages your consumers failed to process, without changes to your services. It will also let you send them again. It doesn't manage servers, streams or consumers.
 
 ## Run it
 
@@ -41,6 +41,26 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `NATS_URL` | Yes | The server's address, such as `nats://nats.example.com:4222` |
 | `NATS_CREDS_FILE` | If your server uses credentials files | The path to the `.creds` file. In a container, mount the file and make sure the app's user (id 1654) can read it |
 | `POSTGRES_CONNECTION_STRING` | Yes | Your database, such as `Host=db.example.com;Database=redeliver;Username=redeliver;Password=...` |
+| `FAILURE_RETENTION_DAYS` | No | How many days failures are kept, 30 if not set |
+
+### Which failures it captures
+
+A message is listed when it reaches its consumer's delivery limit (`MaxDeliver`), or when a service terminates it. Redeliver learns this from announcements that NATS makes in each account, and holds them in a stream it creates, `REDELIVER_FAILURES`, until they are saved in its database. So failures that happen while Redeliver is down appear when it returns, but not those from before its first start.
+
+- **Each failure keeps a copy of its message**, so it survives the original being removed.
+- **Work-queue and interest streams** remove a message as soon as it is terminated, before Redeliver can copy it. The failure is still listed, as "message no longer available".
+- **A rejected message can appear late.** When a service rejects a message (NAK) on its final attempt, NATS announces the failure only when the consumer next asks for messages.
+- **Only one stream can record these announcements.** If you already have one, Redeliver names it on the page and doesn't capture failures until it is removed.
+- **On a NATS cluster**, `REDELIVER_FAILURES` starts with one replica. Raise it with the NATS command line, and Redeliver keeps your change.
+
+### NATS permissions
+
+If you limit what Redeliver's NATS user may do, allow at least:
+
+| Allow | Subjects |
+|---|---|
+| Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
+| Subscribe | `_INBOX.>` |
 
 ### The database
 
@@ -54,7 +74,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It holds usernames and a record of who signed in. Passwords and sessions are stored only as hashes. It will also hold copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using Redeliver.Accounts;
+using Redeliver.Failures;
 
 namespace Redeliver;
 
@@ -12,6 +13,8 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
     public DbSet<Session> Sessions => Set<Session>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    public DbSet<Failure> Failures => Set<Failure>();
 
     /// <summary>
     /// Makes transactions that use the same name take turns, for a check that must still hold when what depends on it
@@ -33,6 +36,12 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
             entry.HasIndex(e => new { e.NormalisedUsername, e.At });
             entry.Property(e => e.Action).HasConversion<string>();
             entry.Property(e => e.Result).HasConversion<string>();
+        });
+        modelBuilder.Entity<Failure>(failure =>
+        {
+            failure.HasIndex(f => f.AnnouncementId).IsUnique();
+            failure.HasIndex(f => new { f.AnnouncedAt, f.Id });
+            failure.Property(f => f.Kind).HasConversion<string>();
         });
     }
 }
