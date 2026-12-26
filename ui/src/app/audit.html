@@ -78,7 +78,7 @@
             @for (entry of page.entries; track entry.id) {
               <tr>
                 <td>
-                  <time [attr.datetime]="entry.at">{{ entry.at | date: 'd MMM y, HH:mm:ss' }}</time>
+                  <time [attr.datetime]="entry.at">{{ entry.at | date: timeFormat }}</time>
                 </td>
                 <td>
                   @if (entry.username) {

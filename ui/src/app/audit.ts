@@ -6,6 +6,7 @@ import { EMPTY, startWith, Subject, switchMap } from 'rxjs';
 import { toInstant, toLocalTime } from './address';
 import { Requests } from './requests';
 import { SignedInUser } from './signed-in-user';
+import { FULL_TIME_FORMAT } from './time-format';
 
 const ACTIONS = {
   setUp: 'Create the first Admin',
@@ -65,6 +66,7 @@ export class Audit {
   protected readonly actions = ACTIONS;
   protected readonly actionNames = Object.keys(ACTIONS) as Entry['action'][];
   protected readonly results = RESULTS;
+  protected readonly timeFormat = FULL_TIME_FORMAT;
   protected readonly toLocalTime = toLocalTime;
   protected readonly isAdmin = inject(SignedInUser).isAdmin;
   protected readonly filter = computed(() => {

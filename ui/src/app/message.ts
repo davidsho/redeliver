@@ -10,6 +10,7 @@ import { OpenedMessage } from './opened-message';
 import { Replay } from './replay';
 import { SectionPanel } from './section-panel';
 import { SignedInUser } from './signed-in-user';
+import { FULL_TIME_FORMAT } from './time-format';
 
 const COPY_LABEL = 'Copy link';
 const MILLISECONDS_TO_SAY_COPIED = 1500;
@@ -33,6 +34,7 @@ export class Message {
   );
   protected readonly opened = computed(() => this[this.kind()]);
   protected readonly describeCause = describeCause;
+  protected readonly timeFormat = FULL_TIME_FORMAT;
   protected readonly copyLabel = signal(COPY_LABEL);
   protected readonly summary = computed(() => {
     const id = this.opened().id();

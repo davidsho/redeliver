@@ -14,7 +14,12 @@ export interface Failure {
   version: number;
 }
 
-export function describeCause({ kind, reason }: Failure): string {
-  const termination = reason ? `Terminated: ${reason}` : 'Terminated';
-  return kind === 'deliveryLimit' ? 'Reached the delivery limit' : termination;
+/**
+ * Doesn't call the number of deliveries the limit, because it can be more than that, if the consumer's limit was lowered
+ * while the message was being redelivered.
+ */
+export function describeCause({ kind, deliveries, reason }: Failure): string {
+  const times = `${deliveries} ${deliveries === 1 ? 'delivery' : 'deliveries'}`;
+  const termination = reason ? `Terminated: ${reason}` : 'Terminated, no reason given';
+  return kind === 'deliveryLimit' ? `Not acknowledged after ${times}` : termination;
 }
