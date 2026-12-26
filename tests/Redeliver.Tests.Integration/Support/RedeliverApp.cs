@@ -42,6 +42,17 @@ public sealed class RedeliverApp(
 
     public IReadOnlyList<FakeLogRecord> Log => Services.GetFakeLogCollector().GetSnapshot();
 
+    /// <summary>
+    /// Starts the app on a port of this machine, where a real browser can reach it, and returns its address. Only works
+    /// before anything else has started the app, which uses a server in memory otherwise.
+    /// </summary>
+    public Uri Listen()
+    {
+        UseKestrel(0);
+        StartServer();
+        return ClientOptions.BaseAddress;
+    }
+
     public static async Task<RedeliverApp> StartNewAsync(
         string postgres = PostgresServer.Unreachable, bool isBehindProxy = false, string allowedSubjects = "") =>
         new(

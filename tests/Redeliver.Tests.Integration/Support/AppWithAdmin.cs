@@ -27,6 +27,7 @@ public class AppWithAdmin : IAsyncLifetime
     {
         Postgres = await PostgresDatabase.CreateAsync();
         App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString, allowedSubjects: AllowedSubjects);
+        Prepare(App);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
@@ -60,6 +61,11 @@ public class AppWithAdmin : IAsyncLifetime
     {
         await App.DisposeAsync();
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Runs before anything uses the app, and so before it starts.</summary>
+    protected virtual void Prepare(RedeliverApp app)
+    {
     }
 
     /// <summary>

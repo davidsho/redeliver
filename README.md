@@ -282,6 +282,8 @@ The tests start their own servers in containers, NATS 2.15 and PostgreSQL 19 unl
 NATS_VERSION=2.14 POSTGRES_VERSION=16 ./verify.sh
 ```
 
+A few of them use the page in Chromium, which the first run downloads. When one fails, it saves a screenshot and prints where. In CI, you can download it from the run.
+
 To change the database, change `RedeliverDbContext` and add a migration. The app applies it when it next starts. The settings only need to look valid, because this doesn't contact either server:
 
 ```bash
