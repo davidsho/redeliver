@@ -22,13 +22,20 @@ public sealed class ConnectionCheck(
     private readonly ServerLog _log = new("NATS", clock, logger);
 
     private Task<ConnectionStatus>? _check;
-    private volatile bool _wasReached;
+    private volatile bool _wasAnswering;
 
     /// <summary>
-    /// Whether NATS answered the last check, with or without JetStream. If not, this logs it, and nothing else needs to
-    /// log what fails because of it.
+    /// Whether NATS, and JetStream unless it is off, answered the last check. If not, this logs it, so nothing else
+    /// needs to log what fails because of it.
     /// </summary>
-    public bool WasReached => _wasReached;
+    public bool WasAnswering => _wasAnswering;
+
+    /// <summary>Asks again, for when something has just failed and the last check may not have noticed yet.</summary>
+    public async Task<bool> IsAnsweringAsync(CancellationToken cancellationToken)
+    {
+        await RunAsync(cancellationToken);
+        return _wasAnswering;
+    }
 
     public Task<ConnectionStatus> RunAsync(CancellationToken cancellationToken)
     {
@@ -86,14 +93,16 @@ public sealed class ConnectionCheck(
 
     private void Report(Exception? problem, ConnectionState state)
     {
-        _wasReached = state != ConnectionState.NotConnected;
+        // A cluster accepts connections before its JetStream answers. A server without JetStream says so when it connects.
+        _wasAnswering = state == ConnectionState.Connected
+            || (state == ConnectionState.JetStreamNotAvailable && nats.ServerInfo is { JetStreamAvailable: false });
         if (problem is null)
         {
             _log.ReportUsable();
         }
         else
         {
-            _log.ReportProblem(state.ToString(), problem, mayBeStarting: !_wasReached);
+            _log.ReportProblem(state.ToString(), problem, mayBeStarting: !_wasAnswering);
         }
     }
 }

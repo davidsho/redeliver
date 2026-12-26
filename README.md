@@ -108,6 +108,7 @@ Docker checks the container by itself, and `docker ps` shows it as healthy or un
 - **When it starts, Redeliver waits 30 seconds for NATS and PostgreSQL** before it logs that it can't reach one, and why. Until then, the log only says what it is waiting for.
 - **After that, it logs at once** when it loses either, and when it is connected again.
 - **To log every request too**, set `Logging__LogLevel__Microsoft.AspNetCore=Information` on Redeliver.
+- **To see each attempt to connect to NATS**, set `Logging__LogLevel__NATS=Debug`.
 - **Keep the default level at `Information` until there is an Admin.** Setting `Logging__LogLevel__Default` to `Warning` hides the setup code.
 
 ### Settings

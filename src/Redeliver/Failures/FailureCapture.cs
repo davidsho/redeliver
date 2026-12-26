@@ -36,13 +36,14 @@ public sealed partial class FailureCapture(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            var wasAnswering = natsCheck.WasAnswering;
             try
             {
-                await CaptureBatchAsync(stoppingToken);
+                await ReportAsync(await CaptureBatchAsync(stoppingToken), wasAnswering, stoppingToken);
             }
             catch (Exception problem) when (IsExpected(problem) && !stoppingToken.IsCancellationRequested)
             {
-                Report(problem);
+                await ReportAsync(problem, wasAnswering, stoppingToken);
                 await Task.Delay(TimeBetweenTries, stoppingToken);
             }
         }
@@ -52,7 +53,8 @@ public sealed partial class FailureCapture(
         problem is BlockedByStreamException or RefusedException || JetStreamErrors.IsFromNats(problem)
         || DatabaseCheck.IsFromPostgres(problem);
 
-    private async Task CaptureBatchAsync(CancellationToken cancellationToken)
+    /// <summary>Returns what went wrong if a message couldn't be read.</summary>
+    private async Task<Exception?> CaptureBatchAsync(CancellationToken cancellationToken)
     {
         var consumer = await announcements.PrepareAsync(cancellationToken);
         await using var context = await database.OpenAsync(cancellationToken);
@@ -64,7 +66,7 @@ public sealed partial class FailureCapture(
             problem = await TryCaptureAsync(context, message, cancellationToken) ?? problem;
         }
 
-        Report(problem);
+        return problem;
     }
 
     /// <summary>
@@ -129,7 +131,8 @@ public sealed partial class FailureCapture(
     /// <summary>PostgreSQL can't store this character in text, and a service can put it in a reason.</summary>
     private static string? WithoutNulls(string? text) => text?.Replace('\0', '\uFFFD');
 
-    private void Report(Exception? problem)
+    /// <summary>Takes whether NATS was answering before the attempt, because it may have returned since.</summary>
+    private async Task ReportAsync(Exception? problem, bool wasAnswering, CancellationToken cancellationToken)
     {
         _status = problem switch
         {
@@ -137,9 +140,10 @@ public sealed partial class FailureCapture(
             BlockedByStreamException blocked => new CaptureStatus(CaptureState.BlockedByStream, blocked.Stream),
             _ => new CaptureStatus(CaptureState.NotRunning)
         };
-        // The checks log why NATS can't be reached or the database can't be used.
-        var isLoggedAlready = problem is RefusedException || !natsCheck.WasReached;
-        if (_latestProblem.IsNew(isLoggedAlready ? null : problem?.Message))
+        // Otherwise the checks log why NATS doesn't answer or the database can't be used.
+        var isWorthLogging = problem is not (null or RefusedException)
+            && wasAnswering && await natsCheck.IsAnsweringAsync(cancellationToken);
+        if (_latestProblem.IsNew(isWorthLogging ? problem!.Message : null))
         {
             LogProblem(problem!);
         }

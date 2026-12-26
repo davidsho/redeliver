@@ -4,8 +4,8 @@ namespace Redeliver;
 
 /// <summary>
 /// Gives the NATS client a log. The client logs an error each time it can't connect, about once a second, and tells
-/// nobody else why. So this keeps the reason for <see cref="ConnectionCheck"/> to log once, and passes on what the
-/// client logs about connecting only at the Debug level.
+/// nobody else why. So this keeps the reason for <see cref="ConnectionCheck"/> to log once, and passes on each
+/// attempt only at the Debug level.
 /// </summary>
 public sealed class NatsClientLog(ILoggerFactory loggers) : ILoggerFactory
 {
@@ -37,13 +37,16 @@ public sealed class NatsClientLog(ILoggerFactory loggers) : ILoggerFactory
             Func<TState, Exception?, string> formatter)
         {
             var isAboutConnecting = eventId == NatsLogEvents.Connection || eventId == NatsLogEvents.Security;
+            // The client repeats what it logs about security as the reason why it couldn't connect.
+            var isAttempt = isAboutConnecting
+                && (exception is not null || eventId == NatsLogEvents.Security || logLevel <= LogLevel.Information);
             if (isAboutConnecting && exception is not null)
             {
                 // With what the client says about it, which names the server.
                 log._connectProblem = new NatsException(formatter(state, exception), exception);
             }
 
-            var level = isAboutConnecting && logLevel > LogLevel.Debug ? LogLevel.Debug : logLevel;
+            var level = isAttempt && logLevel > LogLevel.Debug ? LogLevel.Debug : logLevel;
             logger.Log(level, eventId, state, exception, formatter);
         }
     }

@@ -52,6 +52,28 @@ public sealed class LogTests
             .ShouldContain("Failed to connect to 127.0.0.1:1");
     }
 
+    /// <summary>A cluster accepts connections before its servers have agreed on which of them leads JetStream.</summary>
+    [Fact]
+    public async Task A_cluster_whose_JetStream_is_not_ready_yet_is_only_a_problem_after_30_seconds()
+    {
+        const string withoutTheOtherServers =
+            """
+            server_name: first
+            jetstream: enabled
+            cluster { name: test, listen: "127.0.0.1:6222", routes: ["nats://127.0.0.1:1", "nats://127.0.0.1:2"] }
+            """;
+        await using var app = new RedeliverApp(await NatsServer.StartNewWithConfigAsync(withoutTheOtherServers));
+        (await app.WaitForConnectionStateAsync("jetStreamNotAvailable")).State.ShouldBe("jetStreamNotAvailable");
+        await app.WaitForLogAsync(NatsCategory, entry => entry.Message == "Waiting for NATS");
+        // Long enough for everything that uses NATS to have failed.
+        await Task.Delay(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
+        Problems(app).ShouldBeEmpty();
+
+        app.Clock.Advance(RedeliverApp.TimeForServersToStart);
+
+        await app.WaitForLogAsync(NatsCategory, entry => entry.Level == LogLevel.Warning);
+    }
+
     [Fact]
     public async Task A_server_that_is_lost_is_logged_at_once_and_so_is_its_return()
     {
@@ -60,6 +82,8 @@ public sealed class LogTests
         // Reading the log starts the app without sending it a request, and nothing here sends one.
         await app.WaitForLogAsync(NatsCategory, IsConnected);
         await app.WaitForLogAsync(PostgresCategory, IsConnected);
+        // By then it has prepared the database, which would otherwise log that it was interrupted.
+        await app.ReadSetupCodeAsync();
 
         await app.Nats.StopAsync();
         await postgres.StopAsync();
@@ -71,6 +95,11 @@ public sealed class LogTests
         await postgres.StartAsync();
         await app.WaitForLogAsync(NatsCategory, _ => app.Log.Count(IsNatsConnected) == 2);
         await app.WaitForLogAsync(PostgresCategory, _ => app.Log.Count(IsPostgresConnected) == 2);
+
+        // The NATS client can add one that repeats what NATS said as it stopped.
+        app.Log.Where(entry => entry.Level >= LogLevel.Warning && entry.Category!.StartsWith("Redeliver", StringComparison.Ordinal))
+            .Select(entry => entry.Category).Distinct()
+            .ShouldBe([NatsCategory, PostgresCategory], ignoreOrder: true, "nothing else should log the same losses");
 
         static bool IsProblem(FakeLogRecord entry) => entry.Level == LogLevel.Warning && entry.Exception is not null;
         static bool IsConnected(FakeLogRecord entry) => entry.Message.StartsWith("Connected to", StringComparison.Ordinal);
