@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, browse the messages in any stream, manage users and their roles, read who did what in the audit log, and see whether it can reach NATS and its database. You can't yet edit or publish messages, keep a copy of a stream or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, and see whether it can reach NATS and its database. You can't yet edit or publish messages or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -98,16 +98,39 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `POSTGRES_CONNECTION_STRING` | Yes | Your database, such as `Host=db.example.com;Database=redeliver;Username=redeliver;Password=...` |
 | `FAILURE_RETENTION_DAYS` | No | How many days failures are kept, 30 if not set |
 | `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
+| `COPY_STREAMS` | No | The work-queue and interest streams to [keep a copy](#keep-a-copy-of-a-stream) of, separated by commas, such as `ORDERS,PAYMENTS`. None if not set |
+| `COPY_RETENTION_HOURS` | No | How many hours after a message was published its copy is kept, 24 if not set |
+| `COPY_MAX_MB` | No | The most space each copy may use, in megabytes, 1024 if not set |
 
 ### Which failures it captures
 
 A message is listed when it reaches its consumer's delivery limit (`MaxDeliver`), or when a service terminates it. Redeliver learns this from announcements that NATS makes in each account, and holds them in a stream it creates, `REDELIVER_FAILURES`, until they are saved in its database. So failures that happen while Redeliver is down appear when it returns, but not those from before its first start.
 
 - **Each failure keeps a copy of its message**, so it survives the original being removed.
-- **Work-queue and interest streams** remove a message as soon as it is terminated, before Redeliver can copy it. The failure is still listed, as "message no longer available".
+- **Work-queue and interest streams** remove a message as soon as it is terminated, before Redeliver can copy it. The failure is still listed, as "message no longer available". To read and replay these too, [keep a copy](#keep-a-copy-of-a-stream) of the stream.
 - **A rejected message can appear late.** When a service rejects a message (NAK) on its final attempt, NATS announces the failure only when the consumer next asks for messages.
 - **Only one stream can record these announcements.** If you already have one, Redeliver names it on the page and doesn't capture failures until it is removed.
 - **On a NATS cluster**, `REDELIVER_FAILURES` starts with one replica. Raise it with the NATS command line, and Redeliver keeps your change.
+
+### Keep a copy of a stream
+
+Work-queue and interest streams remove a message as soon as a service terminates it. If you name such a stream in `COPY_STREAMS`, Redeliver copies its messages as they arrive, so that a terminated one can still be read and replayed. It is off for every stream unless you name it.
+
+**It affects the stream it copies**, so read this before you turn it on. We [tested it](docs/keep-a-copy.md) on a single server, not on a cluster.
+
+- **It uses storage in NATS.** Each copy is a stream called `REDELIVER_COPY_` and the name of yours. It holds every message, not only those that fail, for 24 hours or until it reaches 1024 MB. When it is full, it drops the oldest.
+- **The time counts from when a message was published**, not from when it failed. If a message can wait or be retried for longer than that, raise `COPY_RETENTION_HOURS`. The same goes if Redeliver may be down for longer.
+- **It adds a consumer to your stream**, called `JS_MIRROR_` and some letters. NATS creates it to fill the copy. On NATS 2.14 it counts towards the stream's `max_consumers`.
+- **Your stream keeps handled messages for longer**: up to about 1,000 while messages keep arriving, and all of them if the copy stops. They count towards the storage that the stream uses.
+- **Your services may get some messages twice.** That happens if a consumer is deleted and created again, or if NATS is killed, while the stream still holds messages they have handled.
+- **A copy can miss messages** for up to about 20 seconds if someone deletes its consumer, and for a moment after you turn it on. NATS doesn't report it.
+
+The **Streams** section shows, for each copy, how many messages it is behind, how much space it uses and how many messages your stream may be keeping for it. If a stream can't be copied, it says why, and everything else works as usual. Redeliver doesn't copy:
+
+- **a stream with a limit on its messages or size** (`max_msgs`, `max_bytes` or `max_msgs_per_subject`). Handled messages could fill it, and it would then refuse new messages, or drop ones that your services haven't handled yet.
+- **a stream with limits retention**, because it keeps terminated messages itself.
+
+**To stop copying a stream**, take its name out of `COPY_STREAMS` and restart Redeliver. It deletes the copy, and NATS removes the consumer. First it saves the failures that need the copy, and waits up to a minute for your stream to hold nothing for it. If a work-queue stream is too busy for that, up to about 1,000 handled messages can stay in it until NATS restarts, or more if the copy was behind. The page says how many. Do this before you uninstall Redeliver too, or the copies stay.
 
 ### Find and read a failed message
 
@@ -160,7 +183,7 @@ Choose a stream, then switch the middle section from **Failures** to **Messages*
 - **Jump to** a sequence or a time to see the messages around it. If that message was deleted, you see the next one that exists.
 - **New messages don't appear by themselves.** Choose **Newest** to see them.
 - **Browsing changes nothing** in the stream or its consumers. Redeliver reads each message by its sequence, without a consumer.
-- **Redeliver's own stream**, `REDELIVER_FAILURES`, can't be browsed.
+- **Redeliver's own streams**, `REDELIVER_FAILURES` and those that start with `REDELIVER_COPY_`, can't be browsed.
 
 ### Manage users
 
@@ -201,6 +224,7 @@ If you limit what Redeliver's NATS user may do, allow at least:
 | Allow | Subjects |
 |---|---|
 | Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.LIST`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.LIST.*`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
+| Publish, to copy ORDERS | `$JS.API.STREAM.CREATE.REDELIVER_COPY_ORDERS`, `$JS.API.STREAM.UPDATE.REDELIVER_COPY_ORDERS`, `$JS.API.STREAM.DELETE.REDELIVER_COPY_ORDERS`. The same for each other stream in `COPY_STREAMS`. Keep them until Redeliver has deleted the copy |
 | Publish, to replay | The subjects of the messages you want to replay, such as `orders.>`. Without this, NATS drops a replay, and Redeliver can only say that it wasn't confirmed |
 | Subscribe | `_INBOX.>` |
 

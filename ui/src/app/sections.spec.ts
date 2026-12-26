@@ -87,6 +87,7 @@ describe('Sections', () => {
     await open('/failures?stream=ORDERS');
     await page.answerList([FAILURE]);
     await page.answerCounts([]);
+    await page.answerCopies([]);
     const list = page.section('failures').querySelector('ul');
 
     await page.click('orders.eu.paid');

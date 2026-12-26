@@ -3,6 +3,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { describePlace } from './address';
 import { AllStreams } from './all-streams';
+import { Copies } from './copies';
 import { CurrentView } from './current-view';
 import { OpenCounts } from './open-counts';
 import { SectionPanel } from './section-panel';
@@ -14,7 +15,7 @@ import { TypedText } from './typed-text';
  */
 @Component({
   selector: 'app-stream-list',
-  imports: [NgTemplateOutlet, RouterLink, SectionPanel, TypedText],
+  imports: [Copies, NgTemplateOutlet, RouterLink, SectionPanel, TypedText],
   providers: [AllStreams, OpenCounts],
   styleUrl: './stream-list.css',
   templateUrl: './stream-list.html',

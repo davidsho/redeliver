@@ -24,6 +24,13 @@ public abstract class CopyTest : FailureCaptureTest
     protected Task StartAppWithCopiesAsync(string streams = "ORDERS", string hours = "", string megabytes = "") =>
         StartAppAsync(copies: new CopyVariables(streams, hours, megabytes));
 
+    protected async Task RestartWithCopiesAsync(string megabytes)
+    {
+        await StopAppAsync();
+        await StartAppWithCopiesAsync(megabytes: megabytes);
+        await WaitUntilCopyingAsync();
+    }
+
     protected async Task<IReadOnlyList<ReportedCopy>> ReadCopiesAsync()
     {
         var answer = await Browser!.SendAsync(HttpMethod.Get, "/api/copies");

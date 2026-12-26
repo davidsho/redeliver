@@ -211,6 +211,11 @@ export class SignedInPage {
     await this.wait();
   }
 
+  async answerCopies(copies: object[]): Promise<void> {
+    this.http.expectOne('/api/copies').flush(copies);
+    await this.wait();
+  }
+
   messagesRequest(stream = 'ORDERS'): TestRequest {
     return this.http.expectOne((sent) => sent.url === `/api/streams/${stream}/messages`);
   }
