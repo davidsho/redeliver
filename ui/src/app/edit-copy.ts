@@ -1,5 +1,4 @@
 import {
-  afterNextRender,
   Component,
   computed,
   DestroyRef,
@@ -12,10 +11,11 @@ import {
 } from '@angular/core';
 import { finalize } from 'rxjs';
 import { Failure } from './failure';
+import { keepFocus } from './keep-focus';
 import { OpenedFailure } from './opened-failure';
 import { Receivers } from './receivers';
-import { MILLISECONDS_TO_SEND, Stored } from './replay';
 import { Requests } from './requests';
+import { MILLISECONDS_TO_SEND, SendResult, Stored } from './send-result';
 
 /** The message to edit, as the server would send it if nothing were changed. */
 interface Draft {
@@ -43,7 +43,7 @@ const NO_ANSWER =
 /** Lets the user change a copy of the open message and send it, after showing who would receive it. */
 @Component({
   selector: 'app-edit-copy',
-  imports: [Receivers],
+  imports: [Receivers, SendResult],
   styleUrl: './edit-copy.css',
   templateUrl: './edit-copy.html',
 })
@@ -82,8 +82,8 @@ export class EditCopy {
   private readonly isBodyEdited = computed(
     () => this.body() !== withFieldLineEnds(this.originalBody()),
   );
-  /** A text field can't keep these apart. */
-  protected readonly hasMixedLineEnds = computed(
+  /** A text field turns every line end into a line feed. */
+  protected readonly losesLineEnds = computed(
     () => this.originalBody().includes('\r') && !hasOnlyCrLf(this.originalBody()),
   );
   private readonly wasJson = computed(() => isJson(this.originalBody()));
@@ -192,16 +192,8 @@ export class EditCopy {
     };
   }
 
-  /** The button that had the focus is gone, so moves it to what took its place, unless the user went elsewhere. */
   private keepFocus(): void {
-    afterNextRender(
-      () => {
-        if (document.activeElement === document.body) {
-          (this.heading() ?? this.start())?.nativeElement.focus();
-        }
-      },
-      { injector: this.injector },
-    );
+    keepFocus(() => this.heading() ?? this.start(), this.injector);
   }
 }
 

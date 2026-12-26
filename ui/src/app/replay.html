@@ -29,18 +29,9 @@
     {{ status === 'replayed' ? 'Replay again' : 'Replay' }}
   </button>
 }
-<div class="result" role="status">
-  @if (stored(); as stored) {
-    <p class="good">Stored in {{ stored.stream }} at sequence {{ stored.sequence }}</p>
-    @if (!stored.isRecorded) {
-      <p>
-        Redeliver couldn't save this, so the failure doesn't show that it was replayed. Don't replay
-        it again.
-      </p>
-    }
-  }
-  @if (problem()) {
-    <p class="bad">The replay wasn't confirmed</p>
-    <p>{{ problem() }}</p>
-  }
-</div>
+<app-send-result
+  [stored]="stored()"
+  notRecorded="Redeliver couldn't save this, so the failure doesn't show that it was replayed. Don't replay it again."
+  [problem]="problem()"
+  problemTitle="The replay wasn't confirmed"
+/>

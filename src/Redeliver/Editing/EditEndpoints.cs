@@ -37,7 +37,7 @@ public static class EditEndpoints
     private static async Task<IReadOnlyList<Receiver>> FindReceiversAsync(
         string subject, AllowedSubjects allowed, ReceiverFinder receivers, CancellationToken cancellationToken)
     {
-        AllowedSubjects.ValidateSubject(subject);
+        AllowedSubjects.ValidateSyntax(subject);
         allowed.ValidateAllowed(subject);
         return await receivers.FindAsync(subject, cancellationToken);
     }

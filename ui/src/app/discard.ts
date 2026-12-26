@@ -1,5 +1,4 @@
 import {
-  afterNextRender,
   Component,
   DestroyRef,
   ElementRef,
@@ -11,6 +10,7 @@ import {
 } from '@angular/core';
 import { finalize } from 'rxjs';
 import { Failure } from './failure';
+import { keepFocus } from './keep-focus';
 import { OpenedFailure } from './opened-failure';
 import { Requests } from './requests';
 
@@ -80,15 +80,7 @@ export class Discard {
       .subscribe(() => this.isAsking.set(false));
   }
 
-  /** The button that had the focus is gone, so moves it to what took its place, unless the user went elsewhere. */
   private keepFocus(): void {
-    afterNextRender(
-      () => {
-        if (document.activeElement === document.body) {
-          (this.reason() ?? this.start())?.nativeElement.focus();
-        }
-      },
-      { injector: this.injector },
-    );
+    keepFocus(() => this.reason() ?? this.start(), this.injector);
   }
 }

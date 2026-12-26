@@ -6,18 +6,18 @@
 
 form,
 section,
-.result {
+app-send-result {
   width: 100%;
 }
 
 /* Above the form, which can be taller than the window. */
-.result:has(.bad) {
+.failed {
   order: -1;
   margin-bottom: 8px;
 }
 
 /* More than a button needs a line of its own. */
-:host:has(p) {
+:host:has(p, .filled) {
   flex-basis: 100%;
 }
 
@@ -79,14 +79,4 @@ textarea {
 
 .main:disabled {
   background: var(--side);
-}
-
-.good {
-  color: var(--good);
-  font-weight: 600;
-}
-
-.result p {
-  margin: 8px 0 0;
-  overflow-wrap: anywhere;
 }

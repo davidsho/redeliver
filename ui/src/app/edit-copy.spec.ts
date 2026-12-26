@@ -235,6 +235,60 @@ describe('EditCopy', () => {
     expect(page.field('edit-subject').value).toBe('orders.eu.new');
   });
 
+  it('ignores the keys that open another message while a copy is being edited', async () => {
+    const older = { ...FAILURE, id: 9, announcedAt: '2026-12-24T07:00:00Z' };
+    page = await SignedInPage.open('/failures/7', (time) => vi.advanceTimersByTimeAsync(time), {
+      role: 'publisher',
+    });
+    await page.answerList([FAILURE, older]);
+    await page.answerFailure(FAILURE, CONTENT);
+    await edit();
+    await type('edit-body', '{"a": 2}');
+
+    await page.press('j', document.activeElement!);
+    await page.press('j');
+    expect(page.field('edit-body').value).toBe('{"a": 2}');
+    await review();
+    await page.press('j', document.activeElement!);
+    expect(text()).toContain('Send this copy');
+
+    await page.click('Back to editing');
+    await page.click('Cancel');
+    await page.press('j');
+    page.http.expectOne('/api/failures/9');
+  });
+
+  it('cannot send to a subject that is refused or that no stream stores', async () => {
+    await openFailure();
+    await edit();
+    await page.click('Review');
+    await fail(
+      page.http.expectOne('/api/receivers?subject=orders.eu.paid'),
+      403,
+      "ALLOWED_SUBJECTS doesn't allow it.",
+    );
+    expect(text()).toContain("ALLOWED_SUBJECTS doesn't allow it.");
+    expect(text()).not.toContain('every consumer of this subject');
+    expect(page.control('Send now')).toHaveProperty('disabled', true);
+
+    await page.click('Back to editing');
+    await page.click('Review');
+    page.http.expectOne('/api/receivers?subject=orders.eu.paid').flush([]);
+    await page.wait();
+    expect(text()).toContain('No stream stores this subject');
+    expect(page.control('Send now')).toHaveProperty('disabled', true);
+  });
+
+  it('can send when the receivers cannot be worked out, after saying so', async () => {
+    await openFailure();
+    await edit();
+    await page.click('Review');
+    await fail(page.http.expectOne('/api/receivers?subject=orders.eu.paid'), 503, 'Try again.');
+
+    expect(text()).toContain('Try again.');
+    expect(page.control('Send now')).toHaveProperty('disabled', false);
+  });
+
   it('says that an administrator must set the allowed subjects, and offers nothing to send', async () => {
     await openFailure();
     await edit({ ...DRAFT, allowedSubjects: [] });

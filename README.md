@@ -146,7 +146,7 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 - **A subject filter accepts NATS wildcards**, such as `orders.*.created` and `orders.>`. It leaves out failures whose message is no longer available, because their subject isn't known.
 - **Until** isn't included: until 10:00 ends just before 10:00.
 - **New failures don't move the list.** A button such as **Show 3 new** adds them.
-- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list.
+- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list. The keys do nothing while you edit a copy, so that you don't lose it.
 - **The page shows at most the first 1 MB of a body**, and you can download all of it.
 
 ### See who would receive a message
@@ -174,7 +174,7 @@ A Publisher or Admin can choose **Edit and send** above a failure's message, or 
 
 - **An administrator must first allow subjects**, with `ALLOWED_SUBJECTS`. Until then, nothing can be sent. The page shows the list, but only the configuration can change it.
 - **Some subjects are always refused**, even if the list allows them: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own streams. If no stream stores the subject, nothing is sent either.
-- **What you don't change is sent byte for byte.** A body that isn't UTF-8 text, or is over 1 MB, can't be edited, but you can send it with another subject or other headers.
+- **What you don't change is sent byte for byte.** A body that isn't UTF-8 text, holds control characters or is over 1 MB can't be edited, but you can send it with another subject or other headers.
 - **Headers that start with `Nats-`** get an `Original-` prefix, as in a replay. You can't add one that starts with `Nats-`, because NATS would act on it.
 - **The page warns you** if the message was JSON and your version isn't valid JSON. You can still send it.
 - **Success means JetStream confirmed it**, and the page shows the new stream and sequence. Otherwise it says why, and keeps what you typed.

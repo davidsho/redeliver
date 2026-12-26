@@ -23,7 +23,7 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
     /// this version.
     /// </summary>
     public async Task<SendResult> SendForFailureAsync(
-        AuditEntry attempt, int version, Func<Task<StoredReplay>> send, CancellationToken cancellationToken)
+        AuditEntry attempt, int version, Func<Task<StoredPlace>> send, CancellationToken cancellationToken)
     {
         var id = attempt.FailureId!.Value;
         if (!_sending.TryAdd(id, true))
@@ -45,7 +45,7 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
 
     /// <summary>Sends a message that isn't for a failure.</summary>
     public async Task<SendResult> SendAsync(
-        AuditEntry attempt, Func<Task<StoredReplay>> send, CancellationToken cancellationToken)
+        AuditEntry attempt, Func<Task<StoredPlace>> send, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
         context.Add(attempt);
@@ -77,7 +77,7 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
             "Someone has replayed or changed this failure since you opened it. Nothing was sent this time.");
 
     private async Task<SendResult> SendAsync(
-        RedeliverDbContext context, AuditEntry attempt, Func<Task<StoredReplay>> send)
+        RedeliverDbContext context, AuditEntry attempt, Func<Task<StoredPlace>> send)
     {
         try
         {
@@ -86,7 +86,7 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
             attempt.Detail = $"Stored in {stored.Stream} at sequence {stored.Sequence}";
             return new SendResult(stored.Stream, stored.Sequence, await TrySaveResultAsync(context, attempt));
         }
-        catch (ReplayProblemException problem)
+        catch (SendProblemException problem)
         {
             attempt.Result = problem.Result;
             attempt.Detail = problem.Message;

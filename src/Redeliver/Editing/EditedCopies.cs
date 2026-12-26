@@ -12,7 +12,7 @@ public sealed class EditedCopies(
     FailureSettings settings,
     AccountStreams streams,
     AllowedSubjects allowed,
-    ReplaySender sender,
+    MessageSender sender,
     RecordedSends sends)
 {
     public async Task<Draft> StartFromFailureAsync(long id, CancellationToken cancellationToken) =>
@@ -75,7 +75,7 @@ public sealed class EditedCopies(
         }
     }
 
-    private async Task<StoredReplay> SendAsync(EditedCopy copy)
+    private async Task<StoredPlace> SendAsync(EditedCopy copy)
     {
         allowed.ValidateAllowed(copy.Subject);
         return await sender.SendAsync(copy.Subject, copy.BuildHeaders(), copy.Body);

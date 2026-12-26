@@ -7,7 +7,7 @@ using Redeliver.Streams;
 namespace Redeliver.Failures;
 
 /// <summary>Sends a replay or an edited copy, and finds out whether JetStream stored it.</summary>
-public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<ReplaySender> logger)
+public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<MessageSender> logger)
 {
     private static readonly TimeSpan TimeToFindStreams = TimeSpan.FromSeconds(3);
 
@@ -18,18 +18,18 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
     /// Returns where the message was stored. Takes no cancellation, because a user who closes the page part way would
     /// leave nobody knowing the result.
     /// </summary>
-    public async Task<StoredReplay> SendAsync(string subject, NatsHeaders? headers, byte[] body)
+    public async Task<StoredPlace> SendAsync(string subject, NatsHeaders? headers, byte[] body)
     {
-        ValidateSubject(subject);
+        ValidateNotReserved(subject);
         ValidateStreams(await FindStreamsAsync(subject));
 
         var answer = await PublishAsync(subject, headers, body);
         ValidateStored(answer);
-        return new StoredReplay(answer.Stream!, (long)answer.Seq);
+        return new StoredPlace(answer.Stream!, (long)answer.Seq);
     }
 
     /// <summary>A plain message to one of these can change key-value data, or streams themselves.</summary>
-    public static void ValidateSubject(string subject)
+    public static void ValidateNotReserved(string subject)
     {
         if (subject.StartsWith('$') || subject.StartsWith("_INBOX.", StringComparison.Ordinal))
         {
@@ -64,13 +64,13 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
         }
     }
 
-    private static ReplayProblemException NotAllowed(string reason) =>
+    private static SendProblemException NotAllowed(string reason) =>
         new(AuditResult.Refused, StatusCodes.Status403Forbidden, $"{reason}, so Redeliver sends no messages to it. Nothing was sent.");
 
-    private static ReplayProblemException NotStored(string reason) =>
+    private static SendProblemException NotStored(string reason) =>
         new(AuditResult.Failed, StatusCodes.Status422UnprocessableEntity, reason);
 
-    private static ReplayProblemException NotConfirmed() =>
+    private static SendProblemException NotConfirmed() =>
         new(
             AuditResult.Unconfirmed,
             StatusCodes.Status504GatewayTimeout,
@@ -96,7 +96,7 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
         catch (Exception problem) when (JetStreamErrors.IsFromNats(problem))
         {
             LogProblem(problem);
-            throw new ReplayProblemException(
+            throw new SendProblemException(
                 AuditResult.Failed,
                 StatusCodes.Status503ServiceUnavailable,
                 "NATS didn't say which stream stores this subject. Nothing was sent. Try again shortly.");
@@ -126,4 +126,4 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
     private partial void LogProblem(Exception problem);
 }
 
-public sealed record StoredReplay(string Stream, long Sequence);
+public sealed record StoredPlace(string Stream, long Sequence);

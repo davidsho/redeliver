@@ -25,7 +25,7 @@ public sealed record AllowedSubjects(IReadOnlyList<string> Filters)
     }
 
     /// <summary>Refuses what can't be the subject of a message, whatever the list says.</summary>
-    public static void ValidateSubject(string subject)
+    public static void ValidateSyntax(string subject)
     {
         var reason = subject switch
         {
@@ -44,13 +44,13 @@ public sealed record AllowedSubjects(IReadOnlyList<string> Filters)
 
     public void ValidateAllowed(string subject)
     {
-        ReplaySender.ValidateSubject(subject);
+        MessageSender.ValidateNotReserved(subject);
         if (!SubjectFilter.MatchesAny(Filters, subject))
         {
             var reason = Filters.Count == 0
                 ? $"An administrator must first set {Setting} to the subjects that messages may be sent to."
                 : $"{Setting} doesn't allow messages to {subject}.";
-            throw new ReplayProblemException(
+            throw new SendProblemException(
                 AuditResult.Refused, StatusCodes.Status403Forbidden, $"{reason} Nothing was sent.");
         }
     }

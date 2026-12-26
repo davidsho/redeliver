@@ -14,17 +14,26 @@ export class Requests {
 
   /**
    * If it fails, says why in `problem`, or that the session has ended, and completes without a value. The server
-   * doesn't count an automatic request as using the session, so that it can still end.
+   * doesn't count an automatic request as using the session, so that it can still end. Sets `isRefused` if trying
+   * again wouldn't help.
    */
   get<T>(
     url: string,
     problem: WritableSignal<string | undefined>,
-    { params, isAutomatic }: { params?: Record<string, string>; isAutomatic?: boolean } = {},
+    {
+      params,
+      isAutomatic,
+      isRefused,
+    }: {
+      params?: Record<string, string>;
+      isAutomatic?: boolean;
+      isRefused?: WritableSignal<boolean>;
+    } = {},
   ): Observable<T> {
     const headers: Record<string, string> = isAutomatic ? { 'Redeliver-Automatic': 'true' } : {};
     return this.http
       .get<T>(url, { params, headers, timeout: MILLISECONDS_TO_ANSWER })
-      .pipe(this.explain(problem, "Redeliver didn't answer as expected."));
+      .pipe(this.explain(problem, "Redeliver didn't answer as expected.", isRefused));
   }
 
   /** Does the same for a change. If the server gives no reason, the problem is `noAnswer`. */
@@ -40,8 +49,10 @@ export class Requests {
   private explain<T>(
     problem: WritableSignal<string | undefined>,
     noAnswer: string,
+    isRefused?: WritableSignal<boolean>,
   ): MonoTypeOperatorFunction<T> {
     return catchError((error: HttpErrorResponse) => {
+      isRefused?.set(error.status >= 400 && error.status < 500);
       if (error.status === 401) {
         this.sessionEnded.next();
       } else if (error.status === 403 && !error.error?.detail) {

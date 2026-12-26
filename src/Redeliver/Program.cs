@@ -59,7 +59,7 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<CopyUpkeep>());
     builder.Services.AddSingleton<OriginalMessages>();
     builder.Services.AddSingleton<ReceiverFinder>();
-    builder.Services.AddSingleton<ReplaySender>();
+    builder.Services.AddSingleton<MessageSender>();
     builder.Services.AddSingleton<RecordedSends>();
     builder.Services.AddSingleton<Replays>();
     builder.Services.AddSingleton<EditedCopies>();

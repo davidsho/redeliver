@@ -4,7 +4,7 @@ namespace Redeliver.Failures;
 
 /// <summary>Replays failures, each at most once for what its user saw.</summary>
 public sealed class Replays(
-    UsableDatabase database, FailureSettings settings, ReplaySender sender, RecordedSends sends)
+    UsableDatabase database, FailureSettings settings, MessageSender sender, RecordedSends sends)
 {
     public async Task<SendResult> ReplayAsync(
         long id, int version, string username, CancellationToken cancellationToken)
@@ -21,9 +21,9 @@ public sealed class Replays(
         };
         return await sends.SendForFailureAsync(attempt, version, SendAsync, cancellationToken);
 
-        async Task<StoredReplay> SendAsync() =>
+        async Task<StoredPlace> SendAsync() =>
             await sender.SendAsync(
-                subject, ReplayHeaders.Build(ReplayHeaders.Read(failure.Headers)), failure.Body ?? []);
+                subject, SentHeaders.Build(SentHeaders.Read(failure.Headers)), failure.Body ?? []);
     }
 }
 

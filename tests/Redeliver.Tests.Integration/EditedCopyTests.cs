@@ -239,7 +239,7 @@ public sealed class EditedCopyTests(AppThatAllowsSending fixture) : IClassFixtur
     {
         var id = await fixture.AddFailureAsync("unknown", "edit.unknown.a", headers: Raw("Tag: 1"));
 
-        foreach (var edit in new object[] { new { original = 1 }, new { original = -1 }, new { name = "New" }, new { } })
+        foreach (var edit in new object?[] { null, new { original = 1 }, new { original = -1 }, new { name = "New" }, new { } })
         {
             (await Form.SendFromFailureAsync(id, new { subject = "edit.unknown.a", headers = new[] { edit } }))
                 .Status.ShouldBe(HttpStatusCode.BadRequest);

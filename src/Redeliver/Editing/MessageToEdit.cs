@@ -13,15 +13,20 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
     public Draft ToDraft(AllowedSubjects allowed) =>
         new(
             Subject,
-            ReplayHeaders.Read(Headers).Select(header => new DraftHeader(ToText(header.Name), ToText(header.Value ?? ""))),
+            SentHeaders.Read(Headers).Select(header => new DraftHeader(DecodeUtf8(header.Name), DecodeUtf8(header.Value ?? ""))),
             new DraftBody(Body.Length, MessageBody.ReadEditable(Body)),
             allowed.Filters);
 
     /// <summary>Returns the message to send. What the user left alone keeps its bytes.</summary>
     public EditedCopy Apply(MessageEdit edit)
     {
-        AllowedSubjects.ValidateSubject(edit.Subject);
-        var originals = ReplayHeaders.Read(Headers);
+        AllowedSubjects.ValidateSyntax(edit.Subject);
+        if (edit.Headers.Any(header => header is null))
+        {
+            throw NotUnderstood();
+        }
+
+        var originals = SentHeaders.Read(Headers);
         return new EditedCopy(
             edit.Subject,
             [.. edit.Headers.Select(header => Apply(header, originals))],
@@ -36,23 +41,23 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
         var isUnchanged = edit.Name is null && edit.Value is null;
         return isUnchanged
             ? original
-            : new HeaderToSend(edit.Name ?? original.Name, edit.Value is null ? original.Value ?? "" : ToBytes(edit.Value));
+            : new HeaderToSend(edit.Name ?? original.Name, edit.Value is null ? original.Value ?? "" : EncodeUtf8(edit.Value));
     }
 
     private static void ValidateHeader(HeaderEdit edit, bool isNew, int originals)
     {
         if (isNew ? edit.Name is null || edit.Value is null : edit.Original < 0 || edit.Original >= originals)
         {
-            throw Refused("Redeliver didn't understand the headers.");
+            throw NotUnderstood();
         }
 
-        if (edit.Name is not null && !ReplayHeaders.IsPossibleName(edit.Name))
+        if (edit.Name is not null && !SentHeaders.IsPossibleName(edit.Name))
         {
             throw Refused(
                 $"\"{edit.Name}\" can't be the name of a header. Use letters, digits and punctuation, without spaces or colons.");
         }
 
-        if (edit.Name is not null && ReplayHeaders.IsActedOn(edit.Name))
+        if (edit.Name is not null && SentHeaders.IsActedOn(edit.Name))
         {
             throw Refused(
                 $"The header {edit.Name} can't be sent, because NATS acts on headers that start with Nats-. For example, it "
@@ -70,19 +75,25 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
             ? throw Refused("This body can't be edited, because it isn't text or is over 1 MB.")
             : Encoding.UTF8.GetBytes(text);
 
+    private static RefusedException NotUnderstood() => Refused("Redeliver didn't understand the headers.");
+
     private static RefusedException Refused(string reason) =>
         new(StatusCodes.Status400BadRequest, $"{reason} Nothing was sent.");
 
-    /// <summary>Services write headers in UTF-8. What isn't is shown with replacement characters.</summary>
-    private static string ToText(string header) => Encoding.UTF8.GetString(ReplayHeaders.Encoding.GetBytes(header));
+    /// <summary>
+    /// Returns what the form shows for a stored header, which has a character for every byte. Services write headers in
+    /// UTF-8. What isn't is shown with replacement characters.
+    /// </summary>
+    private static string DecodeUtf8(string stored) => Encoding.UTF8.GetString(SentHeaders.Encoding.GetBytes(stored));
 
-    private static string ToBytes(string text) => ReplayHeaders.Encoding.GetString(Encoding.UTF8.GetBytes(text));
+    /// <summary>Returns the UTF-8 bytes of what the user typed, as a string with a character for every byte.</summary>
+    private static string EncodeUtf8(string typed) => SentHeaders.Encoding.GetString(Encoding.UTF8.GetBytes(typed));
 }
 
 /// <summary>A message with the user's changes, ready to send.</summary>
 public sealed record EditedCopy(string Subject, IReadOnlyList<HeaderToSend> Headers, byte[] Body)
 {
-    public NatsHeaders? BuildHeaders() => ReplayHeaders.Build(Headers);
+    public NatsHeaders? BuildHeaders() => SentHeaders.Build(Headers);
 }
 
 /// <summary>What the form starts with, and the subjects that the copy may be sent to.</summary>

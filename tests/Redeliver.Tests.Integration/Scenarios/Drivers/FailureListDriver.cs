@@ -74,9 +74,13 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
             failure.Id, new { subject, headers = Array.Empty<object>(), body }, failure.Version);
     }
 
-    public void AssertCopyRefused() =>
-        (_copy ?? throw new InvalidOperationException("No earlier step in the scenario sent an edited copy."))
-            .Status.ShouldBe(HttpStatusCode.Forbidden, _copy.Body);
+    /// <summary>Checks the reason too, because someone without the role gets the same status.</summary>
+    public void AssertCopyRefused()
+    {
+        var copy = _copy ?? throw new InvalidOperationException("No earlier step in the scenario sent an edited copy.");
+        copy.Status.ShouldBe(HttpStatusCode.Forbidden, copy.Body);
+        copy.Detail.ShouldNotBeNull().ShouldContain("ALLOWED_SUBJECTS");
+    }
 
     public async Task DiscardAsOperatorAsync(string? reason = null)
     {

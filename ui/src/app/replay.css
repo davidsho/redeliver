@@ -3,7 +3,7 @@
 }
 
 /* More than a button needs a line of its own. */
-:host:has(p) {
+:host:has(p, .filled) {
   flex-basis: 100%;
 }
 
@@ -25,14 +25,4 @@ h4 {
 
 .main:disabled {
   background: var(--side);
-}
-
-.good {
-  color: var(--good);
-  font-weight: 600;
-}
-
-.result p {
-  margin: 8px 0 0;
-  overflow-wrap: anywhere;
 }

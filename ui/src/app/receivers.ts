@@ -25,13 +25,18 @@ export class Receivers {
   /** Whether it shows them, or why it can't. */
   readonly isAnswered = computed(() => (this.receivers() ?? this.problem()) !== undefined);
 
+  private readonly isRefused = signal(false);
+  /** Whether Redeliver would refuse to send the message, or no stream would store it. */
+  readonly willBeRefused = computed(() => this.isRefused() || this.receivers()?.length === 0);
+
   constructor() {
     toObservable(this.url)
       .pipe(
         switchMap((url) => {
           this.receivers.set(undefined);
           this.problem.set(undefined);
-          return this.requests.get<Receiver[]>(url, this.problem);
+          this.isRefused.set(false);
+          return this.requests.get<Receiver[]>(url, this.problem, { isRefused: this.isRefused });
         }),
         takeUntilDestroyed(),
       )

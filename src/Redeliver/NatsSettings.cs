@@ -32,7 +32,7 @@ public sealed record NatsSettings(string Url, string? CredentialsFile)
                 // Otherwise the client gives up for good when NATS refuses it twice, even if NATS would accept it later.
                 IgnoreAuthErrorAbort = true,
                 // The default would replace every character outside ASCII with a question mark.
-                HeaderEncoding = ReplayHeaders.Encoding,
+                HeaderEncoding = SentHeaders.Encoding,
                 LoggerFactory = loggerFactory
             });
         }

@@ -7,10 +7,10 @@ using NATS.Client.Core;
 namespace Redeliver.Failures;
 
 /// <summary>
-/// The headers to send with a replay or an edited copy. NATS acts on those that start with "Nats-", such as by dropping a message whose
-/// ID it has seen, so they are renamed. All others stay as they were.
+/// The headers to send with a replay or an edited copy. NATS acts on those that start with "Nats-", such as by
+/// dropping a message whose ID it has seen, so they are renamed. All others stay as they were.
 /// </summary>
-public static class ReplayHeaders
+public static class SentHeaders
 {
     /// <summary>Has a character for every byte, so that values in any encoding are sent as they were.</summary>
     public static readonly Encoding Encoding = Encoding.Latin1;
@@ -69,7 +69,7 @@ public static class ReplayHeaders
         var wrong = lines.FirstOrDefault(line => line.Value is null || !IsPossibleName(line.Name));
         if (wrong is not null)
         {
-            throw new ReplayProblemException(
+            throw new SendProblemException(
                 AuditResult.Failed,
                 StatusCodes.Status422UnprocessableEntity,
                 $"Nothing was sent, because Redeliver can't send the header \"{wrong.Name}\" unchanged.");
@@ -78,7 +78,7 @@ public static class ReplayHeaders
 }
 
 /// <summary>
-/// Has a character for every byte, as <see cref="ReplayHeaders.Encoding"/> does. The value is null if the stored line had
+/// Has a character for every byte, as <see cref="SentHeaders.Encoding"/> does. The value is null if the stored line had
 /// no colon.
 /// </summary>
 public sealed record HeaderToSend(string Name, string? Value);

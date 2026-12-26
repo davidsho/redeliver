@@ -13,7 +13,7 @@
       <button type="button" (click)="goTo('closed')">Close</button>
     </section>
   } @else if (step() === 'editing') {
-    <form aria-labelledby="edit-heading" (submit)="review($event)">
+    <form class="unsent" aria-labelledby="edit-heading" (submit)="review($event)">
       <h4 #heading id="edit-heading" tabindex="-1">Edit a copy of this message</h4>
       <label for="edit-subject">Subject</label>
       <input
@@ -78,9 +78,10 @@
           [value]="body()"
           (input)="body.set(bodyField.value)"
         ></textarea>
-        @if (hasMixedLineEnds()) {
+        @if (losesLineEnds()) {
           <p class="quiet">
-            This body mixes several kinds of line ends. If you edit it, they all become line feeds.
+            This form can't keep the line ends of this body. If you edit it, they all become line
+            feeds.
           </p>
         }
       }
@@ -95,7 +96,7 @@
       </div>
     </form>
   } @else {
-    <section aria-labelledby="edit-heading">
+    <section class="unsent" aria-labelledby="edit-heading">
       <h4 #heading id="edit-heading" tabindex="-1">Send this copy to {{ subject() }}?</h4>
       @let status = failure()?.status ?? 'open';
       @if (status !== 'open') {
@@ -107,15 +108,17 @@
         <p class="bad">The body isn't valid JSON. You can still send it.</p>
       }
       <app-receivers #receivers [url]="receiversUrl()" />
-      <p>
-        This sends the copy to every consumer listed. The original message stays in its stream if it
-        is still there.
-      </p>
+      @if (!receivers.willBeRefused()) {
+        <p>
+          This sends the copy to every consumer of this subject. The original message stays in its
+          stream if it is still there.
+        </p>
+      }
       <div class="actions">
         <button
           type="button"
           class="main"
-          [disabled]="isSending() || !receivers.isAnswered()"
+          [disabled]="isSending() || !receivers.isAnswered() || receivers.willBeRefused()"
           (click)="send()"
         >
           {{ isSending() ? 'Sending…' : 'Send now' }}
@@ -127,24 +130,14 @@
     </section>
   }
 }
-<div class="result" role="status">
-  @if (stored(); as stored) {
-    <p class="good">Stored in {{ stored.stream }} at sequence {{ stored.sequence }}</p>
-    @if (!stored.isRecorded) {
-      <p>
-        Redeliver couldn't save this, so
-        {{
-          failure() ? "the failure doesn't show it" : 'the audit log shows the result as unknown'
-        }}. Don't send it again.
-      </p>
-    }
-  }
-  @if (draftProblem()) {
-    <p class="bad">This message can't be edited</p>
-    <p>{{ draftProblem() }}</p>
-  }
-  @if (problem()) {
-    <p class="bad">The copy wasn't confirmed</p>
-    <p>{{ problem() }}</p>
-  }
-</div>
+<app-send-result
+  [class.failed]="draftProblem() || problem()"
+  [stored]="stored()"
+  [notRecorded]="
+    failure()
+      ? 'Redeliver couldn\'t save this, so the failure doesn\'t show it. Don\'t send it again.'
+      : 'Redeliver couldn\'t save this, so the audit log shows the result as unknown. Don\'t send it again.'
+  "
+  [problem]="draftProblem() ?? problem()"
+  [problemTitle]="draftProblem() ? 'This message can\'t be edited' : 'The copy wasn\'t confirmed'"
+/>
