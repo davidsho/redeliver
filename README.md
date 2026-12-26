@@ -101,6 +101,15 @@ Docker checks the container by itself, and `docker ps` shows it as healthy or un
 - **Docker's check needs Redeliver to listen on HTTP.** It follows `ASPNETCORE_HTTP_PORTS` and `ASPNETCORE_URLS` if you change them.
 - **If you set `AllowedHosts`**, include `127.0.0.1` for Docker's check, and give a Kubernetes probe a `Host` header with one of your hosts. Otherwise Redeliver refuses them.
 
+### Read the log
+
+`docker compose logs redeliver` shows Redeliver's log. It holds problems and a few milestones, such as the setup code, and nothing about requests that succeed.
+
+- **When it starts, Redeliver waits 30 seconds for NATS and PostgreSQL** before it logs that it can't reach one, and why. Until then, the log only says what it is waiting for.
+- **After that, it logs at once** when it loses either, and when it is connected again.
+- **To log every request too**, set `Logging__LogLevel__Microsoft.AspNetCore=Information` on Redeliver.
+- **Keep the default level at `Information` until there is an Admin.** Setting `Logging__LogLevel__Default` to `Warning` hides the setup code.
+
 ### Settings
 
 Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 or later** for its own data. Set these environment variables to use your own servers:
@@ -273,7 +282,7 @@ To run your own changes, this builds Redeliver from source and starts it next to
 docker compose up --build
 ```
 
-CI does the same, and checks that Redeliver connects to both and that Docker shows its health correctly.
+CI does the same, and checks that Redeliver connects to both without logging a problem, and that Docker shows its health correctly.
 
 The tests start their own servers in containers, NATS 2.15 and PostgreSQL 19 unless you choose others:
 

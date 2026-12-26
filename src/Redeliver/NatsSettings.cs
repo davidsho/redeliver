@@ -20,7 +20,7 @@ public sealed record NatsSettings(string Url, string? CredentialsFile)
     }
 
     /// <summary>Creates the connection, which first contacts NATS when it is used.</summary>
-    public NatsConnection CreateConnection(ILoggerFactory loggerFactory)
+    public NatsConnection CreateConnection(NatsClientLog log)
     {
         try
         {
@@ -33,7 +33,7 @@ public sealed record NatsSettings(string Url, string? CredentialsFile)
                 IgnoreAuthErrorAbort = true,
                 // The default would replace every character outside ASCII with a question mark.
                 HeaderEncoding = ReplayHeaders.Encoding,
-                LoggerFactory = loggerFactory
+                LoggerFactory = log
             });
         }
         catch (Exception problem) when (problem is UriFormatException or ArgumentException)

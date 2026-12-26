@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,13 +36,15 @@ try
     builder.Services.AddSingleton(FailureSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(CopySettings.Read(builder.Configuration));
     builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
+    builder.Services.AddSingleton<NatsClientLog>();
     builder.Services.AddSingleton(services =>
-        natsSettings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
+        natsSettings.CreateConnection(services.GetRequiredService<NatsClientLog>()));
     builder.Services.AddSingleton(services =>
         postgresSettings.CreateDataSource(services.GetRequiredService<ILoggerFactory>()));
     builder.Services.AddDbContextFactory<RedeliverDbContext>((services, options) =>
         options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
     builder.Services.AddSingleton<ConnectionCheck>();
+    builder.Services.AddHostedService<ConnectionWatch>();
     builder.Services.AddSingleton<DatabaseCheck>();
     builder.Services.AddHostedService<DatabasePreparation>();
     builder.Services.AddSingleton<UsableDatabase>();
@@ -70,8 +71,14 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
     builder.Services.AddHostedService<Expiry>();
     builder.Services.AddSingleton<AccountStreams>();
-    builder.Services.AddAuthentication(SessionAuthentication.SchemeName)
-        .AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, configureOptions: null);
+    // Not AddAuthentication, which also creates and stores keys to encrypt cookies with. Redeliver's cookie holds only a
+    // random token, so it has nothing to encrypt.
+    builder.Services.AddAuthenticationCore(options =>
+    {
+        options.DefaultScheme = SessionAuthentication.SchemeName;
+        options.AddScheme<SessionAuthentication>(SessionAuthentication.SchemeName, displayName: null);
+    });
+    builder.Services.AddWebEncoders();
     // A request that doesn't state who may send it needs a session.
     builder.Services.AddAuthorizationBuilder()
         .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());

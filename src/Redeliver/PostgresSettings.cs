@@ -17,10 +17,18 @@ public sealed record PostgresSettings(string ConnectionString)
     }
 
     /// <summary>Creates the source of connections, which first contacts PostgreSQL when it is used.</summary>
-    public NpgsqlDataSource CreateDataSource(ILoggerFactory loggerFactory) =>
-        new NpgsqlDataSourceBuilder(ConnectionString) { Name = "Redeliver" }
-            .UseLoggerFactory(loggerFactory)
-            .Build();
+    public NpgsqlDataSource CreateDataSource(ILoggerFactory loggerFactory)
+    {
+        var builder = new NpgsqlDataSourceBuilder(ConnectionString) { Name = "Redeliver" };
+        // By default Npgsql tries Kerberos encryption, whose library isn't in the image, and .NET then prints an error.
+        // Redeliver doesn't support Kerberos, but if someone requires it, connecting must fail, not go unencrypted.
+        if (builder.ConnectionStringBuilder.GssEncryptionMode == GssEncryptionMode.Prefer)
+        {
+            builder.ConnectionStringBuilder.GssEncryptionMode = GssEncryptionMode.Disable;
+        }
+
+        return builder.UseLoggerFactory(loggerFactory).Build();
+    }
 
     private static void Validate(string? connectionString)
     {

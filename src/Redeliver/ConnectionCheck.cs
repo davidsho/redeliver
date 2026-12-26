@@ -4,10 +4,12 @@ using NATS.Client.JetStream;
 namespace Redeliver;
 
 /// <summary>
-/// Asks NATS, each time, whether it and JetStream answer. The client's own view of the connection isn't enough: it
-/// takes minutes to notice a server that has frozen.
+/// Asks NATS whether it and JetStream answer. The client's own view of the connection isn't enough: it takes minutes to
+/// notice a server that has frozen. Callers that ask at the same time share one check, so that an older answer can't
+/// be logged after a newer one.
 /// </summary>
-public sealed partial class ConnectionCheck(NatsConnection nats, ILogger<ConnectionCheck> logger)
+public sealed class ConnectionCheck(
+    NatsConnection nats, NatsClientLog clientLog, TimeProvider clock, ILogger<ConnectionCheck> logger)
 {
     /// <summary>
     /// Short enough that two checks and the page's 3 seconds between requests fit in the 10 seconds the page has to
@@ -15,40 +17,65 @@ public sealed partial class ConnectionCheck(NatsConnection nats, ILogger<Connect
     /// </summary>
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(2);
 
+    private readonly Lock _lock = new();
     private readonly NatsJSContext _jetStream = new(nats);
+    private readonly ServerLog _log = new("NATS", clock, logger);
 
-    private string? _loggedProblem;
+    private Task<ConnectionStatus>? _check;
+    private volatile bool _wasReached;
 
-    public async Task<ConnectionStatus> RunAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether NATS answered the last check, with or without JetStream. If not, this logs it, and nothing else needs to
+    /// log what fails because of it.
+    /// </summary>
+    public bool WasReached => _wasReached;
+
+    public Task<ConnectionStatus> RunAsync(CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (_check is null or { IsCompleted: true })
+            {
+                _check = CheckAsync();
+            }
+
+            return _check.WaitAsync(cancellationToken);
+        }
+    }
+
+    private async Task<ConnectionStatus> CheckAsync()
     {
         var state = ConnectionState.NotConnected;
-        var problem = await FindProblemAsync(async token => await nats.PingAsync(token), cancellationToken);
+        var problem = await FindProblemAsync(async token => await nats.PingAsync(token));
         if (problem is null)
         {
-            problem = await FindProblemAsync(
-                async token => await _jetStream.GetAccountInfoAsync(token), cancellationToken);
+            clientLog.ClearConnectProblem();
+            problem = await FindProblemAsync(async token => await _jetStream.GetAccountInfoAsync(token));
             state = problem is null ? ConnectionState.Connected : ConnectionState.JetStreamNotAvailable;
         }
+        else if (problem is TimeoutException or { InnerException: null })
+        {
+            // It doesn't say why, but the client may have logged it.
+            problem = clientLog.ConnectProblem ?? problem;
+        }
 
-        LogIfChanged(problem, state);
+        Report(problem, state);
         return new ConnectionStatus(
             state,
             state == ConnectionState.NotConnected ? null : nats.ServerInfo?.Version);
     }
 
     /// <summary>Returns why NATS didn't answer, or null if it did.</summary>
-    private static async Task<Exception?> FindProblemAsync(Func<CancellationToken, Task> ask, CancellationToken cancellationToken)
+    private static async Task<Exception?> FindProblemAsync(Func<CancellationToken, Task> ask)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeToAnswer);
+        using var timeout = new CancellationTokenSource(TimeToAnswer);
         Exception? problem = null;
         try
         {
             await ask(timeout.Token);
         }
-        catch (Exception caught) when (caught is NatsException or OperationCanceledException)
+        catch (Exception caught) when (JetStreamErrors.IsFromNats(caught))
         {
-            cancellationToken.ThrowIfCancellationRequested();
             problem = caught is OperationCanceledException
                 ? new TimeoutException($"NATS didn't answer within {TimeToAnswer.TotalSeconds} seconds.", caught)
                 : caught;
@@ -57,18 +84,16 @@ public sealed partial class ConnectionCheck(NatsConnection nats, ILogger<Connect
         return problem;
     }
 
-    /// <summary>The page asks every few seconds, so a problem is logged when it starts or changes, not each time.</summary>
-    private void LogIfChanged(Exception? problem, ConnectionState state)
+    private void Report(Exception? problem, ConnectionState state)
     {
-        var description = problem is null ? null : $"{state}: {problem.Message}";
-        if (problem is not null && description != _loggedProblem)
+        _wasReached = state != ConnectionState.NotConnected;
+        if (problem is null)
         {
-            LogProblem(problem, state);
+            _log.ReportUsable();
         }
-
-        _loggedProblem = description;
+        else
+        {
+            _log.ReportProblem(state.ToString(), problem, mayBeStarting: !_wasReached);
+        }
     }
-
-    [LoggerMessage(LogLevel.Warning, "The connection check failed: {State}")]
-    private partial void LogProblem(Exception problem, ConnectionState state);
 }

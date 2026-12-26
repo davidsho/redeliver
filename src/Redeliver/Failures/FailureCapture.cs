@@ -13,6 +13,7 @@ public sealed partial class FailureCapture(
     PendingAnnouncements announcements,
     OriginalMessages originals,
     UsableDatabase database,
+    ConnectionCheck natsCheck,
     ILogger<FailureCapture> logger) : BackgroundService
 {
     private const int BatchSize = 100;
@@ -136,8 +137,9 @@ public sealed partial class FailureCapture(
             BlockedByStreamException blocked => new CaptureStatus(CaptureState.BlockedByStream, blocked.Stream),
             _ => new CaptureStatus(CaptureState.NotRunning)
         };
-        // DatabaseCheck has logged why the database can't be used.
-        if (_latestProblem.IsNew(problem is RefusedException ? null : problem?.Message))
+        // The checks log why NATS can't be reached or the database can't be used.
+        var isLoggedAlready = problem is RefusedException || !natsCheck.WasReached;
+        if (_latestProblem.IsNew(isLoggedAlready ? null : problem?.Message))
         {
             LogProblem(problem!);
         }

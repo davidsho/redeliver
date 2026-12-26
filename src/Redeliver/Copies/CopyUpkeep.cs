@@ -13,6 +13,7 @@ public sealed partial class CopyUpkeep(
     StreamCopies copies,
     CopyRemoval removal,
     CopySettings settings,
+    ConnectionCheck natsCheck,
     TimeProvider clock,
     ILogger<CopyUpkeep> logger) : BackgroundService
 {
@@ -86,10 +87,7 @@ public sealed partial class CopyUpkeep(
                 + $"and keeps trying. {FindReason(problem)}";
         }
 
-        if (_latestSearchProblem.IsNew(description))
-        {
-            LogProblem(description!);
-        }
+        LogIfNew(_latestSearchProblem, description);
 
         return unconfigured;
     }
@@ -219,9 +217,15 @@ public sealed partial class CopyUpkeep(
             _latestProblems.Add(status.Stream, latest);
         }
 
-        if (latest.IsNew(status.Problem))
+        LogIfNew(latest, status.Problem);
+    }
+
+    private void LogIfNew(LatestProblem latest, string? problem)
+    {
+        // ConnectionCheck logs why NATS can't be reached.
+        if (latest.IsNew(natsCheck.WasReached ? problem : null))
         {
-            LogProblem(status.Problem!);
+            LogProblem(problem!);
         }
     }
 
