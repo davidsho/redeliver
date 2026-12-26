@@ -1,5 +1,19 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+form,
+section,
+.result {
+  width: 100%;
+}
+
+/* Above the form, which can be taller than the window. */
+.result:has(.bad) {
+  order: -1;
+  margin-bottom: 8px;
 }
 
 /* More than a button needs a line of its own. */

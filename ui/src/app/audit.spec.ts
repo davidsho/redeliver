@@ -110,6 +110,18 @@ describe('Audit', () => {
     expect(rows()[1]).toContain('orders.eu.paid');
   });
 
+  it('links an edited copy to the message it came from', async () => {
+    await open();
+    await answer([
+      { ...SIGN_IN, action: 'sendEditedCopy', originalStream: 'ORDERS', originalSequence: 42 },
+    ]);
+
+    expect(rows()[0]).toContain('Send edited copy');
+    expect(page.control('Message 42 in ORDERS').getAttribute('href')).toBe(
+      '/messages/42?stream=ORDERS',
+    );
+  });
+
   it.each([
     ['unknown', 'Result unknown'],
     ['failed', 'Failed'],
