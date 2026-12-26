@@ -1,0 +1,37 @@
+@if (copies().length || problem()) {
+  <h3>Copies</h3>
+  @if (problem(); as problem) {
+    <p class="bad" role="status">This isn't up to date. {{ problem }}</p>
+  }
+}
+@if (copies().length) {
+  <ul>
+    @for (copy of copies(); track copy.stream) {
+      <li>
+        {{ copy.stream }}&ngsp;
+        @if (copy.problem) {
+          <span class="wrong">{{ copy.problem }}</span>&ngsp;
+        }
+        @if (copy.progress; as progress) {
+          <span class="quiet">
+            @if (progress.behind) {
+              {{ progress.behind | number }}
+              {{ progress.behind === 1 ? 'message' : 'messages' }} behind,
+            } @else {
+              Up to date,
+            }
+            {{ describeSize(progress.bytes) }} </span
+          >&ngsp;
+          @if (progress.held) {
+            <span class="quiet">
+              {{ copy.stream }} is keeping up to {{ progress.held | number }} handled
+              {{ progress.held === 1 ? 'message' : 'messages' }} for it
+            </span>
+          }
+        } @else if (!copy.problem) {
+          <span class="quiet">Not copying yet</span>
+        }
+      </li>
+    }
+  </ul>
+}

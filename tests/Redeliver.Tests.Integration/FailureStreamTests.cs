@@ -13,7 +13,7 @@ using Xunit;
 namespace Redeliver.Tests.Integration;
 
 /// <summary>How capture gets on with the account's other streams, and with limited permissions.</summary>
-public sealed class FailureStreamTests : FailureCaptureTest
+public sealed class FailureStreamTests : CopyTest
 {
     [Fact]
     public async Task A_failure_never_shows_the_message_of_a_stream_that_was_created_later()
@@ -101,7 +101,7 @@ public sealed class FailureStreamTests : FailureCaptureTest
               users: [
                 { user: team, password: team }
                 { user: redeliver, password: redeliver, permissions: {
-                    publish: [{{string.Join(", ", ReadPermissions("Publish"))}}]
+                    publish: [{{string.Join(", ", ReadPermissions("Publish").Concat(ReadPermissions("Publish, to copy ORDERS")))}}]
                     subscribe: [{{string.Join(", ", ReadPermissions("Subscribe"))}}]
                 } }
               ]
@@ -113,7 +113,13 @@ public sealed class FailureStreamTests : FailureCaptureTest
             Url = Nats.Url,
             AuthOpts = NatsAuthOpts.Default with { Username = "team", Password = "team" }
         });
+        await CreateOrdersAsync(StreamConfigRetention.Workqueue);
+        await StartAppWithCopiesAsync(megabytes: "2");
+        await WaitUntilCopyingAsync();
+        await RestartWithCopiesAsync(megabytes: "1");
+        await StopAppAsync();
         await StartAppAsync();
+        await WaitUntilGoneAsync(Copy);
         await CreateOrdersAsync();
 
         await TerminateAsync(1);

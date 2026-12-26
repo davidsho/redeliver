@@ -19,7 +19,8 @@ public sealed class RedeliverApp(
     string postgres = PostgresServer.Unreachable,
     string retentionDays = "",
     string auditRetentionDays = "",
-    bool isBehindProxy = false)
+    bool isBehindProxy = false,
+    CopyVariables? copies = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -105,6 +106,9 @@ public sealed class RedeliverApp(
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);
         builder.UseSetting("AUDIT_RETENTION_DAYS", auditRetentionDays);
+        builder.UseSetting("COPY_STREAMS", copies?.Streams);
+        builder.UseSetting("COPY_RETENTION_HOURS", copies?.RetentionHours);
+        builder.UseSetting("COPY_MAX_MB", copies?.MaxMegabytes);
         // What ASPNETCORE_FORWARDEDHEADERS_ENABLED sets.
         builder.UseSetting("FORWARDEDHEADERS_ENABLED", isBehindProxy.ToString());
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
@@ -137,6 +141,9 @@ public sealed class RedeliverApp(
         return connection;
     }
 }
+
+/// <summary>The settings that turn on "keep a copy", as an administrator writes them.</summary>
+public sealed record CopyVariables(string Streams, string RetentionHours = "", string MaxMegabytes = "");
 
 /// <summary>What the app tells the page about its connections, read from the raw JSON.</summary>
 public sealed record ReportedConnections(ReportedConnection Nats, ReportedConnection Database);

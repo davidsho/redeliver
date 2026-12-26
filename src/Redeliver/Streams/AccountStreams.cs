@@ -2,13 +2,14 @@ using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 
+using Redeliver.Copies;
 using Redeliver.Failures;
 
 namespace Redeliver.Streams;
 
 /// <summary>
 /// Reads the account's streams and their messages, by sequence and without a consumer, so that nothing in the stream
-/// changes. Leaves out Redeliver's own stream.
+/// changes. Leaves out Redeliver's own streams.
 /// </summary>
 public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<AccountStreams> logger)
 {
@@ -127,18 +128,14 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
         return [.. newer.AsEnumerable().Reverse(), .. older];
     }
 
-    private static bool IsOwn(string? stream) => stream == PendingAnnouncements.Name;
-
-    /// <summary>NATS reads a name as part of a subject, where these mean something else.</summary>
-    private static bool CanBeName(string stream) =>
-        !stream.Any(character => char.IsWhiteSpace(character) || character is '.' or '*' or '>');
+    private static bool IsOwn(string? stream) => stream == PendingAnnouncements.Name || StreamCopies.IsCopy(stream);
 
     private static RefusedException NoMessage(long sequence) =>
         new(StatusCodes.Status404NotFound, $"Message {sequence} is no longer in the stream.");
 
     private async Task<INatsJSStream> OpenAsync(string name, CancellationToken cancellationToken)
     {
-        if (IsOwn(name) || !CanBeName(name))
+        if (IsOwn(name) || !StreamName.IsPossible(name))
         {
             throw NoStream(name);
         }

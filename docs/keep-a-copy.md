@@ -31,6 +31,14 @@ So a stream limited to 200 messages, or to 10,000 bytes, that refuses new ones w
 
 We used small messages. We didn't test whether large ones are confirmed sooner.
 
+### A stream that drops its oldest messages can lose unhandled ones
+
+We tested this on 26 December 2026, while building the feature. A work queue limited to 200 messages held one that the app hadn't handled yet, and the app then handled 300 more. Without a mirror, the unhandled message stayed. With a healthy one, handled messages filled the stream, and NATS dropped the unhandled one.
+
+### A copy's age counts from when the message was published
+
+A mirror keeps each message's original time, and its age limit uses that. We tested this on the same day: with a limit of 10 seconds, a message published 8 seconds before it was copied left the copy about 2 seconds later. So a message that is terminated long after it was published may have left the copy already.
+
 ### The app can get a message twice
 
 A held message is still in the stream, so the app gets it again if NATS forgets that the app handled it:
@@ -59,7 +67,7 @@ On 2.14, a stream already at its `max_consumers` can't be mirrored: the copy is 
 For [#14](https://github.com/davidsho/redeliver/issues/14):
 
 1. **Always give the copy a size limit, and have it drop its oldest messages when full.** Never let it refuse new ones. Give it an age limit too. That is a recommendation rather than a test result: Redeliver needs a copy only until it has saved the failure, so older ones waste storage and keep the data for longer than necessary.
-2. **Don't copy a stream that refuses new messages when full** (`discard: new` with a limit on messages or bytes). Say why instead.
+2. **Don't copy a stream with a limit on messages or bytes**, whether it refuses new messages when full or [drops its oldest](#a-stream-that-drops-its-oldest-messages-can-lose-unhandled-ones). Say why instead.
 3. **Work out how far behind a copy is from the last sequences**, not from the number NATS reports. Show how many messages the user's stream is holding for it.
 4. **Show the mirror's error**, for example when a 2.14 stream is at its consumer limit.
 5. **When a copy is removed from a work queue, wait for a moment when the mirror holds nothing** if possible. Otherwise, say how many messages were left and that a NATS restart removes them.
@@ -71,7 +79,6 @@ These leave one risk: if the mirror stops for any reason, the user's stream grow
 
 - A cluster, or streams with replicas. Everything here ran on one server.
 - A power cut. `kill -9` stops NATS but not the machine, so nothing the operating system had yet to write was lost.
-- A stream that drops its oldest messages when full. Held messages count towards its limit, so it may drop unhandled messages sooner.
 
 ## Speed
 
@@ -89,7 +96,7 @@ These leave one risk: if the mirror stops for any reason, the user's stream grow
 You need .NET 10 and Docker. The tests also run in CI on both versions, so if a newer NATS behaves differently, they fail.
 
 ```bash
-NATS_VERSION=2.14 dotnet test --project tests/Redeliver.Tests.Integration --filter-class "*.MirrorCopyTests" "*.MirrorHoldTests" "*.MirrorConsumerTests" --output Detailed --show-live-output on
+NATS_VERSION=2.14 dotnet test --project tests/Redeliver.Tests.Integration --filter-class "*.MirrorCopyTests" "*.MirrorHoldTests" "*.MirrorConsumerTests" "*.MirrorLossTests" --output Detailed --show-live-output on
 ```
 
-`NATS_VERSION` can also be `2.15`. The three files are in [tests/Redeliver.Tests.Integration](../tests/Redeliver.Tests.Integration). The test with 10 messages a second and the `kill -9` trial without a mirror were done once by hand on each version, and aren't among them.
+`NATS_VERSION` can also be `2.15`. The four files are in [tests/Redeliver.Tests.Integration](../tests/Redeliver.Tests.Integration). The test with 10 messages a second and the `kill -9` trial without a mirror were done once by hand on each version, and aren't among them.

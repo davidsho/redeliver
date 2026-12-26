@@ -101,9 +101,20 @@ public sealed class SettingsTests
         auditError.ShouldContain("AUDIT_RETENTION_DAYS");
     }
 
+    [Theory]
+    [InlineData("COPY_RETENTION_HOURS")]
+    [InlineData("COPY_MAX_MB")]
+    public async Task With_a_limit_for_copies_it_cannot_use_the_app_exits_with_an_error_naming_the_setting(string setting)
+    {
+        var (exitCode, error) = await RunAppAsync("nats://localhost:4222", credentialsFile: "", other: (setting, "0"));
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain(setting);
+    }
+
     private static async Task<(int ExitCode, string Error)> RunAppAsync(
         string natsUrl, string credentialsFile, string postgres = "Host=localhost", string retentionDays = "",
-        string auditRetentionDays = "")
+        string auditRetentionDays = "", (string Setting, string Value)? other = null)
     {
         var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Redeliver.dll")])
         {
@@ -118,6 +129,11 @@ public sealed class SettingsTests
                 ["ASPNETCORE_URLS"] = "http://127.0.0.1:0"
             }
         };
+        if (other is not null)
+        {
+            start.Environment[other.Value.Setting] = other.Value.Value;
+        }
+
         using var app = Process.Start(start)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         try

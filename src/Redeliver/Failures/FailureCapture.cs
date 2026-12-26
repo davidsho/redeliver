@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 
-using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 
@@ -49,11 +48,8 @@ public sealed partial class FailureCapture(
     }
 
     private static bool IsExpected(Exception problem) =>
-        problem is BlockedByStreamException or RefusedException || IsFromNats(problem)
+        problem is BlockedByStreamException or RefusedException || JetStreamErrors.IsFromNats(problem)
         || DatabaseCheck.IsFromPostgres(problem);
-
-    /// <summary>The client reports a request that got no answer as cancelled.</summary>
-    private static bool IsFromNats(Exception problem) => problem is NatsException or OperationCanceledException;
 
     private async Task CaptureBatchAsync(CancellationToken cancellationToken)
     {
@@ -92,7 +88,7 @@ public sealed partial class FailureCapture(
 
             await message.AckAsync(cancellationToken: cancellationToken);
         }
-        catch (Exception caught) when (IsFromNats(caught) && !cancellationToken.IsCancellationRequested)
+        catch (Exception caught) when (JetStreamErrors.IsFromNats(caught) && !cancellationToken.IsCancellationRequested)
         {
             problem = caught;
             await message.NakAsync(new AckOpts { NakDelay = TimeBetweenTries }, cancellationToken);

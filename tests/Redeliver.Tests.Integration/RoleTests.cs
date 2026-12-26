@@ -40,6 +40,7 @@ public sealed class RoleTests(AppWithAdmin fixture) : IClassFixture<AppWithAdmin
         ["GET /api/streams/{stream}/messages"] = Role.Viewer,
         ["GET /api/streams/{stream}/messages/{sequence:long}"] = Role.Viewer,
         ["GET /api/streams/{stream}/messages/{sequence:long}/body"] = Role.Viewer,
+        ["GET /api/copies"] = Role.Viewer,
         ["GET /api/users"] = Role.Admin,
         ["POST /api/users"] = Role.Admin,
         ["POST /api/users/{id:guid}/role"] = Role.Admin,
