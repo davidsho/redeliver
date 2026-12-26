@@ -61,7 +61,7 @@ public sealed class PendingAnnouncements(NatsJSContext jetStream, FailureSetting
         }
         catch (NatsJSApiException problem) when (problem.Error.ErrCode == JetStreamErrors.StreamNotFound)
         {
-            // It is created next.
+            // The caller decides what that means.
         }
 
         return info;

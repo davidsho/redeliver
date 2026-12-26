@@ -32,7 +32,7 @@ public sealed class CopyRemoval(StreamCopies copies, PendingAnnouncements announ
         await AreFailuresSavedAsync(stream, cancellationToken)
         && await TryDeleteUnneededAsync(stream, original, cancellationToken);
 
-    /// <summary>Forgets how far it got, because the copy is wanted again.</summary>
+    /// <summary>Forgets how far it got, because the copy is wanted again or is about to go.</summary>
     public void Cancel(string stream)
     {
         _lastFailures.Remove(stream);
@@ -60,8 +60,10 @@ public sealed class CopyRemoval(StreamCopies copies, PendingAnnouncements announ
         var isDeleting = held == 0 || isOutOfTime;
         if (isDeleting)
         {
-            await copies.DeleteAsync(stream, cancellationToken);
+            // Before deleting, because NATS may do it without its answer arriving. If the copy is then still there, or
+            // is made again, newer failures may need it.
             Cancel(stream);
+            await copies.DeleteAsync(stream, cancellationToken);
             // An interest stream removes them by itself.
             if (held > 0 && original!.Info.Config.Retention == StreamConfigRetention.Workqueue)
             {

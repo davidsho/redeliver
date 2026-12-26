@@ -24,22 +24,7 @@ public sealed class CopyErrorTests
         var nats = await NatsServer.StartNewAsync();
         await nats.RestartAsync(NatsServer.WithoutJetStream);
         await using var standIn = new JetStreamStandIn(nats);
-        // The client asks for pages until one is empty.
-        await standIn.AnswerAsync(
-            "STREAM.NAMES", $$"""{"total":1,"streams":["{{Copy}}"]}""", """{"total":1,"streams":[]}""");
-        await standIn.AnswerAsync(
-            "STREAM.INFO.ORDERS",
-            """
-            {"created":"2026-01-01T00:00:00Z","state":{"messages":3,"last_seq":3},
-             "config":{"name":"ORDERS","subjects":["ORDERS.>"],"retention":"workqueue"}}
-            """);
-        await standIn.AnswerAsync(
-            $"STREAM.INFO.{Copy}",
-            $$$"""
-            {"created":"2026-01-01T00:00:00Z","state":{"messages":3,"last_seq":3},
-             "config":{"name":"{{{Copy}}}","mirror":{"name":"ORDERS"},"metadata":{"redeliver.copy":"true"},
-                       "max_age":86400000000000,"max_bytes":1073741824}}
-            """);
+        await DescribeCopyAsync(standIn);
         await standIn.AnswerAsync(
             "STREAM.INFO.REDELIVER_FAILURES",
             """{"error":{"code":404,"err_code":10059,"description":"stream not found"}}""");
@@ -68,5 +53,57 @@ public sealed class CopyErrorTests
         // Long enough for two more checks.
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         app.Log.Count(entry => entry.Category == UpkeepCategory).ShouldBe(1);
+    }
+
+    /// <summary>
+    /// The copy can be made again, by an older Redeliver during an update, after NATS deleted it without Redeliver
+    /// knowing. Failures announced since then may need it.
+    /// </summary>
+    [Fact]
+    public async Task After_a_deletion_that_NATS_did_not_confirm_the_failures_announced_since_are_saved_first()
+    {
+        var nats = await NatsServer.StartNewAsync();
+        await nats.RestartAsync(NatsServer.WithoutJetStream);
+        await using var standIn = new JetStreamStandIn(nats);
+        await DescribeCopyAsync(standIn);
+        await standIn.AnswerAsync("CONSUMER.LIST.ORDERS", """{"total":0,"consumers":[]}""");
+        await standIn.AnswerAsync("STREAM.INFO.REDELIVER_FAILURES", DescribeAnnouncements(unsaved: 0, first: 6, last: 5));
+        // Nothing answers a request to delete the copy.
+        await using var app = new RedeliverApp(nats);
+        using var client = app.CreateClient();
+        await app.WaitForLogAsync(
+            UpkeepCategory, entry => entry.Message.Contains("couldn't check or change", StringComparison.Ordinal));
+
+        await standIn.AnswerAsync("STREAM.INFO.REDELIVER_FAILURES", DescribeAnnouncements(unsaved: 1, first: 6, last: 6));
+
+        // It says so while it waits, rather than that it couldn't delete the copy.
+        await app.WaitForLogAsync(
+            UpkeepCategory, entry => entry.Message.Contains("is removing its copy", StringComparison.Ordinal));
+    }
+
+    private static string DescribeAnnouncements(int unsaved, int first, int last) =>
+        $$$"""
+        {"created":"2026-01-01T00:00:00Z","config":{"name":"REDELIVER_FAILURES"},
+         "state":{"messages":{{{unsaved}}},"first_seq":{{{first}}},"last_seq":{{{last}}}}}
+        """;
+
+    private static async Task DescribeCopyAsync(JetStreamStandIn standIn)
+    {
+        // The client asks for pages until one is empty.
+        await standIn.AnswerAsync(
+            "STREAM.NAMES", $$"""{"total":1,"streams":["{{Copy}}"]}""", """{"total":1,"streams":[]}""");
+        await standIn.AnswerAsync(
+            "STREAM.INFO.ORDERS",
+            """
+            {"created":"2026-01-01T00:00:00Z","state":{"messages":3,"last_seq":3},
+             "config":{"name":"ORDERS","subjects":["ORDERS.>"],"retention":"workqueue"}}
+            """);
+        await standIn.AnswerAsync(
+            $"STREAM.INFO.{Copy}",
+            $$$"""
+            {"created":"2026-01-01T00:00:00Z","state":{"messages":3,"last_seq":3},
+             "config":{"name":"{{{Copy}}}","mirror":{"name":"ORDERS"},"metadata":{"redeliver.copy":"true"},
+                       "max_age":86400000000000,"max_bytes":1073741824}}
+            """);
     }
 }

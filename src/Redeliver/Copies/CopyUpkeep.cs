@@ -150,7 +150,7 @@ public sealed partial class CopyUpkeep(
         if (isOutdated && !await removal.TryDeleteAsync(stream, original, cancellationToken))
         {
             throw new CopyProblemException(
-                $"{stream} was created again. Redeliver copies it once it has saved the failures from before.");
+                $"{stream} was created again. Redeliver copies it once it has removed the old copy.");
         }
 
         removal.Cancel(stream);
