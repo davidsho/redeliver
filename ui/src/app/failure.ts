@@ -14,7 +14,10 @@ export interface Failure {
   version: number;
 }
 
-/** Doesn't call the number of deliveries the limit, because the consumer's limit can have been lowered since. */
+/**
+ * Doesn't call the number of deliveries the limit, because it can be more than that, if the consumer's limit was lowered
+ * while the message was being redelivered.
+ */
 export function describeCause({ kind, deliveries, reason }: Failure): string {
   const times = `${deliveries} ${deliveries === 1 ? 'delivery' : 'deliveries'}`;
   const termination = reason ? `Terminated: ${reason}` : 'Terminated, no reason given';

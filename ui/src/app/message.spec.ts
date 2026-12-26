@@ -36,6 +36,11 @@ describe('Message', () => {
     return page.section('message').querySelector(selector);
   }
 
+  function detail(name: string): string {
+    const names = [...page.section('message').querySelectorAll('dt')];
+    return names.find((each) => each.textContent === name)!.nextElementSibling!.textContent;
+  }
+
   it('shows the details and the body', async () => {
     await open();
     await answer(BODY, HEADERS);
@@ -84,7 +89,7 @@ describe('Message', () => {
     await open();
     await page.answerFailure({ ...FAILURE, announcedAt: time }, { headers: [], body: BODY });
 
-    expect(text()).toContain(`Time${shown}Stream`);
+    expect(detail('Time')).toBe(shown);
   });
 
   it('shows the headers in a tab of their own, which is a link', async () => {
@@ -352,7 +357,7 @@ describe('Message', () => {
       await open('/messages/42?stream=ORDERS');
       await page.answerMessage({ ...STORED, storedAt }, { headers: [], body: BODY });
 
-      expect(text()).toContain('Time24 Dec 2026, 22:34:43Stream');
+      expect(detail('Time')).toBe('24 Dec 2026, 22:34:43');
     });
 
     it('steps through the loaded page, also from a message that is not on it', async () => {
