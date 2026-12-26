@@ -56,7 +56,7 @@
         <dt>Status</dt>
         <dd>{{ details.status | titlecase }}</dd>
         <dt>Time</dt>
-        <dd>{{ details.announcedAt | date: 'medium' }}</dd>
+        <dd>{{ details.announcedAt | date: timeFormat }}</dd>
         <dt>Stream</dt>
         <dd>{{ details.stream }}</dd>
         <dt>Consumer</dt>
@@ -91,7 +91,7 @@
       <h3>{{ answer.message.subject }}</h3>
       <dl>
         <dt>Time</dt>
-        <dd>{{ answer.message.storedAt | date: 'medium' }}</dd>
+        <dd>{{ answer.message.storedAt | date: timeFormat }}</dd>
         <dt>Stream</dt>
         <dd>{{ address().stream }}</dd>
         <dt>Sequence</dt>

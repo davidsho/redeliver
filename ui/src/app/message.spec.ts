@@ -76,6 +76,17 @@ describe('Message', () => {
     expect(text()).not.toContain('usually means');
   });
 
+  it.each([
+    [10, '24 Dec 2026, 10:34:43'],
+    [22, '24 Dec 2026, 22:34:43'],
+  ])('shows times as the audit log does, at %i:34', async (hour, shown) => {
+    const time = new Date(2026, 11, 24, hour, 34, 43).toISOString();
+    await open();
+    await page.answerFailure({ ...FAILURE, announcedAt: time }, { headers: [], body: BODY });
+
+    expect(text()).toContain(`Time${shown}Stream`);
+  });
+
   it('shows the headers in a tab of their own, which is a link', async () => {
     await open('/failures/7?stream=ORDERS');
     await answer(BODY, HEADERS);
@@ -334,6 +345,14 @@ describe('Message', () => {
       await page.click('Headers');
       expect(page.address).toBe('/messages/42?stream=ORDERS&tab=headers');
       expect(find('td')!.textContent).toBe('Tag');
+    });
+
+    it('shows its time as the audit log does', async () => {
+      const storedAt = new Date(2026, 11, 24, 22, 34, 43).toISOString();
+      await open('/messages/42?stream=ORDERS');
+      await page.answerMessage({ ...STORED, storedAt }, { headers: [], body: BODY });
+
+      expect(text()).toContain('Time24 Dec 2026, 22:34:43Stream');
     });
 
     it('steps through the loaded page, also from a message that is not on it', async () => {
