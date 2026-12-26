@@ -75,6 +75,8 @@ public sealed class NatsConnectionTests
         app.Clock.Advance(RedeliverApp.TimeForServersToStart);
         await app.WaitForLogAsync("Redeliver.ConnectionCheck", entry =>
             entry.Exception?.ToString().Contains("Authorization Violation", StringComparison.OrdinalIgnoreCase) == true);
+        app.Log.ShouldNotContain(entry =>
+            entry.Level >= LogLevel.Warning && entry.Category!.StartsWith("NATS", StringComparison.Ordinal));
     }
 
     [Fact]

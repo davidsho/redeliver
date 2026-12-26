@@ -14,6 +14,7 @@ public sealed partial class FailureCapture(
     OriginalMessages originals,
     UsableDatabase database,
     ConnectionCheck natsCheck,
+    DatabaseCheck databaseCheck,
     ILogger<FailureCapture> logger) : BackgroundService
 {
     private const int BatchSize = 100;
@@ -142,12 +143,16 @@ public sealed partial class FailureCapture(
         };
         // Otherwise the checks log why NATS doesn't answer or the database can't be used.
         var isWorthLogging = problem is not (null or RefusedException)
-            && wasAnswering && await natsCheck.IsAnsweringAsync(cancellationToken);
+            && wasAnswering && await natsCheck.IsAnsweringAsync(cancellationToken)
+            && !(DatabaseCheck.IsFromPostgres(problem) && await IsDatabaseLostAsync(cancellationToken));
         if (_latestProblem.IsNew(isWorthLogging ? problem!.Message : null))
         {
             LogProblem(problem!);
         }
     }
+
+    private async Task<bool> IsDatabaseLostAsync(CancellationToken cancellationToken) =>
+        (await databaseCheck.RunAsync(cancellationToken)).State == DatabaseState.NotAvailable;
 
     [LoggerMessage(LogLevel.Warning, "Redeliver can't capture failures at the moment, and keeps trying")]
     private partial void LogProblem(Exception problem);

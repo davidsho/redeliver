@@ -9,6 +9,9 @@ namespace Redeliver;
 /// </summary>
 public sealed class NatsClientLog(ILoggerFactory loggers) : ILoggerFactory
 {
+    /// <summary>What NATS says when it refuses Redeliver's credentials.</summary>
+    private const string Refusal = "Authorization Violation";
+
     private volatile Exception? _connectProblem;
 
     /// <summary>Why the client last failed to connect, or null if it hasn't failed since this was cleared.</summary>
@@ -37,9 +40,10 @@ public sealed class NatsClientLog(ILoggerFactory loggers) : ILoggerFactory
             Func<TState, Exception?, string> formatter)
         {
             var isAboutConnecting = eventId == NatsLogEvents.Connection || eventId == NatsLogEvents.Security;
-            // The client repeats what it logs about security as the reason why it couldn't connect.
-            var isAttempt = isAboutConnecting
-                && (exception is not null || eventId == NatsLogEvents.Security || logLevel <= LogLevel.Information);
+            // The client repeats a refusal, and what it logs about security, as the reason why it couldn't connect.
+            var isAttempt = eventId == NatsLogEvents.Security
+                || (isAboutConnecting && (exception is not null || logLevel <= LogLevel.Information))
+                || formatter(state, exception).Contains(Refusal, StringComparison.OrdinalIgnoreCase);
             if (isAboutConnecting && exception is not null)
             {
                 // With what the client says about it, which names the server.
