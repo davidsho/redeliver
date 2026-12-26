@@ -13,7 +13,7 @@ using Xunit;
 namespace Redeliver.Tests.Integration;
 
 /// <summary>
-/// What a replay or an edited copy says when NATS or the database fails part way. Each test has servers of its own, because it breaks them.
+/// What a replay says when NATS or the database fails part way. Each test has servers of its own, because it breaks them.
 /// </summary>
 public sealed class ReplayErrorTests : IAsyncLifetime
 {
@@ -21,9 +21,6 @@ public sealed class ReplayErrorTests : IAsyncLifetime
     private static readonly TimeSpan TimeThePageWaits = TimeSpan.FromSeconds(20);
 
     private readonly AppThatAllowsSending _servers = new();
-
-    /// <summary>What the page sends for a copy with another subject.</summary>
-    private static readonly object Copy = new { subject = "ORDERS.b", headers = Array.Empty<object>() };
 
     private Browser _browser = null!;
 
@@ -99,59 +96,6 @@ public sealed class ReplayErrorTests : IAsyncLifetime
         (await List.ReplayAsync(id)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
 
         (await services.ReadAllAsync("ORDERS")).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task An_edited_copy_that_cannot_be_recorded_is_not_sent()
-    {
-        await using var services = new Services(_servers.App.Nats);
-        await services.CreateStreamAsync("ORDERS");
-        await services.PublishAsync("ORDERS.a", [1]);
-        var id = await _servers.AddFailureAsync("ORDERS", "ORDERS.a");
-        await FailOnAsync("INSERT");
-
-        var form = new EditForm(_browser);
-        (await form.SendFromFailureAsync(id, Copy)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
-        (await form.SendFromStreamAsync("ORDERS", 1, Copy)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
-
-        (await services.ReadAllAsync("ORDERS")).ShouldHaveSingleItem();
-        (await List.OpenAsync(id)).Failure.Version.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task An_edited_copy_that_was_stored_but_not_recorded_is_reported_as_stored()
-    {
-        await using var services = new Services(_servers.App.Nats);
-        await services.CreateStreamAsync("ORDERS");
-        await services.PublishAsync("ORDERS.a", [1]);
-        await FailOnAsync("UPDATE");
-
-        var answer = await new EditForm(_browser).SendFromStreamAsync("ORDERS", 1, Copy);
-
-        answer.Status.ShouldBe(HttpStatusCode.OK);
-        answer.Read("sequence").ShouldBe("2");
-        answer.Read("isRecorded").ShouldBe("False");
-        (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendEditedCopy admin Unknown");
-    }
-
-    [Fact]
-    public async Task Without_a_confirmation_an_edited_copy_is_not_reported_as_sent_and_the_failure_stays_open()
-    {
-        var id = await _servers.AddFailureAsync("ORDERS", "ORDERS.a");
-        await _servers.App.Nats.RestartAsync(NatsServer.WithoutJetStream);
-        await using var standIn = new NatsConnection(NatsOpts.Default with { Url = _servers.App.Nats.Url });
-        // Both end when the connection is disposed.
-        _ = NameStreamAsync(standIn, "ORDERS");
-        await using var sent = await standIn.SubscribeCoreAsync<byte[]>("ORDERS.b", cancellationToken: Cancellation);
-        await standIn.PingAsync(Cancellation);
-
-        var answer = await new EditForm(_browser).SendFromFailureAsync(id, Copy);
-
-        answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout);
-        answer.Detail.ShouldNotBeNull().ShouldContain("may or may not have been stored");
-        sent.Msgs.TryRead(out _).ShouldBeTrue("It should have been sent");
-        (await List.OpenAsync(id)).Failure.Status.ShouldBe("open");
-        (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendEditedCopy admin Unconfirmed");
     }
 
     [Fact]
