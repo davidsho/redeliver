@@ -87,6 +87,19 @@ Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` on Redeliver, so that it uses the
 
 Redeliver uses only the last address in `X-Forwarded-For`. If there are several proxies, the last one must put the caller's address there, not the previous proxy's.
 
+### Check that it is working
+
+Docker checks the container by itself, and `docker ps` shows it as healthy or unhealthy. Docker on its own doesn't restart an unhealthy container, but Docker Swarm does. For Kubernetes and monitoring tools, two addresses answer without signing in, within 5 seconds:
+
+| Address | Answers 200 | Otherwise |
+|---|---|---|
+| `/health/live` | Whenever Redeliver can answer, even without NATS or its database | No answer |
+| `/health/ready` | When Redeliver can use both NATS, with JetStream, and its database | 503, and which one it can't use, such as `{"nats":false,"database":true}` |
+
+- **For a Kubernetes liveness probe, use `/health/live`** on port 8080, so that Kubernetes restarts Redeliver if it hangs. Kubernetes doesn't use Docker's check.
+- **Don't use `/health/ready` as a readiness probe.** While NATS or the database is down, Kubernetes would send nobody to Redeliver, and so hide the page that explains the problem. Use it in your monitoring, with a time limit of at least 5 seconds.
+- **Docker's check needs Redeliver to listen on HTTP.** It follows `ASPNETCORE_HTTP_PORTS` and `ASPNETCORE_URLS` if you change them.
+
 ### Settings
 
 Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 or later** for its own data. Set these environment variables to use your own servers:
@@ -259,7 +272,7 @@ To run your own changes, this builds Redeliver from source and starts it next to
 docker compose up --build
 ```
 
-CI does the same, and checks that Redeliver connects to both.
+CI does the same, and checks that Redeliver connects to both and that Docker shows its health correctly.
 
 The tests start their own servers in containers, NATS 2.15 and PostgreSQL 19 unless you choose others:
 

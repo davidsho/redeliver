@@ -4,7 +4,8 @@
 #   check-image.sh                      Builds the image from source, as compose.yaml says, and checks it.
 #   check-image.sh <image> <version>    Checks a local image, and that it says it is that version.
 #
-# Starts Redeliver next to NATS and PostgreSQL, and passes if it connects to both. Needs port 8080.
+# Starts Redeliver next to NATS and PostgreSQL, and passes if it connects to both and Docker shows its health correctly.
+# Needs port 8080.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 image=${1:-}
@@ -22,7 +23,8 @@ compose() { docker compose --project-name release-check --file compose.yaml --fi
 finish() {
   local result=$?
   if [ "$result" -ne 0 ]; then compose logs; fi
-  compose down --volumes
+  # Without waiting for an app that this froze.
+  compose down --volumes --timeout 1
   exit "$result"
 }
 trap finish EXIT
@@ -52,4 +54,36 @@ if [ -n "$version" ]; then
     echo "::error::The image doesn't say it is version $version"
     exit 1
   fi
+fi
+
+container=$(compose ps --quiet redeliver)
+# Prints the status that `docker ps` shows, and how many checks in a row have failed.
+health() { docker inspect --format '{{.State.Health.Status}} {{.State.Health.FailingStreak}}' "$container"; }
+fail_health() {
+  docker inspect --format '{{json .State.Health}}' "$container"
+  echo "::error::$1"
+  exit 1
+}
+
+echo "==> Docker shows it as healthy"
+for _ in {1..10}; do
+  if [ "$(health)" = "healthy 0" ]; then break; fi
+  sleep 1
+done
+if [ "$(health)" != "healthy 0" ]; then fail_health "Not healthy although it is connected"; fi
+
+echo "==> It stays healthy without NATS and PostgreSQL"
+compose stop nats postgres
+# Long enough for another check, which Docker runs every 20 seconds.
+sleep 25
+if [ "$(health)" != "healthy 0" ]; then fail_health "Not healthy without NATS and PostgreSQL"; fi
+
+# Only for an image built here. A release runs that too, and checking it twice would make the release slower.
+if [ -z "$image" ]; then
+  echo "==> It becomes unhealthy within 2 minutes when it stops answering"
+  docker kill --signal STOP "$container"
+  SECONDS=0
+  while [[ $(health) != unhealthy* && $SECONDS -lt 120 ]]; do sleep 1; done
+  echo "$(health) after $SECONDS seconds"
+  if [[ $(health) != unhealthy* ]]; then fail_health "Still not unhealthy after 2 minutes"; fi
 fi

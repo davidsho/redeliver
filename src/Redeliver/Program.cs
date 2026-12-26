@@ -12,10 +12,16 @@ using Redeliver.Accounts;
 using Redeliver.Audit;
 using Redeliver.Copies;
 using Redeliver.Failures;
+using Redeliver.Health;
 using Redeliver.Receivers;
 using Redeliver.Streams;
 
 var builder = WebApplication.CreateBuilder(args);
+if (args is [SelfCheck.Argument])
+{
+    return await SelfCheck.RunAsync(builder.Configuration);
+}
+
 // Otherwise they log every command, and the database is checked every few seconds.
 builder.Logging.AddFilter("Npgsql", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
@@ -116,6 +122,7 @@ app.MapGet("/api/connection", async (
     await Task.WhenAll(nats, database);
     return new Connections(await nats, await database);
 }).AllowAnonymous();
+app.MapHealth();
 app.MapPage();
 
 await app.RunAsync();
