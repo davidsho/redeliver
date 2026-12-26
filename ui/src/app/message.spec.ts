@@ -44,9 +44,36 @@ describe('Message', () => {
       expect(text()).toContain(shown);
     }
     expect(text()).toContain('Open');
-    expect(text()).toContain('2026');
     expect(find('pre')!.textContent).toBe('hello');
     expect(find('table')).toBeNull();
+  });
+
+  it.each([
+    [1, 'Not acknowledged after 1 delivery'],
+    [5, 'Not acknowledged after 5 deliveries'],
+  ])(
+    'explains a message that was never acknowledged, delivered %i times',
+    async (deliveries, cause) => {
+      await open();
+      await page.answerFailure(
+        { ...FAILURE, kind: 'deliveryLimit', reason: null, deliveries },
+        { headers: [], body: BODY },
+      );
+
+      expect(find('.cause')!.textContent).toBe(cause);
+      expect(text()).toContain('usually means that the service crashed, took too long or rejected');
+    },
+  );
+
+  it.each([
+    ['no such customer', 'Terminated: no such customer'],
+    [null, 'Terminated, no reason given'],
+  ])('says why a message was terminated, with the reason %s', async (reason, cause) => {
+    await open();
+    await page.answerFailure({ ...FAILURE, reason }, { headers: [], body: BODY });
+
+    expect(find('.cause')!.textContent).toBe(cause);
+    expect(text()).not.toContain('usually means');
   });
 
   it('shows the headers in a tab of their own, which is a link', async () => {
@@ -295,7 +322,7 @@ describe('Message', () => {
       await open('/messages/42?stream=ORDERS');
       await page.answerMessage(STORED, { headers: HEADERS, body: { ...BODY, isCut: true } });
 
-      for (const shown of ['orders.eu.paid', 'ORDERS', '42', '2026', 'only the first 1 MB']) {
+      for (const shown of ['orders.eu.paid', 'ORDERS', '42', 'only the first 1 MB']) {
         expect(text()).toContain(shown);
       }
       expect(text()).not.toContain('Consumer');

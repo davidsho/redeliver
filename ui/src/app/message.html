@@ -47,6 +47,11 @@
       @let details = answer.failure;
       <h3>{{ details.subject ?? 'Message no longer available' }}</h3>
       <p class="cause">{{ describeCause(details) }}</p>
+      @if (details.kind === 'deliveryLimit') {
+        <p class="quiet">
+          This usually means that the service crashed, took too long or rejected the message.
+        </p>
+      }
       <dl>
         <dt>Status</dt>
         <dd>{{ details.status | titlecase }}</dd>

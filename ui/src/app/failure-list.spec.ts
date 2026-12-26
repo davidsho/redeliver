@@ -40,15 +40,15 @@ describe('FailureList', () => {
     }
   });
 
-  it('says when a message reached the delivery limit, is gone or was dealt with', async () => {
+  it('says when a message was never acknowledged, is gone or was dealt with', async () => {
     await open('/failures?status=any');
     await page.answerList([
-      { ...FAILURE, kind: 'deliveryLimit', reason: null },
+      { ...FAILURE, kind: 'deliveryLimit', reason: null, deliveries: 5 },
       { ...FAILURE, id: 6, subject: null, isMessageAvailable: false, status: 'replayed' },
     ]);
 
     const text = page.textOf('failures');
-    expect(text).toContain('Reached the delivery limit');
+    expect(text).toContain('Not acknowledged after 5 deliveries');
     expect(text).toContain('Message no longer available');
     expect(page.section('failures').querySelector('li strong')!.textContent).toBe('Replayed');
   });
