@@ -11,7 +11,7 @@ using Xunit;
 namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>An app and database shared by a class of tests, with an Admin already set up.</summary>
-public sealed class AppWithAdmin : IAsyncLifetime
+public class AppWithAdmin : IAsyncLifetime
 {
     public const string Admin = "admin";
     public const string Password = "correct horse battery";
@@ -24,6 +24,7 @@ public sealed class AppWithAdmin : IAsyncLifetime
     {
         Postgres = await PostgresDatabase.CreateAsync();
         App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString);
+        Prepare(App);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
@@ -53,7 +54,16 @@ public sealed class AppWithAdmin : IAsyncLifetime
                 """),
             System.Globalization.CultureInfo.InvariantCulture);
 
-    public ValueTask DisposeAsync() => App.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Runs before anything uses the app, and so before it starts.</summary>
+    protected virtual void Prepare(RedeliverApp app)
+    {
+    }
 
     /// <summary>
     /// Capture starts a moment after the app. This asks the app itself and not its API, because signing in would leave
