@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
 
+# pr-review.yml waits for these checks by name too, so change its filter if you rename or add a job.
 jobs:
   verify:
     name: verify (NATS ${{ matrix.nats }}, PostgreSQL ${{ matrix.postgres }})
