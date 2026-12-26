@@ -2,6 +2,8 @@ using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 
+using Redeliver.Copies;
+
 namespace Redeliver.Receivers;
 
 /// <summary>
@@ -42,7 +44,13 @@ public sealed partial class ReceiverFinder(NatsJSContext jetStream, ILogger<Rece
         var consumers = await ListConsumersAsync(stream, cancellationToken);
         return new Receiver(
             stream,
-            [.. consumers.Where(consumer => subjects.Any(subject => Takes(consumer.Config, subject))).Select(consumer => consumer.Name)]);
+            [
+                .. consumers
+                    // The mirror it fills is listed as a stream.
+                    .Where(consumer => !StreamCopies.FillsMirror(consumer.Config))
+                    .Where(consumer => subjects.Any(subject => Takes(consumer.Config, subject)))
+                    .Select(consumer => consumer.Name)
+            ]);
     }
 
     private static bool Takes(ConsumerConfig consumer, string subject)

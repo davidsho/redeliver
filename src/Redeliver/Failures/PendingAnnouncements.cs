@@ -5,7 +5,8 @@ namespace Redeliver.Failures;
 
 /// <summary>
 /// A stream that holds NATS's failure announcements until Redeliver has saved them, so that none are missed while
-/// Redeliver or its database is down. Apart from this stream and its consumer, nothing in the account is changed.
+/// Redeliver or its database is down. Apart from this stream, its consumer and any copies an administrator turns on,
+/// nothing in the account is changed.
 /// </summary>
 public sealed class PendingAnnouncements(NatsJSContext jetStream, FailureSettings settings)
 {
@@ -36,26 +37,30 @@ public sealed class PendingAnnouncements(NatsJSContext jetStream, FailureSetting
         }
         else
         {
-            await UpdateAsync(existing, cancellationToken);
+            await UpdateAsync(existing.Config, cancellationToken);
         }
 
         return await jetStream.CreateOrUpdateConsumerAsync(
             Name, new ConsumerConfig(ConsumerName) { AckWait = TimeToAcknowledge }, cancellationToken);
     }
 
-    private async Task<StreamConfig?> FindAsync(CancellationToken cancellationToken)
+    /// <summary>Whether NATS has announced a failure that Redeliver hasn't saved yet.</summary>
+    public async Task<bool> HasUnsavedAsync(CancellationToken cancellationToken) =>
+        (await FindAsync(cancellationToken))?.State.Messages > 0;
+
+    private async Task<StreamInfo?> FindAsync(CancellationToken cancellationToken)
     {
-        StreamConfig? config = null;
+        StreamInfo? info = null;
         try
         {
-            config = (await jetStream.GetStreamAsync(Name, cancellationToken: cancellationToken)).Info.Config;
+            info = (await jetStream.GetStreamAsync(Name, cancellationToken: cancellationToken)).Info;
         }
         catch (NatsJSApiException problem) when (problem.Error.ErrCode == JetStreamErrors.StreamNotFound)
         {
             // It is created next.
         }
 
-        return config;
+        return info;
     }
 
     private async Task CreateAsync(CancellationToken cancellationToken)

@@ -10,6 +10,7 @@ using Npgsql;
 using Redeliver;
 using Redeliver.Accounts;
 using Redeliver.Audit;
+using Redeliver.Copies;
 using Redeliver.Failures;
 using Redeliver.Receivers;
 using Redeliver.Streams;
@@ -28,6 +29,7 @@ try
     var natsSettings = NatsSettings.Read(builder.Configuration);
     var postgresSettings = PostgresSettings.Read(builder.Configuration);
     builder.Services.AddSingleton(FailureSettings.Read(builder.Configuration));
+    builder.Services.AddSingleton(CopySettings.Read(builder.Configuration));
     builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(services =>
         natsSettings.CreateConnection(services.GetRequiredService<ILoggerFactory>()));
@@ -48,6 +50,9 @@ try
     builder.Services.AddSingleton<UserManagement>();
     builder.Services.AddSingleton(services => new NatsJSContext(services.GetRequiredService<NatsConnection>()));
     builder.Services.AddSingleton<PendingAnnouncements>();
+    builder.Services.AddSingleton<StreamCopies>();
+    builder.Services.AddSingleton<CopyUpkeep>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<CopyUpkeep>());
     builder.Services.AddSingleton<OriginalMessages>();
     builder.Services.AddSingleton<ReceiverFinder>();
     builder.Services.AddSingleton<ReplaySender>();
@@ -97,6 +102,7 @@ app.MapAccounts();
 app.MapUsers();
 app.MapFailures();
 app.MapStreams();
+app.MapCopies();
 app.MapAudit();
 // For anyone, because the page has to say why when nobody can sign in.
 app.MapGet("/api/connection", async (

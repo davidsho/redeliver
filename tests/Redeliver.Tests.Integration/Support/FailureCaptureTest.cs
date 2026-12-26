@@ -46,10 +46,12 @@ public abstract class FailureCaptureTest : IAsyncLifetime
     }
 
     protected async Task StartAppAsync(
-        string retentionDays = "", string captureState = "running", string auditRetentionDays = "")
+        string retentionDays = "", string captureState = "running", string auditRetentionDays = "",
+        CopyVariables? copies = null)
     {
         App = new RedeliverApp(
-            Nats, postgres: Postgres.ConnectionString, retentionDays: retentionDays, auditRetentionDays: auditRetentionDays);
+            Nats, postgres: Postgres.ConnectionString, retentionDays: retentionDays,
+            auditRetentionDays: auditRetentionDays, copies: copies);
         Browser = new Browser(App);
         (await App.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
         if ((await Browser.ReadSetupAsync()).Read("needed") == "True")
