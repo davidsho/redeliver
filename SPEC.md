@@ -49,12 +49,16 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 
 ### Stage 3: SSO
 
-20. Users can sign in through an OpenID Connect provider, tested with Entra. Roles come from the provider's groups or roles, and someone with no match is refused. While this is on, only Admins can still sign in with a password. A session started through the provider ends 8 hours after sign-in, even if it is in use.
+20. Users can sign in through an OpenID Connect provider, tested with Entra. Roles come from the provider's groups or roles, and someone with no match is refused. People are recognised by the provider's own ID for them, never by a name that matches an existing user, and their role is read again at each sign-in, so it can't be changed in Redeliver. A session started through the provider ends 8 hours after sign-in, even if it is in use.
+    - While this is on, only Admins can sign in with a password, and password sessions of anyone else stop working.
+    - The last enabled Admin with a password can't be disabled or given another role.
 
 ### Stage 4: bulk replay
 
 21. An Operator can replay a filtered set of open failures as a background job with a rate limit, oldest first and one job at a time. The set is fixed when the job starts. It shows sent, failed, skipped and remaining counts, and can be cancelled.
-22. If the app restarts mid-job, the job shows as interrupted and can be resumed. It must not resume by itself.
+    - Before it starts, the user sees how many failures will be sent, how many can't be because their message is no longer available, and every stream and consumer that would receive any of them.
+    - A failure is skipped if, by its turn, someone has replayed, discarded or otherwise changed it, or it has expired.
+22. If the app restarts mid-job, the job shows as interrupted and can be resumed or cancelled. It must not resume by itself, and doesn't stop another job from starting. A message that was on its way when the app stopped is listed as one that may or may not have been sent, and resuming doesn't send it again.
 
 ### Releases
 
@@ -64,8 +68,8 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 
 ### Running it
 
-26. Redeliver can offer Prometheus metrics on a port of its own, off by default. They include the open failures of each stream and consumer, and whether capture, NATS and the database are working. They never include subjects, message contents or usernames.
-27. One address says whether the app is running and another whether it can reach NATS and its database, both without signing in. The container reports its own health, and losing NATS or the database must not make it unhealthy.
+26. Redeliver can offer Prometheus metrics on a port of its own, off by default. They include the open failures of each stream and consumer, and whether capture, NATS and the database are working. They never include subjects, message contents or usernames. While the database can't be read, the open failures are left out, not shown as 0.
+27. One address says whether the app is running and another whether it can reach NATS and its database, both without signing in. The second answers with an error status when it can't reach either. It is for monitoring, not for a Kubernetes readiness probe, which would hide the page that explains the problem. The container reports its own health, and losing NATS or the database must not make it unhealthy.
 28. Redeliver can sign in to NATS with a username and password, a token, a credentials file, an NKey or a client certificate, and can trust a private certificate authority.
 
 ## Decisions
