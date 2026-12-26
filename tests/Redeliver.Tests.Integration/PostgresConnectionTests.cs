@@ -22,7 +22,7 @@ public sealed class PostgresConnectionTests
     [Fact]
     public async Task The_app_prepares_an_empty_database_without_being_asked_and_a_restart_keeps_it()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using (var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString))
         {
             // Reading the log starts the app without sending it a request.
@@ -52,7 +52,7 @@ public sealed class PostgresConnectionTests
     [Fact]
     public async Task A_database_prepared_by_a_newer_version_is_reported_and_left_unchanged()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using (var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString))
         {
             (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
@@ -75,7 +75,25 @@ public sealed class PostgresConnectionTests
 
         (await app.WaitForDatabaseStateAsync("tooOld"))
             .ShouldBe(new ReportedConnection("tooOld", await postgres.ReadVersionAsync()));
-        (await postgres.QueryAsync("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")).ShouldBe("0");
+        (await postgres.Database.QueryAsync("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")).ShouldBe("0");
+    }
+
+    [Fact]
+    public async Task Without_the_database_a_signed_in_user_still_sees_why_and_carries_on_once_it_returns()
+    {
+        await using var postgres = await PostgresServer.StartNewAsync();
+        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
+        using var browser = new Browser(app);
+        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
+        (await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password)).Status.ShouldBe(HttpStatusCode.OK);
+
+        await postgres.StopAsync();
+
+        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await browser.SendAsync(HttpMethod.Get, "/api/connection")).Status.ShouldBe(HttpStatusCode.OK);
+        await postgres.StartAsync();
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -111,8 +129,8 @@ public sealed class PostgresConnectionTests
 
         answers.ShouldAllBe(connections => connections.Database.State == "notAvailable");
         (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
-        var connections = await postgres.QueryAsync(
-            "SELECT count(*) FROM pg_stat_activity WHERE client_addr IS NOT NULL");
+        var connections = await postgres.Database.QueryAsync(
+            "SELECT count(*) FROM pg_stat_activity WHERE client_addr IS NOT NULL AND pid <> pg_backend_pid()");
         int.Parse(connections, CultureInfo.InvariantCulture).ShouldBeLessThan(fewConnections);
     }
 
@@ -186,7 +204,7 @@ public sealed class PostgresConnectionTests
     [Fact]
     public async Task Preparing_an_empty_database_logs_no_problems()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
 
         await WaitUntilPreparedAsync(app);
@@ -198,7 +216,7 @@ public sealed class PostgresConnectionTests
     public async Task The_log_says_why_the_app_may_not_prepare_the_database()
     {
         await using var postgres = await PostgresServer.StartNewAsync();
-        await postgres.QueryAsync("CREATE ROLE reader LOGIN PASSWORD 'reader'");
+        await postgres.Database.QueryAsync("CREATE ROLE reader LOGIN PASSWORD 'reader'");
         await using var app = await RedeliverApp.StartNewAsync(
             $"{postgres.ConnectionStringWith("reader")};Username=reader;Database=postgres");
 

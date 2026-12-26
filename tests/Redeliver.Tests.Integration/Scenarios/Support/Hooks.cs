@@ -16,6 +16,7 @@ public static class Hooks
     {
         var postgres = await PostgresServer.StartNewAsync();
         feature.FeatureContainer.RegisterInstanceAs(postgres);
+        feature.FeatureContainer.RegisterInstanceAs(postgres.Database);
         feature.FeatureContainer.RegisterInstanceAs(await RedeliverApp.StartNewAsync(postgres.ConnectionString));
     }
 

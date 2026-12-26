@@ -1,3 +1,9 @@
+using System.Diagnostics;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using Redeliver.Failures;
+
 using Shouldly;
 
 using Xunit;
@@ -12,15 +18,16 @@ public sealed class AppWithAdmin : IAsyncLifetime
 
     public RedeliverApp App { get; private set; } = null!;
 
-    public PostgresServer Postgres { get; private set; } = null!;
+    public PostgresDatabase Postgres { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
-        Postgres = await PostgresServer.StartNewAsync();
+        Postgres = await PostgresDatabase.CreateAsync();
         App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
+        await WaitUntilCapturingAsync();
     }
 
     /// <summary>Adds a user with the Admin's password, which isn't temporary as it would be if an Admin added them.</summary>
@@ -36,19 +43,30 @@ public sealed class AppWithAdmin : IAsyncLifetime
     public async Task<long> AddFailureAsync(
         string stream, string subject, string body = "'a'", string age = "0 days", byte[]? headers = null) =>
         long.Parse(
-            (await Postgres.QueryAsync(
+            await Postgres.QueryAsync(
                 $"""
                 INSERT INTO "Failures"
                     ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body", "Headers")
                 VALUES (gen_random_uuid(), 'Terminated', '{stream}', 'consumer', 1, 1, now() - interval '{age}', '{subject}', {body},
                     {(headers is null ? "NULL" : $"decode('{Convert.ToHexString(headers)}', 'hex')")})
                 RETURNING "Id"
-                """)).Split('\n')[0],
+                """),
             System.Globalization.CultureInfo.InvariantCulture);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => App.DisposeAsync();
+
+    /// <summary>
+    /// Capture starts a moment after the app. This asks the app itself and not its API, because signing in would leave
+    /// a session and an audit entry that a test might count.
+    /// </summary>
+    private async Task WaitUntilCapturingAsync()
     {
-        await App.DisposeAsync();
-        await Postgres.DisposeAsync();
+        var capture = App.Services.GetRequiredService<FailureCapture>();
+        var waited = Stopwatch.StartNew();
+        while (capture.Status.State != CaptureState.Running)
+        {
+            waited.Elapsed.ShouldBeLessThan(FailureList.TimeToRecover, $"Capture is {capture.Status.State}");
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        }
     }
 }

@@ -95,8 +95,7 @@ public sealed class PasswordChangeTests(AppWithAdmin fixture) : IClassFixture<Ap
             DELETE FROM "Sessions" USING "Users" WHERE "Id" = "UserId" AND "Username" = 'caught-changing';
             COMMIT;
             """);
-        while (!disabling.IsCompleted
-            && await fixture.Postgres.QueryAsync("SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep'") == "0")
+        while (!disabling.IsCompleted && !await fixture.Postgres.IsSleepingAsync())
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
         }

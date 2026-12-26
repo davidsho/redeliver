@@ -18,9 +18,13 @@ public sealed class PostgresServer : IAsyncDisposable
     private const int Port = 5432;
     private const string WantedPath = "/tmp/postgres-wanted";
 
-    /// <summary>Runs PostgreSQL for as long as the file exists.</summary>
+    /// <summary>
+    /// Runs PostgreSQL for as long as the file exists. Many apps share one server, so it takes more connections than
+    /// usual. It needn't survive a power cut, so it doesn't wait for the disk.
+    /// </summary>
     private const string RunWhileWanted =
-        $"while true; do [ -f {WantedPath} ] && docker-entrypoint.sh postgres; sleep 0.1; done";
+        $"while true; do [ -f {WantedPath} ] && docker-entrypoint.sh postgres -c max_connections=1000 -c fsync=off; "
+        + "sleep 0.1; done";
 
     private readonly IContainer _container;
 
@@ -32,6 +36,9 @@ public sealed class PostgresServer : IAsyncDisposable
             .Build();
 
     public string ConnectionString => ConnectionStringWith(Password);
+
+    /// <summary>The one it starts with, which an app uses unless it is told otherwise.</summary>
+    public PostgresDatabase Database => new(this, "postgres");
 
     private static string Version =>
         Environment.GetEnvironmentVariable("POSTGRES_VERSION") is { Length: > 0 } version ? version : "19";
@@ -66,17 +73,9 @@ public sealed class PostgresServer : IAsyncDisposable
     public async Task<string> ReadVersionAsync() =>
         (await RunAsync("postgres --version")).Trim().Replace("postgres (PostgreSQL) ", "", StringComparison.Ordinal);
 
-    /// <summary>Runs SQL as a superuser and returns the rows as plain text.</summary>
-    public async Task<string> QueryAsync(string sql) =>
-        (await RunAsync("psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", sql)).Trim();
-
-    /// <summary>Everything stored, as text.</summary>
-    public Task<string> DumpAsync() => RunAsync("pg_dump", "-U", "postgres", "--data-only", "--inserts");
-
-    /// <summary>Each recorded action, oldest first, as "action username result".</summary>
-    public async Task<string[]> ReadAuditAsync() =>
-        (await QueryAsync("""SELECT concat_ws(' ', "Action", "Username", "Result") FROM "AuditEntries" ORDER BY "Id" """))
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    /// <summary>Everything stored in one of its databases, as text.</summary>
+    public Task<string> DumpAsync(string database) =>
+        RunAsync("pg_dump", "-U", "postgres", "--data-only", "--inserts", database);
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 

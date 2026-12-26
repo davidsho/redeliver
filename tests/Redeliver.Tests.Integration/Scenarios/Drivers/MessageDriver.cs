@@ -8,7 +8,7 @@ using Shouldly;
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
 /// <summary>Reads streams and their messages as a signed-in Viewer.</summary>
-public sealed class MessageDriver(RedeliverApp app, PostgresServer postgres) : IDisposable
+public sealed class MessageDriver(RedeliverApp app, PostgresDatabase postgres) : IDisposable
 {
     private readonly Browser _browser = new(app);
 
