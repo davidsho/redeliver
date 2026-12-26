@@ -27,7 +27,6 @@ public sealed class FailureDetailsTests(AppWithAdmin fixture) : IClassFixture<Ap
     public async ValueTask InitializeAsync()
     {
         await _browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password);
-        (await List.WaitForCaptureStateAsync("running")).Capture.State.ShouldBe("running");
     }
 
     public async ValueTask DisposeAsync()

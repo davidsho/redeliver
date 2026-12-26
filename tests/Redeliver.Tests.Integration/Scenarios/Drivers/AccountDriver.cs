@@ -7,7 +7,7 @@ using Shouldly;
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
 /// <summary>Sets up, signs in and signs out as the page does, and moves time on for sessions and attempts.</summary>
-public sealed class AccountDriver(RedeliverApp app, PostgresServer postgres) : IDisposable
+public sealed class AccountDriver(RedeliverApp app, PostgresDatabase postgres) : IDisposable
 {
     private const string Password = "correct horse battery";
     private const string WrongPassword = "wrong horse battery";

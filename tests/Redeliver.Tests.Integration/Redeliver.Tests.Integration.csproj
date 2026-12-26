@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <!-- Keeps the code Reqnroll generates from each feature out of source control. -->
     <ReqnrollUseIntermediateOutputPathForCodeBehind>true</ReqnrollUseIntermediateOutputPathForCodeBehind>
+    <!-- Makes code that runs for long faster, but the tests start many apps that each run for seconds. -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="xunit.runner.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <!-- Read by Scenarios/Support/UnusedSteps.cs. -->
     <None Update="Scenarios\Features\**\*.feature">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

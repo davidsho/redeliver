@@ -22,7 +22,7 @@ public sealed class CallerLimitTests(AppWithAdmin fixture) : IClassFixture<AppWi
     [Fact]
     public async Task Failed_setups_count_too_and_setup_is_refused_as_well()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         var code = await app.ReadSetupCodeAsync();
         using var browser = new Browser(app);
@@ -230,7 +230,7 @@ public sealed class CallerLimitTests(AppWithAdmin fixture) : IClassFixture<AppWi
     public async Task Only_a_proxy_that_Redeliver_was_told_about_can_say_who_the_caller_is(
         bool isBehindProxy, HttpStatusCode expectedForAnotherCaller)
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString, isBehindProxy);
         using var proxy = new Browser(app);
         (await proxy.SetUpAsync(await app.ReadSetupCodeAsync(), "david", AppWithAdmin.Password)).Status

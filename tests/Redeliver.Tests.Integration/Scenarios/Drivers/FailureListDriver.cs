@@ -7,7 +7,7 @@ using Shouldly;
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
 /// <summary>Reads the list of failures as a signed-in Viewer, and changes them as an Operator or a Publisher.</summary>
-public sealed class FailureListDriver(RedeliverApp app, PostgresServer postgres) : IDisposable
+public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgres) : IDisposable
 {
     private readonly Browser _browser = new(app);
 

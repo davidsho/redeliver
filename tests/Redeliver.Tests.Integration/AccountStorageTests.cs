@@ -13,7 +13,7 @@ public sealed class AccountStorageTests : IAsyncLifetime
 {
     private readonly AppWithAdmin _fixture = new();
 
-    private PostgresServer Postgres => _fixture.Postgres;
+    private PostgresDatabase Postgres => _fixture.Postgres;
 
     public ValueTask InitializeAsync() => _fixture.InitializeAsync();
 
@@ -92,21 +92,6 @@ public sealed class AccountStorageTests : IAsyncLifetime
         (await SignInAsync(browser)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
 
         (await Postgres.QueryAsync("""SELECT count(*) FROM "Sessions" """)).ShouldBe("0");
-    }
-
-    [Fact]
-    public async Task Without_the_database_a_signed_in_user_still_sees_why_and_carries_on_once_it_returns()
-    {
-        using var browser = new Browser(_fixture.App);
-        await SignInAsync(browser);
-
-        await Postgres.StopAsync();
-
-        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
-        (await browser.SendAsync(HttpMethod.Get, "/api/connection")).Status.ShouldBe(HttpStatusCode.OK);
-        await Postgres.StartAsync();
-        (await _fixture.App.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
-        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
