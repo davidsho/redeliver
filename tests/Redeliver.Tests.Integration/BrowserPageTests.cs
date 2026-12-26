@@ -54,7 +54,7 @@ public sealed class BrowserPageTests(ListeningAppWithAdmin fixture) : IClassFixt
     [InlineData(1024, 768)]
     public async Task The_page_fits_its_width_and_shows_the_status_of_an_open_failure(int width, int height)
     {
-        var id = await fixture.AddFailureAsync("NARROW", $"NARROW.{new string('a', 100)}");
+        await fixture.AddFailureAsync("NARROW", $"NARROW.{new string('a', 100)}");
 
         await RealBrowser.RunAsync(
             fixture.Address,
@@ -66,10 +66,12 @@ public sealed class BrowserPageTests(ListeningAppWithAdmin fixture) : IClassFixt
                 await AssertFitsAsync(browser);
 
                 await browser.Page.GotoAsync("/failures");
-                await Expect(browser.Page.GetByRole(AriaRole.Link, new() { Name = "NARROW." }).First).ToBeVisibleAsync();
+                var row = browser.Page.GetByRole(AriaRole.Link, new() { Name = "NARROW." }).First;
+                await Expect(row).ToBeVisibleAsync();
                 await AssertFitsAsync(browser);
 
-                await browser.Page.GotoAsync($"/failures/{id}");
+                // From the list, because its rows then stay loaded beside the message.
+                await row.ClickAsync();
                 await Expect(browser.Status).ToBeInViewportAsync(new() { Ratio = 1 });
                 await AssertFitsAsync(browser);
             },
