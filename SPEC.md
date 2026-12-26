@@ -69,7 +69,7 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 ### Running it
 
 26. Redeliver can offer Prometheus metrics on a port of its own, off by default. They include the open failures of each stream and consumer, and whether capture, NATS and the database are working. They never include subjects, message contents or usernames. While the database can't be read, the open failures are left out, not shown as 0.
-27. One address says whether the app is running and another whether it can reach NATS and its database, both without signing in. The second answers with an error status when it can't reach either. It is for monitoring, not for a Kubernetes readiness probe, which would hide the page that explains the problem. The container reports its own health, and losing NATS or the database must not make it unhealthy.
+27. One address says whether the app is running and another whether it can reach NATS and its database, both without signing in. The second answers with an error status if even one of them can't be reached. It is for monitoring, not for a Kubernetes readiness probe, which would hide the page that explains the problem. The container reports its own health, and losing NATS or the database must not make it unhealthy.
 28. Redeliver can sign in to NATS with a username and password, a token, a credentials file, an NKey or a client certificate, and can trust a private certificate authority.
 
 ## Decisions
