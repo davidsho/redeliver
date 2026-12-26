@@ -91,7 +91,7 @@ public sealed class MirrorConsumerTests : MirrorTest
 
         await Services.DeleteStreamIfAnyAsync(Copy);
 
-        (await FindMirrorConsumerAsync()).ShouldBeNull();
+        await WaitUntilMirrorConsumerIsGoneAsync();
         await HandleAsync(100);
         (await CountHeldAsync()).ShouldBe(0);
     }
@@ -105,7 +105,7 @@ public sealed class MirrorConsumerTests : MirrorTest
         await CreateStreamAsync(retention);
         await DeleteMirrorDuringTrafficAsync();
 
-        (await FindMirrorConsumerAsync()).ShouldBeNull();
+        await WaitUntilMirrorConsumerIsGoneAsync();
         (await CountPendingAsync()).ShouldBe(0ul);
         if (retention == StreamConfigRetention.Interest)
         {
@@ -132,6 +132,10 @@ public sealed class MirrorConsumerTests : MirrorTest
 
         await WaitUntilNothingIsHeldAsync();
     }
+
+    /// <summary>NATS removes it a moment after it says that the mirror is deleted.</summary>
+    private Task WaitUntilMirrorConsumerIsGoneAsync() =>
+        WaitUntilAsync("the mirror's consumer is gone", async () => await FindMirrorConsumerAsync() is null);
 
     private async Task CreateAppConsumerAgainAsync()
     {
