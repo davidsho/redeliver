@@ -26,6 +26,8 @@ public sealed record ReportedEntry(
     string? AffectedUsername,
     long? FailureId,
     bool IsFailureKept,
+    string? OriginalStream,
+    long? OriginalSequence,
     string? Subject,
     string Result,
     string? Detail);

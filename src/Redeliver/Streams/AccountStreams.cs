@@ -128,7 +128,7 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
         return [.. newer.AsEnumerable().Reverse(), .. older];
     }
 
-    private static bool IsOwn(string? stream) => stream == PendingAnnouncements.Name || StreamCopies.IsCopy(stream);
+    public static bool IsOwn(string? stream) => stream == PendingAnnouncements.Name || StreamCopies.IsCopy(stream);
 
     private static RefusedException NoMessage(long sequence) =>
         new(StatusCodes.Status404NotFound, $"Message {sequence} is no longer in the stream.");

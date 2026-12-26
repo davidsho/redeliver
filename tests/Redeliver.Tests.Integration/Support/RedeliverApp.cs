@@ -20,7 +20,8 @@ public sealed class RedeliverApp(
     string retentionDays = "",
     string auditRetentionDays = "",
     bool isBehindProxy = false,
-    CopyVariables? copies = null)
+    CopyVariables? copies = null,
+    string allowedSubjects = "")
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -42,8 +43,10 @@ public sealed class RedeliverApp(
     public IReadOnlyList<FakeLogRecord> Log => Services.GetFakeLogCollector().GetSnapshot();
 
     public static async Task<RedeliverApp> StartNewAsync(
-        string postgres = PostgresServer.Unreachable, bool isBehindProxy = false) =>
-        new(await NatsServer.StartNewAsync(), postgres: postgres, isBehindProxy: isBehindProxy);
+        string postgres = PostgresServer.Unreachable, bool isBehindProxy = false, string allowedSubjects = "") =>
+        new(
+            await NatsServer.StartNewAsync(), postgres: postgres, isBehindProxy: isBehindProxy,
+            allowedSubjects: allowedSubjects);
 
     public async Task<ReportedConnections> ReadConnectionsAsync(CancellationToken cancellationToken = default)
     {
@@ -109,6 +112,7 @@ public sealed class RedeliverApp(
         builder.UseSetting("COPY_STREAMS", copies?.Streams);
         builder.UseSetting("COPY_RETENTION_HOURS", copies?.RetentionHours);
         builder.UseSetting("COPY_MAX_MB", copies?.MaxMegabytes);
+        builder.UseSetting("ALLOWED_SUBJECTS", allowedSubjects);
         // What ASPNETCORE_FORWARDEDHEADERS_ENABLED sets.
         builder.UseSetting("FORWARDEDHEADERS_ENABLED", isBehindProxy.ToString());
         builder.ConfigureLogging(logging => logging.AddFakeLogging());

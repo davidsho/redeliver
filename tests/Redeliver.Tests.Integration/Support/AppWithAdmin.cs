@@ -5,7 +5,7 @@ using Xunit;
 namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>An app and database shared by a class of tests, with an Admin already set up.</summary>
-public sealed class AppWithAdmin : IAsyncLifetime
+public class AppWithAdmin : IAsyncLifetime
 {
     public const string Admin = "admin";
     public const string Password = "correct horse battery";
@@ -14,10 +14,13 @@ public sealed class AppWithAdmin : IAsyncLifetime
 
     public PostgresServer Postgres { get; private set; } = null!;
 
+    /// <summary>What ALLOWED_SUBJECTS is set to.</summary>
+    protected virtual string AllowedSubjects => "";
+
     public async ValueTask InitializeAsync()
     {
         Postgres = await PostgresServer.StartNewAsync();
-        App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString);
+        App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString, allowedSubjects: AllowedSubjects);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
@@ -50,5 +53,6 @@ public sealed class AppWithAdmin : IAsyncLifetime
     {
         await App.DisposeAsync();
         await Postgres.DisposeAsync();
+        GC.SuppressFinalize(this);
     }
 }

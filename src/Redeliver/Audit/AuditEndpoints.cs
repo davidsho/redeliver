@@ -48,6 +48,8 @@ public static class AuditEndpoints
                 entry.AffectedUsername,
                 entry.FailureId,
                 failures.Any(failure => failure.Id == entry.FailureId),
+                entry.OriginalStream,
+                entry.OriginalSequence,
                 entry.Subject,
                 entry.Result,
                 entry.Detail))
@@ -69,6 +71,8 @@ public sealed record ListedEntry(
     string? AffectedUsername,
     long? FailureId,
     bool IsFailureKept,
+    string? OriginalStream,
+    long? OriginalSequence,
     string? Subject,
     AuditResult Result,
     string? Detail);

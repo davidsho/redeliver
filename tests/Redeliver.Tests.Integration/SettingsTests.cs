@@ -112,6 +112,22 @@ public sealed class SettingsTests
         error.ShouldContain(setting);
     }
 
+    [Theory]
+    [InlineData("orders..paid")]
+    [InlineData("orders.>.paid")]
+    [InlineData("orders.eu*")]
+    [InlineData("orders paid")]
+    [InlineData(".orders")]
+    public async Task With_an_allowed_subject_that_is_not_valid_the_app_exits_with_an_error_naming_it(string subject)
+    {
+        var (exitCode, error) = await RunAppAsync(
+            "nats://localhost:4222", credentialsFile: "", other: ("ALLOWED_SUBJECTS", $"payments.>,{subject}"));
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("ALLOWED_SUBJECTS");
+        error.ShouldContain($"\"{subject}\"");
+    }
+
     private static async Task<(int ExitCode, string Error)> RunAppAsync(
         string natsUrl, string credentialsFile, string postgres = "Host=localhost", string retentionDays = "",
         string auditRetentionDays = "", (string Setting, string Value)? other = null)

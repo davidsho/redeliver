@@ -28,6 +28,11 @@ public sealed class AuditEntry
     /// <summary>What it was about, if a failure. The failure is deleted before this entry is.</summary>
     public long? FailureId { get; init; }
 
+    /// <summary>The stream that the original of an edited copy was read from, unless it was a failure's.</summary>
+    public string? OriginalStream { get; init; }
+
+    public long? OriginalSequence { get; init; }
+
     /// <summary>Where a message was sent, if one was.</summary>
     public string? Subject { get; init; }
 
@@ -54,6 +59,9 @@ public enum AuditAction
 
     [JsonStringEnumMemberName("replay")]
     Replay,
+
+    [JsonStringEnumMemberName("sendEditedCopy")]
+    SendEditedCopy,
 
     [JsonStringEnumMemberName("discard")]
     Discard,

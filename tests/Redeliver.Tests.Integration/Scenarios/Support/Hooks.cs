@@ -11,12 +11,16 @@ namespace Redeliver.Tests.Integration.Scenarios.Support;
 [Binding]
 public static class Hooks
 {
+    /// <summary>What an administrator has set for every feature.</summary>
+    private const string AllowedSubjects = "ORDERS.>";
+
     [BeforeFeature]
     public static async Task StartTheAppAsync(FeatureContext feature)
     {
         var postgres = await PostgresServer.StartNewAsync();
         feature.FeatureContainer.RegisterInstanceAs(postgres);
-        feature.FeatureContainer.RegisterInstanceAs(await RedeliverApp.StartNewAsync(postgres.ConnectionString));
+        feature.FeatureContainer.RegisterInstanceAs(await RedeliverApp.StartNewAsync(
+            postgres.ConnectionString, allowedSubjects: AllowedSubjects));
     }
 
     [AfterFeature]
