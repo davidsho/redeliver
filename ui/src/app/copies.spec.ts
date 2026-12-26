@@ -57,6 +57,16 @@ describe('Copies', () => {
     ]);
   });
 
+  it('says what is wrong if the first answer never came', async () => {
+    page.http
+      .expectOne('/api/copies')
+      .flush({}, { status: 503, statusText: 'Service Unavailable' });
+    await page.wait();
+
+    expect(page.textOf('streams')).toContain('Copies');
+    expect(page.textOf('streams')).toContain("This isn't up to date");
+  });
+
   it('checks every 3 seconds, without counting as use of the session, and says if it fails', async () => {
     await page.answerCopies([{ stream: 'NEW', problem: null, progress: null }]);
     await page.wait(3000);
