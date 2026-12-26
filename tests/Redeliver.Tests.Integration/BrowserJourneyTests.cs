@@ -33,7 +33,7 @@ public sealed class BrowserJourneyTests : FailureCaptureTest
             await page.GetByLabel("Password").FillAsync(AppWithAdmin.Password);
             await browser.Button("Create Admin").ClickAsync();
 
-            await page.Locator("#failures").GetByRole(AriaRole.Button, new() { Name = "Failures" }).First.ClickAsync();
+            await page.Locator("#failures").GetByRole(AriaRole.Button, new() { Name = "Failures" }).ClickAsync();
             await page.GetByRole(AriaRole.Link, new() { Name = "ORDERS.created" }).ClickAsync();
             await Expect(browser.Status).ToHaveTextAsync("Open");
             await browser.Button("Replay").ClickAsync();

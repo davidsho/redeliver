@@ -118,7 +118,7 @@ public sealed class RealBrowser
             await Page.ScreenshotAsync(new PageScreenshotOptions { Path = path });
             output.WriteLine($"Screenshot: {path}");
         }
-        catch (PlaywrightException problem)
+        catch (Exception problem) when (problem is PlaywrightException or TimeoutException)
         {
             // Not thrown, because it would hide why the test failed.
             output.WriteLine($"There is no screenshot: {problem.Message}");

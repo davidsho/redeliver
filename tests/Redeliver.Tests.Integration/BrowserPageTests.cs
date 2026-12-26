@@ -65,6 +65,10 @@ public sealed class BrowserPageTests(ListeningAppWithAdmin fixture) : IClassFixt
                 await browser.SignInAsync(AppWithAdmin.Admin);
                 await AssertFitsAsync(browser);
 
+                await browser.Page.GotoAsync("/failures");
+                await Expect(browser.Page.GetByRole(AriaRole.Link, new() { Name = "NARROW." }).First).ToBeVisibleAsync();
+                await AssertFitsAsync(browser);
+
                 await browser.Page.GotoAsync($"/failures/{id}");
                 await Expect(browser.Status).ToBeInViewportAsync(new() { Ratio = 1 });
                 await AssertFitsAsync(browser);
@@ -80,8 +84,13 @@ public sealed class BrowserPageTests(ListeningAppWithAdmin fixture) : IClassFixt
         await Expect(browser.Status).ToHaveTextAsync("Open");
     }
 
+    /// <summary>The list and the open failure scroll by themselves, so the page can fit while one of them doesn't.</summary>
     private static async Task AssertFitsAsync(RealBrowser browser) =>
-        (await browser.Page.EvaluateAsync<int>(
-            "document.documentElement.scrollWidth - document.documentElement.clientWidth"))
-        .ShouldBe(0, "the page scrolls sideways");
+        (await browser.Page.EvaluateAsync<string[]>(
+            """
+            [document.documentElement, ...document.querySelectorAll('.scroller, .detail')]
+              .filter((box) => box.scrollWidth > box.clientWidth)
+              .map((box) => box.className || box.tagName)
+            """))
+        .ShouldBeEmpty("these scroll sideways");
 }

@@ -41,7 +41,7 @@ jobs:
         if: failure()
         with:
           name: screenshots (NATS ${{ matrix.nats }}, PostgreSQL ${{ matrix.postgres }})
-          path: tests/Redeliver.Tests.Integration/bin/Debug/net10.0/screenshots
+          path: tests/Redeliver.Tests.Integration/bin/**/screenshots
           if-no-files-found: ignore
 
   container:
