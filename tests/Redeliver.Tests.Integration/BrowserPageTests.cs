@@ -66,7 +66,7 @@ public sealed class BrowserPageTests(ListeningAppWithAdmin fixture) : IClassFixt
                 await AssertFitsAsync(browser);
 
                 await browser.Page.GotoAsync($"/failures/{id}");
-                await Expect(browser.Status).ToHaveTextAsync("Not this");
+                await Expect(browser.Status).ToBeInViewportAsync(new() { Ratio = 1 });
                 await AssertFitsAsync(browser);
             },
             width,
