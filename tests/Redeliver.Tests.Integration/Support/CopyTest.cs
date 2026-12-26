@@ -71,6 +71,16 @@ public abstract class CopyTest : FailureCaptureTest
         return names.Contains(stream);
     }
 
+    protected async Task WaitUntilExistsAsync(string stream)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(FailureList.TimeToRecover);
+        while (!await ExistsAsync(stream))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+        }
+    }
+
     protected async Task WaitUntilGoneAsync(string stream)
     {
         var waited = Stopwatch.StartNew();

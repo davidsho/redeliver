@@ -1,8 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Text;
-
-using NATS.Client.Core;
 
 using Redeliver.Tests.Integration.Support;
 
@@ -69,21 +66,11 @@ public sealed class ReceiverErrorTests : IAsyncLifetime
     public async Task Streams_or_consumers_that_NATS_cannot_describe_are_named_in_an_error(string streams, string consumers)
     {
         await _servers.App.Nats.RestartAsync(NatsServer.WithoutJetStream);
-        await using var standIn = new NatsConnection(NatsOpts.Default with { Url = _servers.App.Nats.Url });
-        // They end when the connection is disposed.
-        _ = AnswerAsync(standIn, "$JS.API.STREAM.LIST", streams);
-        _ = AnswerAsync(standIn, "$JS.API.CONSUMER.LIST.KNOWN", consumers);
-        await standIn.PingAsync(TestContext.Current.CancellationToken);
+        await using var standIn = new JetStreamStandIn(_servers.App.Nats);
+        await standIn.AnswerAsync("STREAM.LIST", streams);
+        await standIn.AnswerAsync("CONSUMER.LIST.KNOWN", consumers);
 
         (await AssertIsAnErrorAsync()).ShouldContain("LOST");
-    }
-
-    private static async Task AnswerAsync(NatsConnection nats, string subject, string answer)
-    {
-        await foreach (var request in nats.SubscribeAsync<byte[]>(subject))
-        {
-            await request.ReplyAsync(Encoding.UTF8.GetBytes(answer));
-        }
     }
 
     private async Task<string> AssertIsAnErrorAsync()

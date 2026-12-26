@@ -35,6 +35,23 @@ public sealed class CopyProgressTests : CopyTest
             .ShouldBe(new ReportedProgress(3, 3, copied.Bytes));
     }
 
+    /// <summary>The stream's last sequence is then far past the last one that can be copied.</summary>
+    [Fact]
+    public async Task A_copy_that_starts_when_only_an_old_message_is_left_is_not_behind()
+    {
+        await CreateOrdersAsync(StreamConfigRetention.Workqueue);
+        await Services.PublishAsync("ORDERS.created", [1]);
+        // The app has it but isn't done with it.
+        await Services.NextAsync("ORDERS", "billing");
+        await TerminateAsync(10);
+
+        await StartAppWithCopiesAsync();
+        await WaitForCopiesAsync(copies => copies[0].Progress is { Bytes: > 0, Held: 0 });
+
+        (await ReadInfoAsync(Copy)).State.Messages.ShouldBe(1);
+        (await ReadCopiesAsync())[0].Progress.ShouldNotBeNull().Behind.ShouldBe(0);
+    }
+
     [Fact]
     public async Task Shows_why_NATS_cannot_copy_a_stream_at_its_consumer_limit()
     {

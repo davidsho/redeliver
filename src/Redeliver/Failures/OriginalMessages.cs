@@ -29,7 +29,9 @@ public sealed class OriginalMessages(StreamCopies copies)
         FailureAnnouncement failure, DateTimeOffset? streamCreated, CancellationToken cancellationToken)
     {
         var copy = await copies.FindCopyAsync(failure.Stream, cancellationToken);
-        // Both from the stream there is now, or both from the one before it.
+        // Both from the stream there is now, or both from the one before it. An announcement doesn't say which stream it
+        // is from, so this can be wrong if the stream was created again twice, or created again and then deleted, before
+        // the failure was saved. The README says so.
         var isSameStream = copy is not null
             && (streamCreated is null || copy.Info.Created >= streamCreated == failure.Timestamp >= streamCreated);
         return isSameStream ? await ReadAsync(copy!, failure, cancellationToken) : null;

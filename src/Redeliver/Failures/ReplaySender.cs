@@ -63,8 +63,6 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
         }
     }
 
-    private static bool IsFromNats(Exception problem) => problem is NatsException or OperationCanceledException;
-
     private static ReplayProblemException NotAllowed(string reason) =>
         new(AuditResult.Refused, StatusCodes.Status403Forbidden, $"{reason}, so the message can't be replayed. Nothing was sent.");
 
@@ -94,7 +92,7 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
 
             return streams;
         }
-        catch (Exception problem) when (IsFromNats(problem))
+        catch (Exception problem) when (JetStreamErrors.IsFromNats(problem))
         {
             LogProblem(problem);
             throw new ReplayProblemException(
@@ -116,7 +114,7 @@ public sealed partial class ReplaySender(NatsJSContext jetStream, ILogger<Replay
             // The client checks this before it sends anything.
             throw NotStored("The message is too large for NATS with its headers renamed, so nothing was sent.");
         }
-        catch (Exception problem) when (IsFromNats(problem))
+        catch (Exception problem) when (JetStreamErrors.IsFromNats(problem))
         {
             LogProblem(problem);
             throw NotConfirmed();

@@ -7,7 +7,7 @@ namespace Redeliver.Copies;
 /// The copies in NATS. Each is a mirror, which keeps the messages that a work-queue or interest stream removes. What
 /// that does to the stream it copies is in docs/keep-a-copy.md.
 /// </summary>
-public sealed class StreamCopies(NatsJSContext jetStream, CopySettings settings)
+public sealed class StreamCopies(NatsJSContext jetStream, CompleteLists lists, CopySettings settings)
 {
     private const string Prefix = "REDELIVER_COPY_";
 
@@ -105,16 +105,9 @@ public sealed class StreamCopies(NatsJSContext jetStream, CopySettings settings)
     /// </summary>
     public async Task<long?> CountHeldAsync(string stream, CancellationToken cancellationToken)
     {
-        long? held = null;
-        await foreach (var consumer in jetStream.ListConsumersAsync(stream, cancellationToken))
-        {
-            if (MirrorOf(consumer.Info.Config) == NameOf(stream))
-            {
-                held = (long)consumer.Info.NumPending + consumer.Info.NumAckPending;
-            }
-        }
-
-        return held;
+        var consumers = await lists.ListConsumersAsync(stream, cancellationToken);
+        var filler = consumers.Find(consumer => MirrorOf(consumer.Config) == NameOf(stream));
+        return filler is null ? null : (long)filler.NumPending + filler.NumAckPending;
     }
 
     private static string? MirrorOf(ConsumerConfig consumer) =>

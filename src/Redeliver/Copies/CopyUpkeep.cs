@@ -1,4 +1,3 @@
-using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 
@@ -7,12 +6,12 @@ using Redeliver.Failures;
 namespace Redeliver.Copies;
 
 /// <summary>
-/// Keeps a copy of each stream named in the settings, deletes those that aren't wanted any more, and finds out how each
-/// copy is doing.
+/// Keeps a copy of each stream named in the settings, has those that aren't wanted any more removed, and finds out how
+/// each copy is doing.
 /// </summary>
 public sealed partial class CopyUpkeep(
     StreamCopies copies,
-    PendingAnnouncements announcements,
+    CopyRemoval removal,
     CopySettings settings,
     TimeProvider clock,
     ILogger<CopyUpkeep> logger) : BackgroundService
@@ -22,18 +21,12 @@ public sealed partial class CopyUpkeep(
     /// <summary>For each stream, so that one NATS can't answer for doesn't hold up the others for long.</summary>
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    /// How long to wait for a moment when the stream holds nothing for a copy to delete. A busy one may never have one.
-    /// </summary>
-    private static readonly TimeSpan TimeToHoldNothing = TimeSpan.FromMinutes(1);
+    /// <summary>How often to look for copies that aren't wanted while there are none.</summary>
+    private static readonly TimeSpan TimeBetweenSearches = TimeSpan.FromMinutes(1);
 
     private readonly Dictionary<string, LatestProblem> _latestProblems = [];
 
-    /// <summary>The streams whose copy isn't wanted any more, with the last failure that may need it.</summary>
-    private readonly Dictionary<string, (DateTimeOffset Since, ulong LastFailure)> _unwanted = [];
-
-    /// <summary>What deleting a copy left behind in its stream.</summary>
-    private readonly Dictionary<string, string> _leftBehind = [];
+    private readonly LatestProblem _latestSearchProblem = new();
 
     private volatile IReadOnlyList<CopyStatus> _statuses = [.. settings.Streams.Select(stream => new CopyStatus(stream))];
 
@@ -43,11 +36,18 @@ public sealed partial class CopyUpkeep(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeBetweenChecks);
-        // The settings change only when the app restarts, so once these are gone there won't be more.
         IReadOnlyList<string>? unconfigured = null;
+        var searchedAt = DateTimeOffset.MinValue;
         do
         {
-            unconfigured = unconfigured is { Count: 0 } ? unconfigured : await TryListUnconfiguredAsync(stoppingToken);
+            // Never stops looking, because during an update the old Redeliver can still make a copy after this one
+            // has deleted it.
+            if (unconfigured is not { Count: 0 } || clock.GetUtcNow() - searchedAt >= TimeBetweenSearches)
+            {
+                unconfigured = await TryListUnconfiguredAsync(stoppingToken);
+                searchedAt = clock.GetUtcNow();
+            }
+
             var statuses = new List<CopyStatus>();
             foreach (var stream in settings.Streams)
             {
@@ -59,11 +59,10 @@ public sealed partial class CopyUpkeep(
                 statuses.Add(await CheckAsync(stream, RemoveUnconfiguredAsync, stoppingToken));
             }
 
-            var gone = _leftBehind.Where(left => statuses.All(status => status.Stream != left.Key));
+            var gone = removal.LeftBehind.Where(left => statuses.All(status => status.Stream != left.Key));
             _statuses = [.. statuses.Where(IsWorthShowing), .. gone.Select(left => new CopyStatus(left.Key, left.Value))];
         }
-        while ((settings.Streams.Count > 0 || unconfigured is not { Count: 0 })
-            && await timer.WaitForNextTickAsync(stoppingToken));
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
     /// <summary>A stream that isn't configured is only of interest while its copy is there.</summary>
@@ -74,15 +73,22 @@ public sealed partial class CopyUpkeep(
     private async Task<IReadOnlyList<string>?> TryListUnconfiguredAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<string>? unconfigured = null;
+        string? description = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeToAnswer);
         try
         {
             unconfigured = [.. (await copies.ListCopiedAsync(timeout.Token)).Except(settings.Streams)];
         }
-        catch (Exception problem) when (IsFromNats(problem) && !cancellationToken.IsCancellationRequested)
+        catch (Exception problem) when (IsExpected(problem) && !cancellationToken.IsCancellationRequested)
         {
-            // The page says that NATS doesn't answer, and this tries again.
+            description = "Redeliver couldn't look for copies of streams that COPY_STREAMS doesn't name any more, "
+                + $"and keeps trying. {FindReason(problem)}";
+        }
+
+        if (_latestSearchProblem.IsNew(description))
+        {
+            LogProblem(description!);
         }
 
         return unconfigured;
@@ -102,20 +108,25 @@ public sealed partial class CopyUpkeep(
         {
             status = new CopyStatus(stream, problem.Message);
         }
-        catch (Exception problem) when (IsFromNats(problem) && !cancellationToken.IsCancellationRequested)
+        catch (Exception problem) when (IsExpected(problem) && !cancellationToken.IsCancellationRequested)
         {
-            var reason = problem is NatsJSApiException refused
-                ? $"NATS said: {refused.Error.Description}"
-                : "NATS didn't answer. Check that Redeliver's NATS user has the permissions in the README";
-            status = new CopyStatus(stream, $"Redeliver couldn't check or change its copy of {stream}. {reason}.");
+            status = new CopyStatus(
+                stream, $"Redeliver couldn't check or change its copy of {stream}. {FindReason(problem)}");
         }
 
         LogIfChanged(status);
         return status;
     }
 
-    /// <summary>The client reports a request that got no answer as cancelled.</summary>
-    private static bool IsFromNats(Exception problem) => problem is NatsException or OperationCanceledException;
+    private static bool IsExpected(Exception problem) =>
+        problem is IncompleteListException || JetStreamErrors.IsFromNats(problem);
+
+    private static string FindReason(Exception problem) => problem switch
+    {
+        NatsJSApiException refused => $"NATS said: {refused.Error.Description}.",
+        IncompleteListException incomplete => incomplete.Message,
+        _ => "NATS didn't answer. Check that Redeliver's NATS user has the permissions in the README."
+    };
 
     private async Task<CopyStatus> KeepAsync(string stream, CancellationToken cancellationToken)
     {
@@ -124,26 +135,25 @@ public sealed partial class CopyUpkeep(
             ?? throw new CopyProblemException($"There is no stream {stream}. Redeliver copies it once there is one.");
         var copy = await copies.FindCopyAsync(stream, cancellationToken);
         var refusal = FindReasonNotToCopy(original.Info.Config);
-        // A stream that was created again starts its sequences again, so the old copy can't follow it.
-        var isOutdated = copy is not null && copy.Info.Created < original.Info.Created;
-        var isGone = copy is null;
-        if (copy is not null && (refusal is not null || isOutdated))
-        {
-            isGone = await TryDeleteAsync(stream, original, cancellationToken);
-        }
-
         if (refusal is not null)
         {
-            throw new CopyProblemException($"{refusal} {_leftBehind.GetValueOrDefault(stream)}".TrimEnd());
+            if (copy is not null)
+            {
+                await removal.TryDeleteAsync(stream, original, cancellationToken);
+            }
+
+            throw new CopyProblemException($"{refusal} {removal.LeftBehind.GetValueOrDefault(stream)}".TrimEnd());
         }
 
-        if (isOutdated && !isGone)
+        // A stream that was created again starts its sequences again, so the old copy can't follow it.
+        var isOutdated = copy is not null && copy.Info.Created < original.Info.Created;
+        if (isOutdated && !await removal.TryDeleteAsync(stream, original, cancellationToken))
         {
             throw new CopyProblemException(
                 $"{stream} was created again. Redeliver copies it once it has saved the failures from before.");
         }
 
-        _unwanted.Remove(stream);
+        removal.Cancel(stream);
         return await ReadStatusAsync(
             original, await copies.PrepareAsync(stream, cancellationToken), cancellationToken);
     }
@@ -180,10 +190,9 @@ public sealed partial class CopyUpkeep(
         var stream = original.Info.Config.Name!;
         var error = copy.Info.Mirror?.Error?.Description;
         var held = await copies.CountHeldAsync(stream, cancellationToken);
-        // NATS's own number is 0 while the copy is paused. A message that isn't copied yet is still in the stream, so
-        // there can't be more of those than it holds.
-        var behind = Math.Clamp(
-            (long)original.Info.State.LastSeq - (long)copy.Info.State.LastSeq, 0, original.Info.State.Messages);
+        // NATS's own number is 0 while the copy is paused. The stream holds every message that isn't copied yet, so
+        // there can't be more of those. The sequences can be further apart, because they count removed messages too.
+        var behind = Math.Clamp((long)original.Info.State.LastSeq - (long)copy.Info.State.LastSeq, 0, held ?? 0);
         return new CopyStatus(
             stream,
             error is null ? null : $"NATS can't copy {stream}: {error}.",
@@ -194,43 +203,12 @@ public sealed partial class CopyUpkeep(
     {
         var original = await copies.FindStreamAsync(stream, cancellationToken);
         var isGone = await copies.FindCopyAsync(stream, cancellationToken) is null
-            || await TryDeleteAsync(stream, original, cancellationToken);
+            || await removal.TryDeleteAsync(stream, original, cancellationToken);
         return new CopyStatus(
             stream,
             isGone
-                ? _leftBehind.GetValueOrDefault(stream)
+                ? removal.LeftBehind.GetValueOrDefault(stream)
                 : $"Redeliver is removing its copy of {stream}, because COPY_STREAMS doesn't name it any more.");
-    }
-
-    /// <summary>
-    /// Deletes the copy once every failure that may need it is saved, and the stream holds nothing for it or that takes
-    /// too long. Returns whether it is gone.
-    /// </summary>
-    private async Task<bool> TryDeleteAsync(string stream, INatsJSStream? original, CancellationToken cancellationToken)
-    {
-        if (!_unwanted.TryGetValue(stream, out var unwanted))
-        {
-            unwanted = (clock.GetUtcNow(), await announcements.FindLastAsync(cancellationToken));
-            _unwanted.Add(stream, unwanted);
-        }
-
-        var held = original is null ? 0 : await copies.CountHeldAsync(stream, cancellationToken) ?? 0;
-        var isOutOfTime = clock.GetUtcNow() - unwanted.Since >= TimeToHoldNothing;
-        var isDeleting = (held == 0 || isOutOfTime)
-            && !await announcements.HasUnsavedAsync(unwanted.LastFailure, cancellationToken);
-        if (isDeleting)
-        {
-            await copies.DeleteAsync(stream, cancellationToken);
-            _unwanted.Remove(stream);
-            // An interest stream removes them by itself.
-            if (held > 0 && original!.Info.Config.Retention == StreamConfigRetention.Workqueue)
-            {
-                _leftBehind[stream] = $"Its copy was deleted, but up to {held} messages that were already handled may "
-                    + $"stay in {stream} until NATS restarts.";
-            }
-        }
-
-        return isDeleting;
     }
 
     private void LogIfChanged(CopyStatus status)

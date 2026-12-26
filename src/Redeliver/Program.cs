@@ -50,7 +50,9 @@ try
     builder.Services.AddSingleton<UserManagement>();
     builder.Services.AddSingleton(services => new NatsJSContext(services.GetRequiredService<NatsConnection>()));
     builder.Services.AddSingleton<PendingAnnouncements>();
+    builder.Services.AddSingleton<CompleteLists>();
     builder.Services.AddSingleton<StreamCopies>();
+    builder.Services.AddSingleton<CopyRemoval>();
     builder.Services.AddSingleton<CopyUpkeep>();
     builder.Services.AddHostedService(services => services.GetRequiredService<CopyUpkeep>());
     builder.Services.AddSingleton<OriginalMessages>();
