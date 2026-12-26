@@ -96,32 +96,39 @@ export class EditCopy {
       this.isBodyEdited() && (this.wasJson() || saysJson(this.headers())) && !isJson(this.body()),
   );
 
-  private readonly areHeadersEdited = computed(() => {
-    const originals = this.draft()?.headers ?? [];
-    const headers = this.headers();
-    return (
-      headers.length !== originals.length ||
-      headers.some(({ original, name, value }) => {
-        const before = original === undefined ? undefined : originals[original];
-        return name !== before?.name || value !== before.value;
-      })
-    );
-  });
-  private readonly hasUnsentChanges = computed(
+  /** Leaves out what wasn't changed, for the server to send it byte for byte. */
+  private readonly headersToSend = computed(() =>
+    this.headers().map(({ original, name, value }) => {
+      const before = original === undefined ? undefined : this.draft()?.headers[original];
+      return {
+        original,
+        name: name === before?.name ? undefined : name,
+        value: value === before?.value ? undefined : value,
+      };
+    }),
+  );
+  private readonly areHeadersEdited = computed(
     () =>
-      this.step() !== 'closed' &&
-      !this.isSending() &&
-      (this.subject() !== this.draft()?.subject || this.areHeadersEdited() || this.isBodyEdited()),
+      this.headers().length !== this.draft()?.headers.length ||
+      this.headersToSend().some(({ name, value }) => (name ?? value) !== undefined),
+  );
+  private readonly isEdited = computed(
+    () =>
+      this.subject() !== this.draft()?.subject || this.areHeadersEdited() || this.isBodyEdited(),
+  );
+  /** What would be lost if the page left this message now. */
+  private readonly unsentState = computed(() =>
+    this.isSending() ? 'sending' : this.step() !== 'closed' && this.isEdited() ? 'changed' : 'none',
   );
 
   constructor() {
-    effect(() => this.unsent.hasChanges.set(this.hasUnsentChanges()));
-    this.destroyRef.onDestroy(() => this.unsent.hasChanges.set(false));
+    effect(() => this.unsent.state.set(this.unsentState()));
+    this.destroyRef.onDestroy(() => this.unsent.state.set('none'));
   }
 
   /** The browser then asks, when the user closes or reloads the page. */
   protected warnBeforeLeaving(event: Event): void {
-    if (this.hasUnsentChanges()) {
+    if (this.unsentState() !== 'none') {
       event.preventDefault();
     }
   }
@@ -204,20 +211,12 @@ export class EditCopy {
       .subscribe((stored) => this.stored.set(stored));
   }
 
-  /** Leaves out what wasn't changed, for the server to send it byte for byte. */
+  /** Leaves out the body too if it wasn't changed. */
   private describeMessage(): object {
-    const originals = this.draft()!.headers;
     const text = this.body();
     return {
       subject: this.subject(),
-      headers: this.headers().map(({ original, name, value }) => {
-        const before = original === undefined ? undefined : originals[original];
-        return {
-          original,
-          name: name === before?.name ? undefined : name,
-          value: value === before?.value ? undefined : value,
-        };
-      }),
+      headers: this.headersToSend(),
       body: !this.isBodyEdited()
         ? undefined
         : hasOnlyCrLf(this.originalBody())

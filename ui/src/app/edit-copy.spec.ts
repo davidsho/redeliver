@@ -297,6 +297,40 @@ describe('EditCopy', () => {
     expect(leavePage()).toBe('asks');
   });
 
+  it('asks before the result of a send is missed', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    await openFailure();
+    await edit();
+    await review();
+    const request = await send();
+
+    await TestBed.inject(Router).navigateByUrl('/failures/9');
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('still being sent'));
+    expect(page.address).toBe('/failures/7');
+    expect(leavePage()).toBe('asks');
+
+    await fail(request, 504, "JetStream didn't confirm the message.");
+    expect(text()).toContain("JetStream didn't confirm the message.");
+  });
+
+  it('keeps the step before when the user stays after Back', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    await openFailure();
+    await TestBed.inject(Router).navigateByUrl('/failures/9');
+    await page.wait();
+    await page.answerFailure({ ...FAILURE, id: 9 }, CONTENT);
+    await edit(DRAFT, '/api/failures/9');
+    await type('edit-body', '{"a": 2}');
+
+    await page.goBack();
+    expect(page.address).toBe('/failures/9');
+    expect(page.field('edit-body').value).toBe('{"a": 2}');
+
+    confirm.mockReturnValue(true);
+    await page.goBack();
+    expect(page.address).toBe('/failures/7');
+  });
+
   it('does not ask while no change would be lost', async () => {
     const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
     await openFailure();

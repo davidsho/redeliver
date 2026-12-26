@@ -16,6 +16,7 @@ import {
 import { ChangePassword } from './change-password';
 import { SessionEnded } from './session-ended';
 import { SignedInUser, User } from './signed-in-user';
+import { UnsentCopy } from './unsent-copy';
 
 type Account =
   | { state: 'setUp' }
@@ -42,6 +43,7 @@ const OPTIONS = { timeout: MILLISECONDS_TO_ANSWER };
 })
 export class AccountPanel {
   private readonly http = inject(HttpClient);
+  private readonly unsentCopy = inject(UnsentCopy);
   private readonly reloads = new Subject<void>();
 
   /** Undefined until Redeliver has said who is signed in. */
@@ -85,6 +87,11 @@ export class AccountPanel {
   }
 
   signOut(event: Event): void {
+    event.preventDefault();
+    if (!this.unsentCopy.mayLeave()) {
+      return;
+    }
+
     this.send(
       event,
       this.http.delete('/api/session', OPTIONS).pipe(
