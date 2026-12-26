@@ -99,6 +99,7 @@ Docker checks the container by itself, and `docker ps` shows it as healthy or un
 - **For a Kubernetes liveness probe, use `/health/live`** on port 8080, so that Kubernetes restarts Redeliver if it hangs. Kubernetes doesn't use Docker's check.
 - **Don't use `/health/ready` as a readiness probe.** While NATS or the database is down, Kubernetes would send nobody to Redeliver, and so hide the page that explains the problem. Use it in your monitoring, with a time limit of at least 5 seconds.
 - **Docker's check needs Redeliver to listen on HTTP.** It follows `ASPNETCORE_HTTP_PORTS` and `ASPNETCORE_URLS` if you change them.
+- **If you set `AllowedHosts`**, include `127.0.0.1` for Docker's check, and give a Kubernetes probe a `Host` header with one of your hosts. Otherwise Redeliver refuses them.
 
 ### Settings
 

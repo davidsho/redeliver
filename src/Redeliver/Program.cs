@@ -113,15 +113,7 @@ app.MapStreams();
 app.MapCopies();
 app.MapAudit();
 // For anyone, because the page has to say why when nobody can sign in.
-app.MapGet("/api/connection", async (
-    ConnectionCheck natsCheck, DatabaseCheck databaseCheck, CancellationToken cancellationToken) =>
-{
-    // At the same time, so that a slow one doesn't delay the other's answer past the time the page waits.
-    var nats = natsCheck.RunAsync(cancellationToken);
-    var database = databaseCheck.RunAsync(cancellationToken);
-    await Task.WhenAll(nats, database);
-    return new Connections(await nats, await database);
-}).AllowAnonymous();
+app.MapGet("/api/connection", Connections.ReadAsync).AllowAnonymous();
 app.MapHealth();
 app.MapPage();
 

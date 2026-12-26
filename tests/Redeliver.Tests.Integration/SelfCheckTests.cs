@@ -16,7 +16,7 @@ namespace Redeliver.Tests.Integration;
 /// </summary>
 public sealed class SelfCheckTests(ListeningAppWithAdmin fixture) : IClassFixture<ListeningAppWithAdmin>
 {
-    /// <summary>What the image sets, unless a test changes it. Nothing listens there.</summary>
+    /// <summary>Nothing listens here. It stands in for the port that the image sets, unless a test changes it.</summary>
     private const string UnusedPort = "1";
 
     [Theory]
@@ -44,53 +44,35 @@ public sealed class SelfCheckTests(ListeningAppWithAdmin fixture) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("ASPNETCORE_HTTP_PORTS", UnusedPort)]
-    [InlineData("ASPNETCORE_HTTP_PORTS", "")]
-    public async Task It_fails_and_says_why_when_nothing_answers(string setting, string value)
+    [InlineData(UnusedPort, "refused")]
+    [InlineData("", "ASPNETCORE_HTTP_PORTS")]
+    public async Task It_fails_and_says_why_when_nothing_answers(string port, string reason)
     {
-        var (exitCode, error) = await RunAsync((setting, value));
+        var (exitCode, error) = await RunAsync(("ASPNETCORE_HTTP_PORTS", port));
 
         exitCode.ShouldBe(1);
         error.ShouldStartWith("Redeliver is not healthy: ");
+        error.ShouldContain(reason);
     }
 
-    [Fact]
-    public async Task It_fails_before_Docker_gives_up_on_it_when_the_app_accepts_connections_but_never_answers()
+    /// <summary>The second address shows too that an app which listens only there is asked there.</summary>
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.0.0.2")]
+    public async Task It_fails_before_Docker_gives_up_on_it_when_the_app_accepts_connections_but_never_answers(
+        string address)
     {
-        using var frozen = new TcpListener(IPAddress.Loopback, port: 0);
+        using var frozen = new TcpListener(IPAddress.Parse(address), port: 0);
         frozen.Start();
 
         var asked = Stopwatch.StartNew();
-        var (exitCode, _) = await RunAsync(("ASPNETCORE_HTTP_PORTS", $"{((IPEndPoint)frozen.LocalEndpoint).Port}"));
+        var (exitCode, _) = await RunAsync(("ASPNETCORE_URLS", $"http://{frozen.LocalEndpoint}"));
 
         exitCode.ShouldBe(1);
+        frozen.Pending().ShouldBeTrue("the check should have connected");
         asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10), "the Dockerfile gives it this long");
     }
 
-    private static async Task<(int ExitCode, string Error)> RunAsync(params (string Setting, string Value)[] settings)
-    {
-        var start = new ProcessStartInfo(
-            "dotnet", [Path.Combine(AppContext.BaseDirectory, "Redeliver.dll"), "check-health"])
-        {
-            RedirectStandardError = true,
-            Environment = { ["ASPNETCORE_HTTP_PORTS"] = UnusedPort }
-        };
-        foreach (var (setting, value) in settings)
-        {
-            start.Environment[setting] = value;
-        }
-
-        using var check = Process.Start(start)!;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        try
-        {
-            var error = await check.StandardError.ReadToEndAsync(timeout.Token);
-            await check.WaitForExitAsync(timeout.Token);
-            return (check.ExitCode, error);
-        }
-        finally
-        {
-            check.Kill();
-        }
-    }
+    private static Task<(int ExitCode, string Error)> RunAsync(params (string Setting, string Value)[] settings) =>
+        AppProcess.RunAsync(["check-health"], [("ASPNETCORE_HTTP_PORTS", UnusedPort), .. settings]);
 }

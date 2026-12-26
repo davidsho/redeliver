@@ -8,23 +8,24 @@ public static class HealthEndpoints
 {
     public const string Live = "/health/live";
 
+    /// <summary>Some monitoring tools ask only for the status.</summary>
+    private static readonly string[] Methods = [HttpMethods.Get, HttpMethods.Head];
+
     public static void MapHealth(this IEndpointRouteBuilder app)
     {
         // Must not depend on another server, because Kubernetes restarts Redeliver when this fails, which wouldn't
         // bring that server back.
-        app.MapGet(Live, () => Results.Ok()).AllowAnonymous();
-        app.MapGet("/health/ready", ReadReadinessAsync).AllowAnonymous();
+        app.MapMethods(Live, Methods, () => Results.Ok()).AllowAnonymous();
+        app.MapMethods("/health/ready", Methods, ReadReadinessAsync).AllowAnonymous();
     }
 
     private static async Task<IResult> ReadReadinessAsync(
         ConnectionCheck natsCheck, DatabaseCheck databaseCheck, CancellationToken cancellationToken)
     {
-        // At the same time, so that the answer takes no longer than the slower one.
-        var nats = natsCheck.RunAsync(cancellationToken);
-        var database = databaseCheck.RunAsync(cancellationToken);
-        await Task.WhenAll(nats, database);
+        var connections = await Connections.ReadAsync(natsCheck, databaseCheck, cancellationToken);
         var readiness = new Readiness(
-            (await nats).State == ConnectionState.Connected, (await database).State == DatabaseState.Connected);
+            connections.Nats.State == ConnectionState.Connected,
+            connections.Database.State == DatabaseState.Connected);
 
         return Results.Json(
             readiness,

@@ -82,6 +82,21 @@ public sealed class HealthTests
         }
     }
 
+    /// <summary>Some monitoring tools ask this way, because they need only the status.</summary>
+    [Theory]
+    [InlineData(Live, HttpStatusCode.OK)]
+    [InlineData(Ready, HttpStatusCode.ServiceUnavailable)]
+    public async Task Redeliver_answers_a_request_for_only_the_status(string address, HttpStatusCode status)
+    {
+        await using var app = await RedeliverApp.StartNewAsync(PostgresServer.Unreachable);
+        using var client = app.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Head, address);
+
+        using var answer = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        answer.StatusCode.ShouldBe(status);
+    }
+
     private static async Task<(HttpStatusCode Status, string Body)> AskAsync(RedeliverApp app, string address)
     {
         // Created first, because that starts the app.
