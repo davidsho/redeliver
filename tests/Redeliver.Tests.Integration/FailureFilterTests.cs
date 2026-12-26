@@ -20,8 +20,6 @@ public sealed class FailureFilterTests(AppWithAdmin fixture) : IClassFixture<App
     {
         await _browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password);
         await fixture.Postgres.QueryAsync("""TRUNCATE "Failures" """);
-        // Capture starts a moment after the app, and some tests compare its state before and after a change.
-        (await List.WaitForCaptureStateAsync("running")).Capture.State.ShouldBe("running");
     }
 
     public ValueTask DisposeAsync()

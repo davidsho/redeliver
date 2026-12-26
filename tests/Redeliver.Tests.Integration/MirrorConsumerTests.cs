@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using NATS.Client.JetStream.Models;
 
 using Redeliver.Tests.Integration.Support;
@@ -134,8 +136,12 @@ public sealed class MirrorConsumerTests : MirrorTest
     }
 
     /// <summary>NATS removes it a moment after it says that the mirror is deleted.</summary>
-    private Task WaitUntilMirrorConsumerIsGoneAsync() =>
-        WaitUntilAsync("the mirror's consumer is gone", async () => await FindMirrorConsumerAsync() is null);
+    private async Task WaitUntilMirrorConsumerIsGoneAsync()
+    {
+        var waited = Stopwatch.StartNew();
+        await WaitUntilAsync("the mirror's consumer is gone", async () => await FindMirrorConsumerAsync() is null);
+        Report($"consumer gone after: {waited.ElapsedMilliseconds} ms");
+    }
 
     private async Task CreateAppConsumerAgainAsync()
     {

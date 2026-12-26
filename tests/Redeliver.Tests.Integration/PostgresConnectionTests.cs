@@ -79,6 +79,24 @@ public sealed class PostgresConnectionTests
     }
 
     [Fact]
+    public async Task Without_the_database_a_signed_in_user_still_sees_why_and_carries_on_once_it_returns()
+    {
+        await using var postgres = await PostgresServer.StartNewAsync();
+        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
+        using var browser = new Browser(app);
+        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
+        (await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password)).Status.ShouldBe(HttpStatusCode.OK);
+
+        await postgres.StopAsync();
+
+        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await browser.SendAsync(HttpMethod.Get, "/api/connection")).Status.ShouldBe(HttpStatusCode.OK);
+        await postgres.StartAsync();
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task When_PostgreSQL_stops_answering_the_app_says_so_in_time_for_the_page_to_show_it()
     {
         await using var postgres = await PostgresServer.StartNewAsync();

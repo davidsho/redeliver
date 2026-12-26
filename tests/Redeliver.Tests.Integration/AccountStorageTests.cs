@@ -95,24 +95,6 @@ public sealed class AccountStorageTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_the_database_a_signed_in_user_still_sees_why_and_carries_on_once_it_returns()
-    {
-        await using var postgres = await PostgresServer.StartNewAsync();
-        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
-        using var browser = new Browser(app);
-        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
-        (await SignInAsync(browser)).Status.ShouldBe(HttpStatusCode.OK);
-
-        await postgres.StopAsync();
-
-        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
-        (await browser.SendAsync(HttpMethod.Get, "/api/connection")).Status.ShouldBe(HttpStatusCode.OK);
-        await postgres.StartAsync();
-        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
-        (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.OK);
-    }
-
-    [Fact]
     public async Task A_database_prepared_by_a_newer_version_is_not_written_to()
     {
         await Postgres.QueryAsync(

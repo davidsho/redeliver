@@ -1,3 +1,9 @@
+using System.Diagnostics;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using Redeliver.Failures;
+
 using Shouldly;
 
 using Xunit;
@@ -21,6 +27,7 @@ public sealed class AppWithAdmin : IAsyncLifetime
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
+        await WaitUntilCapturingAsync();
     }
 
     /// <summary>Adds a user with the Admin's password, which isn't temporary as it would be if an Admin added them.</summary>
@@ -47,4 +54,19 @@ public sealed class AppWithAdmin : IAsyncLifetime
             System.Globalization.CultureInfo.InvariantCulture);
 
     public ValueTask DisposeAsync() => App.DisposeAsync();
+
+    /// <summary>
+    /// Capture starts a moment after the app. This asks the app itself and not its API, because signing in would leave
+    /// a session and an audit entry that a test might count.
+    /// </summary>
+    private async Task WaitUntilCapturingAsync()
+    {
+        var capture = App.Services.GetRequiredService<FailureCapture>();
+        var waited = Stopwatch.StartNew();
+        while (capture.Status.State != CaptureState.Running)
+        {
+            waited.Elapsed.ShouldBeLessThan(FailureList.TimeToRecover, $"Capture is {capture.Status.State}");
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        }
+    }
 }

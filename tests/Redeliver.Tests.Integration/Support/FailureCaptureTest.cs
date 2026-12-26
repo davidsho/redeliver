@@ -15,12 +15,15 @@ public abstract class FailureCaptureTest : IAsyncLifetime
     private const string Terminations = "$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.>";
     protected const string OwnStream = "REDELIVER_FAILURES";
 
+    private PostgresServer? _ownPostgresServer;
+
     protected NatsServer Nats { get; private set; } = null!;
 
     protected PostgresDatabase Postgres { get; private set; } = null!;
 
-    /// <summary>Only for a class that stops PostgreSQL.</summary>
-    protected PostgresServer? OwnPostgresServer { get; private set; }
+    /// <summary>Only for a class that <see cref="StopsPostgres"/>.</summary>
+    protected PostgresServer OwnPostgresServer => _ownPostgresServer
+        ?? throw new InvalidOperationException($"Override {nameof(StopsPostgres)} to get a server that can be stopped.");
 
     protected virtual bool StopsPostgres => false;
 
@@ -37,8 +40,8 @@ public abstract class FailureCaptureTest : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Nats = await NatsServer.StartNewAsync();
-        OwnPostgresServer = StopsPostgres ? await PostgresServer.StartNewAsync() : null;
-        Postgres = OwnPostgresServer?.Database ?? await PostgresDatabase.CreateAsync();
+        _ownPostgresServer = StopsPostgres ? await PostgresServer.StartNewAsync() : null;
+        Postgres = _ownPostgresServer?.Database ?? await PostgresDatabase.CreateAsync();
         Services = new Services(Nats);
     }
 
@@ -47,9 +50,9 @@ public abstract class FailureCaptureTest : IAsyncLifetime
         await StopAppAsync();
         await Services.DisposeAsync();
         await Nats.DisposeAsync();
-        if (OwnPostgresServer is not null)
+        if (_ownPostgresServer is not null)
         {
-            await OwnPostgresServer.DisposeAsync();
+            await _ownPostgresServer.DisposeAsync();
         }
 
         GC.SuppressFinalize(this);

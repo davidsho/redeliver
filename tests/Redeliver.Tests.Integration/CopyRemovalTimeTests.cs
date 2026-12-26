@@ -47,13 +47,13 @@ public sealed class CopyRemovalTimeTests : CopyTest
         await PauseCopyingAsync();
         await TerminateAsync(1);
         await StopAppAsync();
-        await OwnPostgresServer!.StopAsync();
+        await OwnPostgresServer.StopAsync();
 
         await using var app = new RedeliverApp(Nats, postgres: Postgres.ConnectionString);
         using var client = app.CreateClient();
         await WaitUntilRemovingAsync(app);
         app.Clock.Advance(TimeSpan.FromHours(1));
-        await OwnPostgresServer!.StartAsync();
+        await OwnPostgresServer.StartAsync();
         await AssertStoredCountBecomesAsync("1");
 
         // Long enough for two more checks.
@@ -94,7 +94,7 @@ public sealed class CopyRemovalTimeTests : CopyTest
         await WaitUntilCopyingAsync();
         await StopAppAsync();
         await TerminateAsync(1);
-        await OwnPostgresServer!.StopAsync();
+        await OwnPostgresServer.StopAsync();
 
         await using var app = new RedeliverApp(Nats, postgres: Postgres.ConnectionString);
         using var client = app.CreateClient();
@@ -103,7 +103,7 @@ public sealed class CopyRemovalTimeTests : CopyTest
         // Long enough for two more checks.
         await Task.Delay(TimeSpan.FromSeconds(5), Cancellation);
         (await ExistsAsync(Copy)).ShouldBeTrue();
-        await OwnPostgresServer!.StartAsync();
+        await OwnPostgresServer.StartAsync();
 
         await WaitUntilGoneAsync(Copy);
         (await Postgres.QueryAsync("""SELECT count(*) FROM "Failures" WHERE "Subject" = 'ORDERS.created'""")).ShouldBe("1");

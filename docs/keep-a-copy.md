@@ -18,7 +18,7 @@ The results were the same on both versions, and for work-queue and interest stre
 | Is publishing blocked? | Yes, in two cases: the held messages fill a stream that refuses new messages when full, or a copy without a size limit uses up the server's storage |
 | Does the mirror catch up after NATS restarts? | Yes, after both a clean stop and `kill -9`. Nothing was missed |
 | Can users add, change and delete their own consumers? | Yes. But a consumer that is deleted and created again gets the held messages, which the app had already handled |
-| Does deleting the mirror remove its consumer? | Yes, at once |
+| Does deleting the mirror remove its consumer? | Yes, at once or a moment later |
 | Does deleting it return the stream to normal? | Interest: yes. Work queue: only if the mirror held nothing at that moment. Otherwise the held messages stay until NATS restarts |
 
 ## What to know
