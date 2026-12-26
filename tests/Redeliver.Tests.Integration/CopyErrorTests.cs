@@ -81,6 +81,36 @@ public sealed class CopyErrorTests
             UpkeepCategory, entry => entry.Message.Contains("is removing its copy", StringComparison.Ordinal));
     }
 
+    /// <summary>As when Redeliver's NATS user lost the permission. Otherwise the page would show it only now and then.</summary>
+    [Fact]
+    public async Task A_deletion_that_keeps_failing_while_the_stream_holds_messages_is_logged_once_and_stays_on_the_page()
+    {
+        var nats = await NatsServer.StartNewAsync();
+        await nats.RestartAsync(NatsServer.WithoutJetStream);
+        await using var standIn = new JetStreamStandIn(nats);
+        await DescribeCopyAsync(standIn);
+        await standIn.AnswerAsync(
+            "CONSUMER.LIST.ORDERS",
+            $$$"""
+            {"total":1,"consumers":[{"stream_name":"ORDERS","name":"JS_MIRROR_1","num_pending":3,
+             "config":{"metadata":{"_nats.mirror.stream":"{{{Copy}}}"} } }]}
+            """);
+        await standIn.AnswerAsync("STREAM.INFO.REDELIVER_FAILURES", DescribeAnnouncements(unsaved: 0, first: 6, last: 5));
+        // Nothing answers a request to delete the copy.
+        await using var app = new RedeliverApp(nats);
+        using var client = app.CreateClient();
+        await app.WaitForLogAsync(
+            UpkeepCategory, entry => entry.Message.Contains("is removing its copy", StringComparison.Ordinal));
+
+        app.Clock.Advance(TimeSpan.FromMinutes(1));
+        await app.WaitForLogAsync(
+            UpkeepCategory, entry => entry.Message.Contains("couldn't check or change", StringComparison.Ordinal));
+
+        // Long enough for two more checks. The log has an entry each time that what the page says changes.
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        app.Log.Count(entry => entry.Category == UpkeepCategory).ShouldBe(2);
+    }
+
     private static string DescribeAnnouncements(int unsaved, int first, int last) =>
         $$$"""
         {"created":"2026-01-01T00:00:00Z","config":{"name":"REDELIVER_FAILURES"},
