@@ -29,8 +29,8 @@ public sealed partial class CopyUpkeep(
 
     private readonly LatestProblem _latestSearchProblem = new();
 
-    /// <summary>Whether NATS was answering before this round of checks, because it may have returned since.</summary>
-    private bool _wasAnswering;
+    /// <summary>The <see cref="ConnectionCheck.Period"/> in which this round of checks began.</summary>
+    private int _period;
 
     private volatile IReadOnlyList<CopyStatus> _statuses = [.. settings.Streams.Select(stream => new CopyStatus(stream))];
 
@@ -44,7 +44,7 @@ public sealed partial class CopyUpkeep(
         var searchedAt = DateTimeOffset.MinValue;
         do
         {
-            _wasAnswering = natsCheck.WasAnswering;
+            _period = natsCheck.Period;
             // Never stops looking, because during an update the old Redeliver can still make a copy after this one
             // has deleted it.
             if (unconfigured is not { Count: 0 } || clock.GetUtcNow() - searchedAt >= TimeBetweenSearches)
@@ -228,7 +228,7 @@ public sealed partial class CopyUpkeep(
     {
         // Otherwise ConnectionCheck logs why NATS doesn't answer.
         var isWorthLogging = problem is not null
-            && _wasAnswering && await natsCheck.IsAnsweringAsync(cancellationToken);
+            && await natsCheck.IsStillInAsync(_period, cancellationToken);
         if (latest.IsNew(isWorthLogging ? problem : null))
         {
             LogProblem(problem!);

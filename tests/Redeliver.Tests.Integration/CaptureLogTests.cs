@@ -14,6 +14,25 @@ public sealed class CaptureLogTests : FailureCaptureTest
     protected override bool StopsPostgres => true;
 
     [Fact]
+    public async Task A_problem_that_only_capture_has_is_logged_once()
+    {
+        await StartAppAsync();
+        await CreateOrdersAsync();
+        await Postgres.QueryAsync(
+            """
+            CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'The disk is full'; END $$;
+            CREATE TRIGGER fail BEFORE INSERT ON "Failures" FOR EACH ROW EXECUTE FUNCTION fail();
+            """);
+
+        await TerminateAsync(1);
+
+        await App!.WaitForLogAsync(CaptureCategory, entry => entry.Exception!.ToString().Contains("The disk is full"));
+        // Long enough for it to try again.
+        await Task.Delay(TimeSpan.FromSeconds(3), Cancellation);
+        App.Log.Count(entry => entry.Category == CaptureCategory).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Losing_PostgreSQL_while_a_failure_is_saved_is_logged_only_as_that()
     {
         await StartAppAsync();

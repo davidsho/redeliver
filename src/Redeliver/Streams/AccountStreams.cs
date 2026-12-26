@@ -158,7 +158,7 @@ public sealed partial class AccountStreams(
     private async Task<T> AskAsync<T>(
         LatestProblem latestProblem, Func<CancellationToken, Task<T>> ask, CancellationToken cancellationToken)
     {
-        var wasAnswering = natsCheck.WasAnswering;
+        var period = natsCheck.Period;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeToAnswer);
         try
@@ -172,8 +172,8 @@ public sealed partial class AccountStreams(
         {
             // Otherwise ConnectionCheck logs why NATS doesn't answer. Its last answer comes first, because asking again
             // after the whole time to answer could take longer than the page waits.
-            var isWorthLogging = wasAnswering && natsCheck.WasAnswering
-                && await natsCheck.IsAnsweringAsync(cancellationToken);
+            var isWorthLogging = natsCheck.Period == period
+                && await natsCheck.IsStillInAsync(period, cancellationToken);
             if (latestProblem.IsNew(isWorthLogging ? problem.Message : null))
             {
                 LogProblem(problem);

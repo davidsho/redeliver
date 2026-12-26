@@ -37,15 +37,14 @@ public sealed partial class FailureCapture(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var wasAnswering = natsCheck.WasAnswering;
+            var period = natsCheck.Period;
             try
             {
-                await ReportAsync(await CaptureBatchAsync(stoppingToken), wasAnswering, stoppingToken);
+                await ReportAsync(await CaptureBatchAsync(stoppingToken), period, stoppingToken);
             }
             catch (Exception problem) when (IsExpected(problem) && !stoppingToken.IsCancellationRequested)
             {
-                await ReportAsync(problem, wasAnswering, stoppingToken);
-                await Task.Delay(TimeBetweenTries, stoppingToken);
+                await ReportAsync(problem, period, stoppingToken);
             }
         }
     }
@@ -132,8 +131,7 @@ public sealed partial class FailureCapture(
     /// <summary>PostgreSQL can't store this character in text, and a service can put it in a reason.</summary>
     private static string? WithoutNulls(string? text) => text?.Replace('\0', '\uFFFD');
 
-    /// <summary>Takes whether NATS was answering before the attempt, because it may have returned since.</summary>
-    private async Task ReportAsync(Exception? problem, bool wasAnswering, CancellationToken cancellationToken)
+    private async Task ReportAsync(Exception? problem, int period, CancellationToken cancellationToken)
     {
         _status = problem switch
         {
@@ -141,18 +139,25 @@ public sealed partial class FailureCapture(
             BlockedByStreamException blocked => new CaptureStatus(CaptureState.BlockedByStream, blocked.Stream),
             _ => new CaptureStatus(CaptureState.NotRunning)
         };
-        // Otherwise the checks log why NATS doesn't answer or the database can't be used.
-        var isWorthLogging = problem is not (null or RefusedException)
-            && wasAnswering && await natsCheck.IsAnsweringAsync(cancellationToken)
-            && !(DatabaseCheck.IsFromPostgres(problem) && await IsDatabaseLostAsync(cancellationToken));
+        if (problem is not null)
+        {
+            // Also gives a server that is stopping the time to stop, because it can still answer the checks below.
+            await Task.Delay(TimeBetweenTries, cancellationToken);
+        }
+
+        var isWorthLogging = problem is not null && !await IsLoggedByCheckAsync(problem, period, cancellationToken);
         if (_latestProblem.IsNew(isWorthLogging ? problem!.Message : null))
         {
             LogProblem(problem!);
         }
     }
 
-    private async Task<bool> IsDatabaseLostAsync(CancellationToken cancellationToken) =>
-        (await databaseCheck.RunAsync(cancellationToken)).State == DatabaseState.NotAvailable;
+    /// <summary>The checks log why NATS doesn't answer or the database can't be used.</summary>
+    private async Task<bool> IsLoggedByCheckAsync(Exception problem, int period, CancellationToken cancellationToken) =>
+        problem is RefusedException
+        || !await natsCheck.IsStillInAsync(period, cancellationToken)
+        || (DatabaseCheck.IsFromPostgres(problem)
+            && (await databaseCheck.RunAsync(cancellationToken)).State == DatabaseState.NotAvailable);
 
     [LoggerMessage(LogLevel.Warning, "Redeliver can't capture failures at the moment, and keeps trying")]
     private partial void LogProblem(Exception problem);

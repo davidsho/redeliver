@@ -22,19 +22,23 @@ public sealed class ConnectionCheck(
     private readonly ServerLog _log = new("NATS", clock, logger);
 
     private Task<ConnectionStatus>? _check;
-    private volatile bool _wasAnswering;
+    private volatile int _period;
+    private int _periods;
 
     /// <summary>
-    /// Whether NATS, and JetStream unless it is off, answered the last check. If not, this logs it, so nothing else
-    /// needs to log what fails because of it.
+    /// A number for the time since NATS, and JetStream unless it is off, began to answer without a break. It is 0 while
+    /// they don't. This logs each break, so nothing else needs to log what fails because of one.
     /// </summary>
-    public bool WasAnswering => _wasAnswering;
+    public int Period => _period;
 
-    /// <summary>Asks again, for when something has just failed and the last check may not have noticed yet.</summary>
-    public async Task<bool> IsAnsweringAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks again whether NATS has answered without a break since something began in this period, for when that has just
+    /// failed and the last check may not have noticed why.
+    /// </summary>
+    public async Task<bool> IsStillInAsync(int period, CancellationToken cancellationToken)
     {
         await RunAsync(cancellationToken);
-        return _wasAnswering;
+        return period != 0 && period == _period;
     }
 
     public Task<ConnectionStatus> RunAsync(CancellationToken cancellationToken)
@@ -94,15 +98,21 @@ public sealed class ConnectionCheck(
     private void Report(Exception? problem, ConnectionState state)
     {
         // A cluster accepts connections before its JetStream answers. A server without JetStream says so when it connects.
-        _wasAnswering = state == ConnectionState.Connected
+        var isAnswering = state == ConnectionState.Connected
             || (state == ConnectionState.JetStreamNotAvailable && nats.ServerInfo is { JetStreamAvailable: false });
+        if (isAnswering && _period == 0)
+        {
+            _periods++;
+        }
+
+        _period = isAnswering ? _periods : 0;
         if (problem is null)
         {
             _log.ReportUsable();
         }
         else
         {
-            _log.ReportProblem(state.ToString(), problem, mayBeStarting: !_wasAnswering);
+            _log.ReportProblem(state.ToString(), problem, mayBeStarting: !isAnswering);
         }
     }
 }
