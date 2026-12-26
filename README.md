@@ -119,11 +119,14 @@ Work-queue and interest streams remove a message as soon as a service terminates
 **It affects the stream it copies**, so read this before you turn it on. We [tested it](docs/keep-a-copy.md) on a single server, not on a cluster.
 
 - **It uses storage in NATS.** Each copy is a stream called `REDELIVER_COPY_` and the name of yours. It holds every message, not only those that fail, for 24 hours or until it reaches 1024 MB. When it is full, it drops the oldest.
+- **NATS reserves that space at once**: the whole 1024 MB, or your `COPY_MAX_MB`, counts against the JetStream storage of your server and account as soon as the copy is created. If too little is left, NATS refuses the copy, and copies can leave too little for streams that you create later.
+- **On a NATS cluster**, each copy starts with one replica. If its server goes down, copying stops, and your stream keeps every message until the server returns. Raise it with the NATS command line, and Redeliver keeps your change.
 - **The time counts from when a message was published**, not from when it failed. If a message can wait or be retried for longer than that, raise `COPY_RETENTION_HOURS`. The same goes if Redeliver may be down for longer.
 - **It adds a consumer to your stream**, called `JS_MIRROR_` and some letters. NATS creates it to fill the copy. On NATS 2.14 it counts towards the stream's `max_consumers`.
 - **Your stream keeps handled messages for longer**: up to about 1,000 while messages keep arriving, and all of them if the copy stops. They count towards the storage that the stream uses.
 - **Your services may get some messages twice.** That happens if a consumer is deleted and created again, or if NATS is killed, while the stream still holds messages they have handled.
 - **A copy can miss messages** for up to about 20 seconds if someone deletes its consumer, and for a moment after you turn it on. NATS doesn't report it.
+- **A failure can show the wrong message** if, while Redeliver isn't saving failures, its stream is created again more than once, or created again and then deleted. NATS doesn't say which of the streams the failure came from, and each numbers its messages from 1. Check the message before you replay it.
 
 The **Streams** section shows, for each copy, how many messages it is behind, how much space it uses and how many messages your stream may be keeping for it. If a stream can't be copied, it says why, and everything else works as usual. Redeliver doesn't copy:
 
