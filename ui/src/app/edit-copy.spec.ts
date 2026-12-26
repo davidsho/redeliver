@@ -1,4 +1,6 @@
 import { TestRequest } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { FAILURE, SignedInPage, STORED } from '../testing/signed-in-page';
 import { User } from './signed-in-user';
 
@@ -26,6 +28,7 @@ describe('EditCopy', () => {
   afterEach(() => {
     page.close();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   async function openFailure(failure = FAILURE, role: User['role'] = 'publisher'): Promise<void> {
@@ -65,6 +68,12 @@ describe('EditCopy', () => {
   async function fail(request: TestRequest, status: number, detail: string): Promise<void> {
     request.flush({ detail }, { status, statusText: 'Refused' });
     await page.wait();
+  }
+
+  function leavePage(): 'asks' | 'leaves' {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented ? 'asks' : 'leaves';
   }
 
   function headerField(label: string): HTMLInputElement {
@@ -235,8 +244,9 @@ describe('EditCopy', () => {
     expect(page.field('edit-subject').value).toBe('orders.eu.new');
   });
 
-  it('ignores the keys that open another message while a copy is being edited', async () => {
-    const older = { ...FAILURE, id: 9, announcedAt: '2026-12-24T07:00:00Z' };
+  it('asks before an edited copy is lost, however another message is opened', async () => {
+    const older = { ...FAILURE, id: 9, announcedAt: '2026-12-24T07:00:00Z', subject: 'orders.b' };
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
     page = await SignedInPage.open('/failures/7', (time) => vi.advanceTimersByTimeAsync(time), {
       role: 'publisher',
     });
@@ -245,17 +255,64 @@ describe('EditCopy', () => {
     await edit();
     await type('edit-body', '{"a": 2}');
 
-    await page.press('j', document.activeElement!);
-    await page.press('j');
-    expect(page.field('edit-body').value).toBe('{"a": 2}');
+    const openRow = async () => {
+      page.section('failures').querySelector<HTMLElement>('a[href*="/failures/9"]')!.click();
+      await page.wait();
+    };
+    const ways = [
+      () => page.press('j', document.activeElement!),
+      () => page.press('j'),
+      () => page.click('Older failure'),
+      openRow,
+    ];
+    for (const [index, open] of ways.entries()) {
+      await open();
+      expect(confirm).toHaveBeenCalledTimes(index + 1);
+      expect(page.field('edit-body').value).toBe('{"a": 2}');
+      expect(page.address).toBe('/failures/7');
+    }
+
     await review();
-    await page.press('j', document.activeElement!);
+    await openRow();
     expect(text()).toContain('Send this copy');
 
-    await page.click('Back to editing');
-    await page.click('Cancel');
-    await page.press('j');
+    confirm.mockReturnValue(true);
+    await page.click('Older failure');
     page.http.expectOne('/api/failures/9');
+  });
+
+  it.each([
+    ['the subject', () => type('edit-subject', 'orders.eu.sent')],
+    ['a header', () => typeHeader('Value of header 1', 'two')],
+    ['a removed header', () => page.click('Remove header 1')],
+  ])('asks before a change to %s is lost', async (_, change) => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    await openFailure();
+    await edit();
+    await change();
+
+    await TestBed.inject(Router).navigateByUrl('/audit');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(page.address).toBe('/failures/7');
+    expect(leavePage()).toBe('asks');
+  });
+
+  it('does not ask while no change would be lost', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    await openFailure();
+    await edit();
+    expect(leavePage()).toBe('leaves');
+
+    await type('edit-body', '{"a": 2}');
+    await page.click('Headers');
+    expect(page.address).toBe('/failures/7?tab=headers');
+    expect(page.field('edit-body').value).toBe('{"a": 2}');
+
+    await page.click('Cancel');
+    expect(leavePage()).toBe('leaves');
+    await TestBed.inject(Router).navigateByUrl('/failures/9');
+    expect(page.address).toBe('/failures/9');
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('cannot send to a subject that is refused or that no stream stores', async () => {

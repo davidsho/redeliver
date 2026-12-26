@@ -2,6 +2,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -16,6 +17,7 @@ import { OpenedFailure } from './opened-failure';
 import { Receivers } from './receivers';
 import { Requests } from './requests';
 import { MILLISECONDS_TO_SEND, SendResult, Stored } from './send-result';
+import { UnsentCopy } from './unsent-copy';
 
 /** The message to edit, as the server would send it if nothing were changed. */
 interface Draft {
@@ -44,6 +46,7 @@ const NO_ANSWER =
 @Component({
   selector: 'app-edit-copy',
   imports: [Receivers, SendResult],
+  host: { '(window:beforeunload)': 'warnBeforeLeaving($event)' },
   styleUrl: './edit-copy.css',
   templateUrl: './edit-copy.html',
 })
@@ -52,6 +55,7 @@ export class EditCopy {
   private readonly opened = inject(OpenedFailure);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly unsent = inject(UnsentCopy);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly start = viewChild<ElementRef<HTMLElement>>('start');
   private keys = 0;
@@ -91,6 +95,36 @@ export class EditCopy {
     () =>
       this.isBodyEdited() && (this.wasJson() || saysJson(this.headers())) && !isJson(this.body()),
   );
+
+  private readonly areHeadersEdited = computed(() => {
+    const originals = this.draft()?.headers ?? [];
+    const headers = this.headers();
+    return (
+      headers.length !== originals.length ||
+      headers.some(({ original, name, value }) => {
+        const before = original === undefined ? undefined : originals[original];
+        return name !== before?.name || value !== before.value;
+      })
+    );
+  });
+  private readonly hasUnsentChanges = computed(
+    () =>
+      this.step() !== 'closed' &&
+      !this.isSending() &&
+      (this.subject() !== this.draft()?.subject || this.areHeadersEdited() || this.isBodyEdited()),
+  );
+
+  constructor() {
+    effect(() => this.unsent.hasChanges.set(this.hasUnsentChanges()));
+    this.destroyRef.onDestroy(() => this.unsent.hasChanges.set(false));
+  }
+
+  /** The browser then asks, when the user closes or reloads the page. */
+  protected warnBeforeLeaving(event: Event): void {
+    if (this.hasUnsentChanges()) {
+      event.preventDefault();
+    }
+  }
 
   protected edit(): void {
     this.stored.set(undefined);

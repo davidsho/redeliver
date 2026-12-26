@@ -8,15 +8,18 @@
       </p>
     }
     <app-receivers #receivers [url]="'/api/failures/' + failure().id + '/receivers'" />
-    <p>
-      This sends a new copy to every consumer listed, not only to the one that failed. The original
-      message stays in its stream if it is still there, so a work queue can then hold both.
-    </p>
+    @if (!receivers.willBeRefused()) {
+      <p>
+        This sends a new copy to every consumer listed, not only to the one that failed. The
+        original message stays in its stream if it is still there, so a work queue can then hold
+        both.
+      </p>
+    }
     <div class="actions">
       <button
         type="button"
         class="main"
-        [disabled]="isSending() || !receivers.isAnswered()"
+        [disabled]="isSending() || !receivers.isAnswered() || receivers.willBeRefused()"
         (click)="send()"
       >
         {{ isSending() ? 'Replaying…' : 'Replay now' }}

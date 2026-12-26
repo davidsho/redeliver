@@ -13,7 +13,7 @@
       <button type="button" (click)="goTo('closed')">Close</button>
     </section>
   } @else if (step() === 'editing') {
-    <form class="unsent" aria-labelledby="edit-heading" (submit)="review($event)">
+    <form aria-labelledby="edit-heading" (submit)="review($event)">
       <h4 #heading id="edit-heading" tabindex="-1">Edit a copy of this message</h4>
       <label for="edit-subject">Subject</label>
       <input
@@ -96,7 +96,7 @@
       </div>
     </form>
   } @else {
-    <section class="unsent" aria-labelledby="edit-heading">
+    <section aria-labelledby="edit-heading">
       <h4 #heading id="edit-heading" tabindex="-1">Send this copy to {{ subject() }}?</h4>
       @let status = failure()?.status ?? 'open';
       @if (status !== 'open') {

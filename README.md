@@ -146,7 +146,7 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 - **A subject filter accepts NATS wildcards**, such as `orders.*.created` and `orders.>`. It leaves out failures whose message is no longer available, because their subject isn't known.
 - **Until** isn't included: until 10:00 ends just before 10:00.
 - **New failures don't move the list.** A button such as **Show 3 new** adds them.
-- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list. The keys do nothing while you edit a copy, so that you don't lose it.
+- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list. If you have changed a [copy to send](#edit-a-message-and-send-the-copy), the page asks before it opens another message.
 - **The page shows at most the first 1 MB of a body**, and you can download all of it.
 
 ### See who would receive a message
