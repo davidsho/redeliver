@@ -43,17 +43,17 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 
 ### Stage 2: edit and publish
 
-17. A Publisher can edit and send a copy of any message, or write a new one, with the preview from criterion 9.
+17. A Publisher can edit and send a copy of any message, or write a new one, with the preview from criterion 9. Once JetStream confirms an edited copy of a failure's message, the failure becomes replayed.
 18. Edited and new messages can go only to subjects on the allow list, which is empty by default and set only in configuration.
 19. Sending to a subject that no stream stores shows a warning first that delivery can't be confirmed. If nobody is listening, the result says so.
 
 ### Stage 3: SSO
 
-20. Users can sign in through an OpenID Connect provider, tested with Entra. Roles come from the provider's groups or roles, and someone with no match is refused.
+20. Users can sign in through an OpenID Connect provider, tested with Entra. Roles come from the provider's groups or roles, and someone with no match is refused. While this is on, only Admins can still sign in with a password. A session started through the provider ends 8 hours after sign-in, even if it is in use.
 
 ### Stage 4: bulk replay
 
-21. An Operator can replay a filtered set of failures as a background job with a rate limit. It shows sent, failed and remaining counts, and can be cancelled.
+21. An Operator can replay a filtered set of open failures as a background job with a rate limit, oldest first and one job at a time. The set is fixed when the job starts. It shows sent, failed, skipped and remaining counts, and can be cancelled.
 22. If the app restarts mid-job, the job shows as interrupted and can be resumed. It must not resume by itself.
 
 ### Releases
@@ -61,6 +61,12 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 23. Merging a PR that calls for a new version, by criterion 24, publishes it with no manual step: a container image for amd64 and arm64, and a GitHub release listing what changed. Versions below 1.0.0 are marked as pre-releases.
 24. Versions follow Semantic Versioning, and PR titles follow Conventional Commits. The first release is 0.1.0. After that, `fix` raises the patch number, `feat` the minor, and a breaking change of any type the major, so the first one after 0.x gives 1.0.0. Breaking means `!` before the title's colon, or a `BREAKING CHANGE:` footer in the squashed commit. Other types, such as `chore`, `test`, `docs`, `ci` and `refactor`, don't release by themselves. Their changes go out with the next release.
 25. A published version is never replaced, and nothing is published unless the checks passed on the merged commit itself.
+
+### Running it
+
+26. Redeliver can offer Prometheus metrics on a port of its own, off by default. They include the open failures of each stream and consumer, and whether capture, NATS and the database are working. They never include subjects, message contents or usernames.
+27. One address says whether the app is running and another whether it can reach NATS and its database, both without signing in. The container reports its own health, and losing NATS or the database must not make it unhealthy.
+28. Redeliver can sign in to NATS with a username and password, a token, a credentials file, an NKey or a client certificate, and can trust a private certificate authority.
 
 ## Decisions
 
@@ -76,6 +82,9 @@ An open-source, self-hosted web tool for finding, fixing and replaying messages 
 | A "keep a copy" mirror also has an age limit | Redeliver needs a copy only until it has saved the failure, so older ones waste storage and keep the data for longer than necessary. |
 | PostgreSQL 16 is the oldest supported version, and no other database is supported | CI runs every test against 16 and 19. Each extra kind of database would add tests and upgrade steps. |
 | EF Core reads and writes the app's own data, and its migrations upgrade the database | Several tables, combined filters and "someone else changed it first" checks need little code, and upgrades use a standard tool. |
+| Admins keep password sign-in when single sign-on is on | Someone must be able to get in if the provider is down or set up wrongly. Everyone else is controlled in one place. |
+| A single sign-on session has a fixed limit of 8 hours | Redeliver learns of a changed role, or of someone who has left, only when they sign in again. |
+| Metrics have a port of their own, without sign-in | Prometheus can't use Redeliver's sign-in, and stream names shouldn't be readable by everyone who can reach the page. |
 | The audit log is not described as tamper-proof | Anyone with full access to the database can change it. |
 | One .NET 10 app serves an Angular UI from the same container and origin | The maintainer knows Angular and reviews every PR. One origin allows secure cookie sign-in, with no tokens kept in the browser. |
 | NATS 2.14 is the oldest supported version | CI runs every test against 2.14 and 2.15. |
