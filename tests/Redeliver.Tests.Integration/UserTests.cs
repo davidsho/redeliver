@@ -199,7 +199,7 @@ public sealed class UserTests(AppWithAdmin fixture) : IClassFixture<AppWithAdmin
             SELECT pg_sleep(3);
             COMMIT;
             """);
-        while (!changing.IsCompleted && await fixture.Postgres.QueryAsync("SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep'") == "0")
+        while (!changing.IsCompleted && !await fixture.Postgres.IsSleepingAsync())
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
         }

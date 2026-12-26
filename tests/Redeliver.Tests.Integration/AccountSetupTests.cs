@@ -15,7 +15,7 @@ public sealed class AccountSetupTests
     [Fact]
     public async Task Only_a_code_from_this_start_creates_the_first_Admin_and_only_once()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         string previousCode;
         await using (var previous = await RedeliverApp.StartNewAsync(postgres.ConnectionString))
         {
@@ -46,7 +46,7 @@ public sealed class AccountSetupTests
     [Fact]
     public async Task Once_an_Admin_exists_a_restart_prints_no_code()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using (var first = await RedeliverApp.StartNewAsync(postgres.ConnectionString))
         {
             using var browser = new Browser(first);
@@ -62,7 +62,7 @@ public sealed class AccountSetupTests
     [Fact]
     public async Task Requests_at_the_same_time_with_the_same_code_create_one_Admin()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         var code = await app.ReadSetupCodeAsync();
 
@@ -84,7 +84,7 @@ public sealed class AccountSetupTests
     [InlineData("da\u0000vid", Password)]
     public async Task An_account_Redeliver_cannot_accept_is_refused_with_the_reason(string username, string password)
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         var code = await app.ReadSetupCodeAsync();
         using var browser = new Browser(app);
@@ -99,7 +99,7 @@ public sealed class AccountSetupTests
     [Fact]
     public async Task A_password_may_have_1000_characters_of_any_kind()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         var code = await app.ReadSetupCodeAsync();
         var longest = string.Concat(Enumerable.Repeat("🔑", 1000));
@@ -113,7 +113,7 @@ public sealed class AccountSetupTests
     [Fact]
     public async Task Neither_the_password_nor_the_code_can_be_read_back()
     {
-        await using var postgres = await PostgresServer.StartNewAsync();
+        var postgres = await PostgresDatabase.CreateAsync();
         await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
         var code = await app.ReadSetupCodeAsync();
         using var browser = new Browser(app);

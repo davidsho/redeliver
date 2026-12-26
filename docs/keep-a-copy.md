@@ -96,7 +96,7 @@ These leave one risk: if the mirror stops for any reason, the user's stream grow
 You need .NET 10 and Docker. The tests also run in CI on both versions, so if a newer NATS behaves differently, they fail.
 
 ```bash
-NATS_VERSION=2.14 dotnet test --project tests/Redeliver.Tests.Integration --filter-class "*.MirrorCopyTests" "*.MirrorHoldTests" "*.MirrorConsumerTests" "*.MirrorLossTests" --output Detailed --show-live-output on
+NATS_VERSION=2.14 dotnet test --project tests/Redeliver.Tests.Integration --filter-class "*.MirrorCopyTests" "*.MirrorRestartTests" "*.MirrorGapTests" "*.MirrorHoldTests" "*.MirrorFullTests" "*.MirrorConsumerTests" "*.MirrorLossTests" --output Detailed --show-live-output on
 ```
 
-`NATS_VERSION` can also be `2.15`. The four files are in [tests/Redeliver.Tests.Integration](../tests/Redeliver.Tests.Integration). The test with 10 messages a second and the `kill -9` trial without a mirror were done once by hand on each version, and aren't among them.
+`NATS_VERSION` can also be `2.15`. The seven files are in [tests/Redeliver.Tests.Integration](../tests/Redeliver.Tests.Integration). The test with 10 messages a second and the `kill -9` trial without a mirror were done once by hand on each version, and aren't among them.

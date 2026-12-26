@@ -7,8 +7,8 @@ using Xunit;
 namespace Redeliver.Tests.Integration.Support;
 
 /// <summary>
-/// Starts and stops the app while its servers carry on. Each test has servers of its own, and the tests are split over
-/// several classes because only different classes run at the same time.
+/// Starts and stops the app while its servers carry on. Each test has a NATS server and a database of its own, and the
+/// tests are split over several classes because only different classes run at the same time.
 /// </summary>
 public abstract class FailureCaptureTest : IAsyncLifetime
 {
@@ -17,7 +17,12 @@ public abstract class FailureCaptureTest : IAsyncLifetime
 
     protected NatsServer Nats { get; private set; } = null!;
 
-    protected PostgresServer Postgres { get; private set; } = null!;
+    protected PostgresDatabase Postgres { get; private set; } = null!;
+
+    /// <summary>Only for a class that stops PostgreSQL.</summary>
+    protected PostgresServer? OwnPostgresServer { get; private set; }
+
+    protected virtual bool StopsPostgres => false;
 
     protected Services Services { get; set; } = null!;
 
@@ -32,7 +37,8 @@ public abstract class FailureCaptureTest : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Nats = await NatsServer.StartNewAsync();
-        Postgres = await PostgresServer.StartNewAsync();
+        OwnPostgresServer = StopsPostgres ? await PostgresServer.StartNewAsync() : null;
+        Postgres = OwnPostgresServer?.Database ?? await PostgresDatabase.CreateAsync();
         Services = new Services(Nats);
     }
 
@@ -41,7 +47,11 @@ public abstract class FailureCaptureTest : IAsyncLifetime
         await StopAppAsync();
         await Services.DisposeAsync();
         await Nats.DisposeAsync();
-        await Postgres.DisposeAsync();
+        if (OwnPostgresServer is not null)
+        {
+            await OwnPostgresServer.DisposeAsync();
+        }
+
         GC.SuppressFinalize(this);
     }
 

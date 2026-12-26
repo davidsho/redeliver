@@ -13,7 +13,7 @@ public sealed class AccountStorageTests : IAsyncLifetime
 {
     private readonly AppWithAdmin _fixture = new();
 
-    private PostgresServer Postgres => _fixture.Postgres;
+    private PostgresDatabase Postgres => _fixture.Postgres;
 
     public ValueTask InitializeAsync() => _fixture.InitializeAsync();
 
@@ -97,15 +97,18 @@ public sealed class AccountStorageTests : IAsyncLifetime
     [Fact]
     public async Task Without_the_database_a_signed_in_user_still_sees_why_and_carries_on_once_it_returns()
     {
-        using var browser = new Browser(_fixture.App);
-        await SignInAsync(browser);
+        await using var postgres = await PostgresServer.StartNewAsync();
+        await using var app = await RedeliverApp.StartNewAsync(postgres.ConnectionString);
+        using var browser = new Browser(app);
+        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
+        (await SignInAsync(browser)).Status.ShouldBe(HttpStatusCode.OK);
 
-        await Postgres.StopAsync();
+        await postgres.StopAsync();
 
         (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
         (await browser.SendAsync(HttpMethod.Get, "/api/connection")).Status.ShouldBe(HttpStatusCode.OK);
-        await Postgres.StartAsync();
-        (await _fixture.App.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
+        await postgres.StartAsync();
+        (await app.WaitForDatabaseStateAsync("connected")).State.ShouldBe("connected");
         (await browser.ReadSessionAsync()).Status.ShouldBe(HttpStatusCode.OK);
     }
 

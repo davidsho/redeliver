@@ -45,11 +45,8 @@ public sealed class NatsServer : IAsyncDisposable
     public static Task<NatsServer> StartNewWithConfigAsync(string config) =>
         StartNewAsync(WithConfig, config);
 
-    public async Task StartAsync(string arguments)
-    {
-        await RunAsync($"echo '{arguments}' > {ArgumentsPath}");
-        await RunAsync($"until nc -z 127.0.0.1 {Port}; do sleep 0.1; done");
-    }
+    public Task StartAsync(string arguments) =>
+        RunAsync($"echo '{arguments}' > {ArgumentsPath}; until nc -z 127.0.0.1 {Port}; do sleep 0.1; done");
 
     public async Task RestartAsync(string arguments)
     {
