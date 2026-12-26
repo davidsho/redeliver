@@ -7,7 +7,7 @@
         This failure was already {{ status }}. Replaying it sends the message again.
       </p>
     }
-    <app-receivers #receivers [failureId]="failure().id" />
+    <app-receivers #receivers [url]="'/api/failures/' + failure().id + '/receivers'" />
     <p>
       This sends a new copy to every consumer listed, not only to the one that failed. The original
       message stays in its stream if it is still there, so a work queue can then hold both.

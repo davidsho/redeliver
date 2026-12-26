@@ -42,7 +42,8 @@ a {
 
 button,
 input,
-select {
+select,
+textarea {
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -157,7 +158,8 @@ button[aria-disabled='true'] {
   button,
   .button,
   input,
-  select {
+  select,
+  textarea {
     min-height: 44px;
   }
 
@@ -167,7 +169,8 @@ button[aria-disabled='true'] {
   }
 
   input,
-  select {
+  select,
+  textarea {
     font-size: 16px;
   }
 }

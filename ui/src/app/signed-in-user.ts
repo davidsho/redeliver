@@ -15,8 +15,11 @@ export interface User {
 export class SignedInUser {
   readonly user = signal<User | undefined>(undefined);
   readonly isAdmin = computed(() => this.user()?.role === 'admin');
-  readonly canReplayAndDiscard = computed(() => {
+  readonly canReplayAndDiscard = computed(() => this.hasRole('operator'));
+  readonly canEditAndSend = computed(() => this.hasRole('publisher'));
+
+  private hasRole(role: User['role']): boolean {
     const user = this.user();
-    return user !== undefined && ROLES.indexOf(user.role) >= ROLES.indexOf('operator');
-  });
+    return user !== undefined && ROLES.indexOf(user.role) >= ROLES.indexOf(role);
+  }
 }

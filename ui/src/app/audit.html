@@ -103,6 +103,15 @@
                       }
                     </div>
                   }
+                  @if (entry.originalStream) {
+                    <div>
+                      <a
+                        [routerLink]="['/messages', entry.originalSequence]"
+                        [queryParams]="{ stream: entry.originalStream }"
+                        >Message {{ entry.originalSequence }} in {{ entry.originalStream }}</a
+                      >
+                    </div>
+                  }
                   @if (entry.subject) {
                     <div class="quiet">{{ entry.subject }}</div>
                   }

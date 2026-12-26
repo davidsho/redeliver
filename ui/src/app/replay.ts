@@ -16,7 +16,7 @@ import { Receivers } from './receivers';
 import { Requests } from './requests';
 
 /** Where JetStream stored the message. */
-interface Stored {
+export interface Stored {
   stream: string;
   sequence: number;
   /** False if Redeliver couldn't save that it was replayed. */
@@ -24,7 +24,7 @@ interface Stored {
 }
 
 /** Longer than the server takes to say that JetStream didn't confirm the message. */
-const MILLISECONDS_TO_ANSWER = 20000;
+export const MILLISECONDS_TO_SEND = 20000;
 
 const NO_ANSWER =
   "Redeliver didn't say what happened, so the message may or may not have been stored. Look for " +
@@ -69,7 +69,7 @@ export class Replay {
     this.isSending.set(true);
     this.requests
       .post<Stored>(`/api/failures/${id}/replay`, { version }, this.problem, {
-        timeout: MILLISECONDS_TO_ANSWER,
+        timeout: MILLISECONDS_TO_SEND,
         noAnswer: NO_ANSWER,
       })
       .pipe(

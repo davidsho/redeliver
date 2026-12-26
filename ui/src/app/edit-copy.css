@@ -1,0 +1,78 @@
+:host {
+  display: block;
+}
+
+/* More than a button needs a line of its own. */
+:host:has(p) {
+  flex-basis: 100%;
+}
+
+form,
+section {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+h4 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+fieldset {
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+.wide {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.header {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.header input {
+  flex: 1 1 0;
+}
+
+textarea {
+  padding: 8px 12px;
+  font-family: ui-monospace, Menlo, monospace;
+  resize: vertical;
+}
+
+#edit-allowed {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.main:disabled {
+  background: var(--side);
+}
+
+.good {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.result p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
