@@ -23,4 +23,8 @@ WORKDIR /app
 COPY --from=server /app .
 USER $APP_UID
 EXPOSE 8080
+# If the app stops answering, Docker says so after three failures, so within 90 seconds. It checks more often while the
+# container starts.
+HEALTHCHECK --interval=20s --timeout=10s --retries=3 --start-period=30s --start-interval=2s \
+  CMD ["dotnet", "Redeliver.dll", "check-health"]
 ENTRYPOINT ["dotnet", "Redeliver.dll"]

@@ -20,10 +20,10 @@ public sealed class LongestFirst : ITestCollectionOrderer
         nameof(CallerLimitTests), nameof(MirrorFullTests), nameof(CopyRemovalTimeTests), nameof(FailureStreamTests),
         nameof(MirrorRestartTests), nameof(PostgresConnectionTests), nameof(AccountStorageTests),
         nameof(MirrorHoldTests), nameof(CopyLimitTests), nameof(MirrorGapTests), nameof(UserTests),
-        nameof(CopyRemovalTests), nameof(PasswordChangeTests), nameof(FailureFilterTests), nameof(CopyProgressTests),
-        nameof(ReplayErrorTests), nameof(FailureRecoveryTests), nameof(LastAdminTests), nameof(ReceiverErrorTests),
-        nameof(ConnectionStatusFeature), nameof(AccountsFeature), nameof(MirrorConsumerTests), nameof(CopyTests),
-        nameof(FailuresFeature)
+        nameof(CopyRemovalTests), nameof(HealthTests), nameof(PasswordChangeTests), nameof(FailureFilterTests),
+        nameof(CopyProgressTests), nameof(ReplayErrorTests), nameof(FailureRecoveryTests), nameof(LastAdminTests),
+        nameof(ReceiverErrorTests), nameof(ConnectionStatusFeature), nameof(AccountsFeature),
+        nameof(MirrorConsumerTests), nameof(CopyTests), nameof(FailuresFeature)
     ];
 
     public IReadOnlyCollection<TTestCollection> OrderTestCollections<TTestCollection>(
