@@ -58,6 +58,30 @@ public sealed class CopyRemovalTests : CopyTest
     }
 
     [Fact]
+    public async Task A_copy_is_never_deleted_before_the_failures_that_need_it_are_saved()
+    {
+        await CreateOrdersAsync(StreamConfigRetention.Workqueue);
+        await StartAppWithCopiesAsync();
+        await WaitUntilCopyingAsync();
+        await StopAppAsync();
+        await TerminateAsync(1);
+        await Postgres.StopAsync();
+
+        await using var app = new RedeliverApp(Nats, postgres: Postgres.ConnectionString);
+        using var client = app.CreateClient();
+        await app.WaitForLogAsync(
+            "Redeliver.Copies.CopyUpkeep", entry => entry.Message.Contains("removing", StringComparison.Ordinal));
+        app.Clock.Advance(TimeSpan.FromHours(1));
+        // Long enough for two more checks.
+        await Task.Delay(TimeSpan.FromSeconds(5), Cancellation);
+        (await ExistsAsync(Copy)).ShouldBeTrue();
+        await Postgres.StartAsync();
+
+        await WaitUntilGoneAsync(Copy);
+        (await Postgres.QueryAsync("""SELECT count(*) FROM "Failures" WHERE "Subject" = 'ORDERS.created'""")).ShouldBe("1");
+    }
+
+    [Fact]
     public async Task A_stream_that_only_has_the_name_of_a_copy_is_never_changed_or_deleted()
     {
         await CreateOrdersAsync(StreamConfigRetention.Workqueue);

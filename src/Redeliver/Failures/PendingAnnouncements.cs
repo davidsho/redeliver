@@ -44,9 +44,13 @@ public sealed class PendingAnnouncements(NatsJSContext jetStream, FailureSetting
             Name, new ConsumerConfig(ConsumerName) { AckWait = TimeToAcknowledge }, cancellationToken);
     }
 
-    /// <summary>Whether NATS has announced a failure that Redeliver hasn't saved yet.</summary>
-    public async Task<bool> HasUnsavedAsync(CancellationToken cancellationToken) =>
-        (await FindAsync(cancellationToken))?.State.Messages > 0;
+    /// <summary>Returns the sequence of the last failure NATS announced, or 0 if there is none.</summary>
+    public async Task<ulong> FindLastAsync(CancellationToken cancellationToken) =>
+        (await FindAsync(cancellationToken))?.State.LastSeq ?? 0;
+
+    /// <summary>Whether Redeliver hasn't saved every failure announced up to this sequence.</summary>
+    public async Task<bool> HasUnsavedAsync(ulong last, CancellationToken cancellationToken) =>
+        await FindAsync(cancellationToken) is { State: { Messages: > 0 } state } && state.FirstSeq <= last;
 
     private async Task<StreamInfo?> FindAsync(CancellationToken cancellationToken)
     {

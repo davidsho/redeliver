@@ -130,7 +130,7 @@ The **Streams** section shows, for each copy, how many messages it is behind, ho
 - **a stream with a limit on its messages or size** (`max_msgs`, `max_bytes` or `max_msgs_per_subject`). Handled messages could fill it, and it would then refuse new messages, or drop ones that your services haven't handled yet.
 - **a stream with limits retention**, because it keeps terminated messages itself.
 
-**To stop copying a stream**, take its name out of `COPY_STREAMS` and restart Redeliver. It deletes the copy, and NATS removes the consumer. First it saves the failures that need the copy, and waits up to a minute for your stream to hold nothing for it. If a work-queue stream is too busy for that, up to about 1,000 handled messages can stay in it until NATS restarts, or more if the copy was behind. The page says how many. Do this before you uninstall Redeliver too, or the copies stay.
+**To stop copying a stream**, take its name out of `COPY_STREAMS` and restart Redeliver. It deletes the copy, and NATS removes the consumer. First it saves the failures that need the copy, however long that takes. It then waits up to a minute for your stream to hold nothing for the copy. If a work-queue stream is too busy for that, up to about 1,000 handled messages can stay in it until NATS restarts, or more if the copy was behind. The page says how many. Do this before you uninstall Redeliver too, or the copies stay.
 
 ### Find and read a failed message
 
@@ -147,7 +147,7 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 
 ### See who would receive a message
 
-**Receivers**, beside the message's body and headers, lists every stream that would store the message if it were sent again, and the consumers in it that would receive it. It includes streams that copy from others, as a source or a mirror, and follows filters and renamed subjects.
+**Receivers**, beside the message's body and headers, lists every stream that would store the message if it were sent again, and the consumers in it that would receive it. It includes streams that copy from others, as a source or a mirror, such as [Redeliver's own copies](#keep-a-copy-of-a-stream), and follows filters and renamed subjects.
 
 - **It shows the streams and consumers as they are now**, not as they were when the message failed.
 - **It can't show everyone.** Plain subscribers, receivers outside this NATS account or JetStream domain, and streams fed by another stream's `republish` setting are not listed.

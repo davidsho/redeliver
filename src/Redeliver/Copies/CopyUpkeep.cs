@@ -23,13 +23,14 @@ public sealed partial class CopyUpkeep(
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// How long to wait for a moment when deleting a copy loses nothing. A busy stream may never have one.
+    /// How long to wait for a moment when the stream holds nothing for a copy to delete. A busy one may never have one.
     /// </summary>
-    private static readonly TimeSpan TimeToWaitBeforeDeleting = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan TimeToHoldNothing = TimeSpan.FromMinutes(1);
 
     private readonly Dictionary<string, LatestProblem> _latestProblems = [];
 
-    private readonly Dictionary<string, DateTimeOffset> _unwantedSince = [];
+    /// <summary>The streams whose copy isn't wanted any more, with the last failure that may need it.</summary>
+    private readonly Dictionary<string, (DateTimeOffset Since, ulong LastFailure)> _unwanted = [];
 
     /// <summary>What deleting a copy left behind in its stream.</summary>
     private readonly Dictionary<string, string> _leftBehind = [];
@@ -142,7 +143,7 @@ public sealed partial class CopyUpkeep(
                 $"{stream} was created again. Redeliver copies it once it has saved the failures from before.");
         }
 
-        _unwantedSince.Remove(stream);
+        _unwanted.Remove(stream);
         return await ReadStatusAsync(
             original, await copies.PrepareAsync(stream, cancellationToken), cancellationToken);
     }
@@ -166,9 +167,8 @@ public sealed partial class CopyUpkeep(
         }
         else if (stream.MaxMsgs > 0 || stream.MaxBytes > 0 || stream.MaxMsgsPerSubject > 0)
         {
-            reason = $"{stream.Name} isn't copied, because it has a limit on its messages or size. A copy makes it keep "
-                + "handled messages for longer. They could fill it, and it would then refuse new messages or drop "
-                + "unhandled ones.";
+            reason = $"{stream.Name} isn't copied, because it has a limit on its messages or size. Messages it keeps for "
+                + "the copy could fill it, and it would then refuse or lose others.";
         }
 
         return reason;
@@ -203,20 +203,25 @@ public sealed partial class CopyUpkeep(
     }
 
     /// <summary>
-    /// Deletes the copy once every failure that may need it is saved and the stream holds nothing for it, or when that
-    /// takes too long. Returns whether it is gone.
+    /// Deletes the copy once every failure that may need it is saved, and the stream holds nothing for it or that takes
+    /// too long. Returns whether it is gone.
     /// </summary>
     private async Task<bool> TryDeleteAsync(string stream, INatsJSStream? original, CancellationToken cancellationToken)
     {
-        _unwantedSince.TryAdd(stream, clock.GetUtcNow());
-        var isOutOfTime = clock.GetUtcNow() - _unwantedSince[stream] >= TimeToWaitBeforeDeleting;
+        if (!_unwanted.TryGetValue(stream, out var unwanted))
+        {
+            unwanted = (clock.GetUtcNow(), await announcements.FindLastAsync(cancellationToken));
+            _unwanted.Add(stream, unwanted);
+        }
+
         var held = original is null ? 0 : await copies.CountHeldAsync(stream, cancellationToken) ?? 0;
-        var isNeeded = held > 0 || await announcements.HasUnsavedAsync(cancellationToken);
-        var isDeleting = !isNeeded || isOutOfTime;
+        var isOutOfTime = clock.GetUtcNow() - unwanted.Since >= TimeToHoldNothing;
+        var isDeleting = (held == 0 || isOutOfTime)
+            && !await announcements.HasUnsavedAsync(unwanted.LastFailure, cancellationToken);
         if (isDeleting)
         {
             await copies.DeleteAsync(stream, cancellationToken);
-            _unwantedSince.Remove(stream);
+            _unwanted.Remove(stream);
             // An interest stream removes them by itself.
             if (held > 0 && original!.Info.Config.Retention == StreamConfigRetention.Workqueue)
             {
