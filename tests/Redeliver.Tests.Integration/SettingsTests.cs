@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Versioning;
 
@@ -128,39 +127,18 @@ public sealed class SettingsTests
         error.ShouldContain($"\"{subject}\"");
     }
 
-    private static async Task<(int ExitCode, string Error)> RunAppAsync(
+    private static Task<(int ExitCode, string Error)> RunAppAsync(
         string natsUrl, string credentialsFile, string postgres = "Host=localhost", string retentionDays = "",
-        string auditRetentionDays = "", (string Setting, string Value)? other = null)
-    {
-        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Redeliver.dll")])
-        {
-            RedirectStandardError = true,
-            Environment =
-            {
-                ["NATS_URL"] = natsUrl,
-                ["NATS_CREDS_FILE"] = credentialsFile,
-                ["POSTGRES_CONNECTION_STRING"] = postgres,
-                ["FAILURE_RETENTION_DAYS"] = retentionDays,
-                ["AUDIT_RETENTION_DAYS"] = auditRetentionDays,
-                ["ASPNETCORE_URLS"] = "http://127.0.0.1:0"
-            }
-        };
-        if (other is not null)
-        {
-            start.Environment[other.Value.Setting] = other.Value.Value;
-        }
-
-        using var app = Process.Start(start)!;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        try
-        {
-            var error = await app.StandardError.ReadToEndAsync(timeout.Token);
-            await app.WaitForExitAsync(timeout.Token);
-            return (app.ExitCode, error);
-        }
-        finally
-        {
-            app.Kill();
-        }
-    }
+        string auditRetentionDays = "", (string Setting, string Value)? other = null) =>
+        AppProcess.RunAsync(
+            [],
+            [
+                ("NATS_URL", natsUrl),
+                ("NATS_CREDS_FILE", credentialsFile),
+                ("POSTGRES_CONNECTION_STRING", postgres),
+                ("FAILURE_RETENTION_DAYS", retentionDays),
+                ("AUDIT_RETENTION_DAYS", auditRetentionDays),
+                ("ASPNETCORE_URLS", "http://127.0.0.1:0"),
+                .. other is null ? Array.Empty<(string, string)>() : [other.Value]
+            ]);
 }
