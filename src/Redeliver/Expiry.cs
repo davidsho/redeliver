@@ -1,12 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 
 using Redeliver.Audit;
+using Redeliver.BulkReplays;
 using Redeliver.Failures;
 
 namespace Redeliver;
 
 /// <summary>
-/// Deletes failures, with their copies of messages, and audit entries, each once they have been kept for long enough.
+/// Deletes failures, with their copies of messages, bulk replays and audit entries, each once they have been kept for long
+/// enough. Bulk replays are kept for as long as failures.
 /// </summary>
 public sealed class Expiry(UsableDatabase database, FailureSettings failures, AuditSettings audit) : BackgroundService
 {
@@ -29,6 +31,9 @@ public sealed class Expiry(UsableDatabase database, FailureSettings failures, Au
             await using var context = await database.OpenAsync(cancellationToken);
             var oldestFailure = DateTimeOffset.UtcNow - failures.Retention;
             await context.Failures.Where(failure => failure.AnnouncedAt <= oldestFailure).ExecuteDeleteAsync(cancellationToken);
+            await context.BulkReplays
+                .Where(job => job.StartedAt <= oldestFailure && job.State != BulkReplayState.Running)
+                .ExecuteDeleteAsync(cancellationToken);
             var oldestEntry = DateTimeOffset.UtcNow - audit.Retention;
             await context.AuditEntries.Where(entry => entry.At <= oldestEntry).ExecuteDeleteAsync(cancellationToken);
         }

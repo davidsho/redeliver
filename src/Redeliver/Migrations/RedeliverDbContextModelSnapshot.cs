@@ -94,6 +94,9 @@ namespace Redeliver.Migrations
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("BulkReplayId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Detail")
                         .HasColumnType("text");
 
@@ -128,6 +131,83 @@ namespace Redeliver.Migrations
                     b.HasIndex("NormalisedUsername", "At");
 
                     b.ToTable("AuditEntries");
+                });
+
+            modelBuilder.Entity("Redeliver.BulkReplays.BulkReplay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Consumer")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("From")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Problem")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Rate")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Stream")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BulkReplays");
+                });
+
+            modelBuilder.Entity("Redeliver.BulkReplays.BulkReplayItem", b =>
+                {
+                    b.Property<long>("BulkReplayId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("text");
+
+                    b.Property<long>("FailureId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("BulkReplayId", "Position");
+
+                    b.ToTable("BulkReplayItems");
                 });
 
             modelBuilder.Entity("Redeliver.Failures.Failure", b =>
@@ -203,6 +283,20 @@ namespace Redeliver.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Redeliver.BulkReplays.BulkReplayItem", b =>
+                {
+                    b.HasOne("Redeliver.BulkReplays.BulkReplay", null)
+                        .WithMany("Items")
+                        .HasForeignKey("BulkReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Redeliver.BulkReplays.BulkReplay", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

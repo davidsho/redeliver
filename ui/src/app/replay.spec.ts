@@ -127,7 +127,7 @@ describe('Replay', () => {
   for (const status of ['replayed', 'discarded']) {
     it(`warns before it replays a failure that was already ${status}`, async () => {
       await open({ ...FAILURE, status, version: 2 });
-      await page.click('Replay');
+      await page.click(status === 'replayed' ? 'Replay again' : 'Replay');
 
       expect(text()).toContain(`already ${status}`);
     });

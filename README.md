@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, edit a copy and send that, or discard it, write and send a new message, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, see whether it can reach NATS and its database, and get alerts through Prometheus. You can't yet use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, on its own or with every other that matches, edit a copy and send that, or discard it, write and send a new message, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, see whether it can reach NATS and its database, and get alerts through Prometheus. You can't yet use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -154,7 +154,7 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `NATS_CA_FILE` | If a private authority signed your server's certificate | The path to that authority's certificate |
 | `NATS_CERT_FILE`, `NATS_KEY_FILE` | If your server asks for a client certificate | The paths to the certificate and its private key. Set both or neither |
 | `POSTGRES_CONNECTION_STRING` | Yes | Your database, such as `Host=db.example.com;Database=redeliver;Username=redeliver;Password=...` |
-| `FAILURE_RETENTION_DAYS` | No | How many days failures are kept, 30 if not set |
+| `FAILURE_RETENTION_DAYS` | No | How many days failures and bulk replays are kept, 30 if not set |
 | `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
 | `ALLOWED_SUBJECTS` | No | The subjects that [edited](#edit-a-message-and-send-the-copy) and [new](#write-and-send-a-new-message) messages may be sent to, separated by commas, such as `orders.*,payments.>`. They can use NATS wildcards. None if not set, and then neither can be sent. It doesn't limit replays |
 | `METRICS_PORT` | No | The port to offer [metrics for Prometheus](#get-alerts-through-prometheus) on, such as `9464`. It can't be the page's own port. Metrics are off if not set |
@@ -243,6 +243,20 @@ An Operator, Publisher or Admin can choose **Replay** above a failure's message.
 - **Some subjects are always refused**: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own stream.
 - **Each replay is recorded** in the database with who, when, the failure, the subject and the result. If it can't be recorded, nothing is sent.
 
+### Replay many failures at once
+
+After an outage, an Operator, Publisher or Admin can send every failure that matches again in one go. Filter the list of open failures, and choose **Replay all** above it. The page shows how many will be sent, how many can't be because their message is no longer available, how many may already have been stored by an earlier attempt, and every stream and consumer that would receive any of them. Nothing is sent until you choose **Replay … now**.
+
+- **You choose the rate**, from 1 to 50 messages a second, 10 unless you change it. It can be slower than that, but never faster.
+- **The oldest failure is sent first**, and each one under the same rules as [a single replay](#replay-a-failed-message). One that fails stays open, and the rest carry on.
+- **What is sent is fixed when you start.** Failures that match later aren't sent. If someone has replayed or reopened one that matches since the page counted them, nothing starts and the page counts again. One is skipped if, by its turn, someone has replayed, discarded or otherwise changed it, or it has expired.
+- **It runs in the background**, also when the page is closed. Its own page counts what was sent, failed, was skipped and remains, and lists what needs a look, with the reason. **Bulk replays**, at the top of the page, lists all of them, newest first, for Viewers too.
+- **Any Operator can cancel it.** Nothing more is sent after that, except a message that was already on its way, which is counted.
+- **Only one runs at a time**, of at most 10,000 failures. If more match, narrow the filter.
+- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself, and can't be resumed yet. What remains is still open, so you can start another. That one also tries those that failed here again.
+- **Starting and cancelling are recorded** in the database with who, when and the filter, and so is each replay, under the name of whoever started it. If the start can't be recorded, nothing is sent.
+- **Bulk replays are kept for as long as failures.**
+
 ### Edit a message and send the copy
 
 A Publisher or Admin can choose **Edit and send** above a failure's message, or above any message they [browse](#browse-the-messages-in-a-stream), to correct its subject, headers or body. **Review** shows who would receive the copy, and nothing is sent until you choose **Send now**.
@@ -313,7 +327,7 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 | Role | Can also |
 |---|---|
 | Viewer | See failures and messages |
-| Operator | Replay and discard |
+| Operator | Replay, one or many at once, and discard |
 | Publisher | Edit messages and send the copies, and write and send new messages |
 | Admin | Manage users and read the audit log |
 
@@ -327,11 +341,11 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 
 ### Read the audit log
 
-An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, edited copy, new message, discard, reopening, sign-in, sign-out and change to a user, newest first. It leaves out the attempts to sign in that are refused because too many from the same network address have failed. Redeliver's own log names that address instead.
+An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, start and cancellation of a bulk replay, edited copy, new message, discard, reopening, sign-in, sign-out and change to a user, newest first. It leaves out the attempts to sign in that are refused because too many from the same network address have failed. Redeliver's own log names that address instead.
 
 - **Filter it** by user, action and time. A user's entries include the changes that others made to their account. The address holds the filters, so you can send it to another Admin.
 - **New entries don't appear by themselves.** Choose **Apply** to load them.
-- **An entry links to its failure** for as long as the failure is kept. After that, the entry still shows the failure's number and, for a replay or an edited copy, the subject.
+- **An entry links to its failure and its bulk replay** for as long as they are kept. After that, the entry still shows the failure's number and, for a replay or an edited copy, the subject.
 - **"Result unknown"** means that Redeliver stopped, or lost its database, before it could save the result. An action that is still under way shows it too.
 - **"Unknown username"** means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.
 - **It never shows passwords, setup codes or the bodies of messages.** It does show the reason someone gave for a discard, as they wrote it.

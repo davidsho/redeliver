@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { FAILURE, SignedInPage } from '../testing/signed-in-page';
 
 const OTHER = { ...FAILURE, id: 6, consumer: 'shipping', subject: 'orders.us.paid' };
@@ -51,6 +52,33 @@ describe('FailureList', () => {
     expect(text).toContain('Not acknowledged after 5 deliveries');
     expect(text).toContain('Message no longer available');
     expect(page.section('failures').querySelector('li strong')!.textContent).toBe('Replayed');
+  });
+
+  it('offers an Operator to replay all open failures that match, with the same filter', async () => {
+    await open('/failures?stream=ORDERS&subject=orders.*&before=9&status=open');
+    expect(page.has('Replay all')).toBe(false);
+    await page.answerList([FAILURE]);
+
+    expect(page.control('Replay all').getAttribute('href')).toBe(
+      '/bulk-replays/new?stream=ORDERS&subject=orders.*',
+    );
+  });
+
+  it('offers no replay of all to a Viewer, without failures, or of those dealt with', async () => {
+    page = await SignedInPage.open('/failures', (time) => vi.advanceTimersByTimeAsync(time), {
+      role: 'viewer',
+    });
+    await page.answerList([FAILURE]);
+    expect(page.has('Replay all')).toBe(false);
+    page.close();
+    TestBed.resetTestingModule();
+
+    await open();
+    await page.answerList([]);
+    expect(page.has('Replay all')).toBe(false);
+    await page.choose('any');
+    await page.answerList([FAILURE]);
+    expect(page.has('Replay all')).toBe(false);
   });
 
   it('lists open failures unless the address has another status', async () => {

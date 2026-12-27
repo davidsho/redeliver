@@ -16,6 +16,7 @@ import { LoadedFailures } from './loaded-failures';
 import { OpenedFailure } from './opened-failure';
 import { Popup } from './popup';
 import { SectionPanel } from './section-panel';
+import { SignedInUser } from './signed-in-user';
 import { readStep } from './step-keys';
 import { TypedText } from './typed-text';
 import { ViewSwitch } from './view-switch';
@@ -42,6 +43,7 @@ const NO_FILTER = {
 export class FailureList {
   private readonly view = inject(CurrentView);
   private readonly opened = inject(OpenedFailure);
+  private readonly mayReplay = inject(SignedInUser).canReplayAndDiscard;
   protected readonly loaded = inject(LoadedFailures);
 
   private readonly times = viewChild.required(Popup);
@@ -59,6 +61,13 @@ export class FailureList {
   protected readonly canClear = computed(
     () => this.isFiltered() || (this.address().status ?? 'open') !== 'open',
   );
+  /** What to replay all of. Undefined if that isn't possible. */
+  protected readonly toReplay = computed(() => {
+    const { stream, consumer, subject, from, until, status = 'open' } = this.address();
+    return this.mayReplay() && status === 'open' && this.loaded.count()
+      ? { stream, consumer, subject, from, until }
+      : undefined;
+  });
   protected readonly summary = computed(() => {
     const words = this.canClear() || this.place() ? 'match' : 'open';
     return this.loaded.problem() ? 'Not up to date' : this.loaded.page() ? words : 'Loading…';

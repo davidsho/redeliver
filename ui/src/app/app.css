@@ -67,14 +67,17 @@ main {
   flex-direction: column;
 }
 
+/* An Admin's links need the space. */
+@media (width < 1250px) {
+  .servers {
+    display: none;
+  }
+}
+
 @media (width < 900px) {
   header {
     flex-wrap: wrap;
     gap: 4px 12px;
     padding-block: 4px;
-  }
-
-  .servers {
-    display: none;
   }
 }

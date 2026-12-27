@@ -5,4 +5,7 @@ public sealed class SendProblemException(AuditResult result, int statusCode, str
     : RefusedException(statusCode, message)
 {
     public AuditResult Result { get; } = result;
+
+    /// <summary>Whether NATS gave no answer at all, rather than one that says no.</summary>
+    public bool IsNatsSilent { get; init; }
 }

@@ -13,6 +13,7 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
 
     private ReportedFailures? _filtered;
     private Answer? _copy;
+    private long? _job;
 
     private Answer Copy =>
         _copy ?? throw new InvalidOperationException("No earlier step in the scenario sent an edited copy.");
@@ -68,6 +69,23 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
         var answer = await List.ReplayAsync((await List.ReadAsync()).Failures.ShouldHaveSingleItem().Id);
         answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
     }
+
+    public async Task ReplayAllAsOperatorAsync(string subject)
+    {
+        await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Operator' """);
+        _job = await new BulkReplayJobs(_browser).StartAsync($"?status=open&subject={Uri.EscapeDataString(subject)}");
+    }
+
+    public async Task AssertJobFinishesAsync(int sent)
+    {
+        var id = _job ?? throw new InvalidOperationException("No earlier step in the scenario started a job.");
+        var job = await new BulkReplayJobs(_browser).WaitUntilEndedAsync(id);
+        job.State.ShouldBe("finished");
+        job.Counts.ShouldBe((sent, 0, 0, 0));
+    }
+
+    public async Task AssertOnlyOpenAsync(string subject) =>
+        (await List.ReadAsync("?status=open")).Failures.ShouldHaveSingleItem().Subject.ShouldBe(subject);
 
     public async Task SendEditedCopyAsPublisherAsync(string body, string subject, bool withoutStream = false)
     {

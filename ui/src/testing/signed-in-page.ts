@@ -135,14 +135,14 @@ export class SignedInPage {
     return this.section(name).querySelector('[aria-expanded="false"]')!.hasAttribute('hidden');
   }
 
-  /** Finds a button or link by its label, or by the start of its text. */
+  /** Finds a button or link by its label or text, or else by the start of either. */
   control(label: string): HTMLElement {
-    const all = [...this.element.querySelectorAll<HTMLElement>('button, a')];
-    const found = all.find(
-      (each) =>
-        !each.closest('[hidden]') &&
-        (each.getAttribute('aria-label') ?? readShown(each)).startsWith(label),
-    );
+    const shown = [...this.element.querySelectorAll<HTMLElement>('button, a')]
+      .filter((each) => !each.closest('[hidden]'))
+      .map((each) => ({ each, text: each.getAttribute('aria-label') ?? readShown(each) }));
+    const found = (
+      shown.find(({ text }) => text === label) ?? shown.find(({ text }) => text.startsWith(label))
+    )?.each;
     if (!found) {
       throw new Error(`There is no button or link "${label}".`);
     }

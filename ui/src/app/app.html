@@ -15,6 +15,7 @@
     @if (canEditAndSend()) {
       <a routerLink="/new-message">New message</a>
     }
+    <a routerLink="/bulk-replays">Bulk replays</a>
     @if (user.role === 'admin') {
       <a routerLink="/users">Users</a>
       <a routerLink="/audit">Audit log</a>
