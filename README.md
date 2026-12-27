@@ -202,7 +202,7 @@ After an outage, an Operator, Publisher or Admin can send every failure that mat
 - **It runs in the background**, also when the page is closed. Its own page counts what was sent, failed, was skipped and remains, and lists what needs a look, with the reason. **Bulk replays**, at the top of the page, lists all of them, newest first, for Viewers too.
 - **Any Operator can cancel it.** Nothing more is sent after that, except a message that was already on its way, which is counted.
 - **Only one runs at a time**, of at most 10,000 failures. If more match, narrow the filter.
-- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself, and can't be resumed yet. What remains is still open, so you can start another. That one also sends those that failed again.
+- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself, and can't be resumed yet. What remains is still open, so you can start another. That one also tries those that failed here again.
 - **Starting and cancelling are recorded** in the database with who, when and the filter, and so is each replay, under the name of whoever started it. If the start can't be recorded, nothing is sent.
 - **Bulk replays are kept for as long as failures.**
 

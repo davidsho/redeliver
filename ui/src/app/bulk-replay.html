@@ -19,8 +19,8 @@
   @if (job.state === 'interrupted' && job.remaining > 0) {
     <p>
       It doesn't carry on by itself. The remaining failures are still open, so you can start another
-      bulk replay for them. That one also sends those that failed again, and says first how many may
-      already have been stored.
+      bulk replay for them. That one also tries those that failed here again, and says first how
+      many may already have been stored.
     </p>
   }
   <dl class="counts">
