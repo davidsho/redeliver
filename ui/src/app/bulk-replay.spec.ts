@@ -1,0 +1,184 @@
+import { TestRequest } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { SignedInPage } from '../testing/signed-in-page';
+import { User } from './signed-in-user';
+
+const JOB = {
+  id: 3,
+  username: 'olivia',
+  startedAt: '2026-12-24T08:00:00Z',
+  endedAt: null as string | null,
+  rate: 10,
+  filter: { stream: 'ORDERS', consumer: null, subject: null, from: null, until: null },
+  state: 'running',
+  problem: null as string | null,
+  total: 2000,
+  sent: 1200,
+  failed: 30,
+  skipped: 4,
+  remaining: 766,
+  items: [] as object[],
+  hasMore: false,
+};
+const FAILED = {
+  position: 5,
+  failureId: 7,
+  isFailureKept: true,
+  subject: 'orders.eu.paid',
+  outcome: 'failed',
+  detail: 'No stream stores this subject.',
+};
+
+describe('BulkReplay', () => {
+  let page: SignedInPage;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    page.close();
+    vi.useRealTimers();
+  });
+
+  async function open(role: User['role'] = 'operator', address = '/bulk-replays/3') {
+    page = await SignedInPage.open(address, (time) => vi.advanceTimersByTimeAsync(time), { role });
+  }
+
+  function request(): TestRequest {
+    return page.http.expectOne((sent) => sent.url === '/api/bulk-replays/3');
+  }
+
+  async function answer(job: object): Promise<void> {
+    request().flush({ ...JOB, ...job });
+    await page.wait();
+  }
+
+  function counts(): string[] {
+    return [...page.element.querySelectorAll('.counts div')].map((each) =>
+      each.textContent.replace(/\s+/g, ' ').trim(),
+    );
+  }
+
+  it('shows how far it is, and keeps that up to date within 5 seconds', async () => {
+    await open('viewer');
+    await answer({});
+    expect(counts()).toEqual(['Sent1,200', 'Failed30', 'Skipped4', 'Remaining766']);
+    expect(page.text).toContain('Running');
+    expect(page.text).toContain('Open failures with stream ORDERS, 2,000 in all, at most 10');
+    expect(page.text).toContain('Started by olivia');
+    expect(TestBed.inject(Title).getTitle()).toBe('Bulk replay 3 | Redeliver');
+
+    await page.wait(3000);
+    expect(request().request.headers.has('Redeliver-Automatic')).toBe(true);
+  });
+
+  it('lists what was not confirmed, with the reason and a link while the failure exists', async () => {
+    await open('viewer');
+    await answer({
+      items: [
+        FAILED,
+        {
+          ...FAILED,
+          position: 6,
+          failureId: 8,
+          isFailureKept: false,
+          subject: null,
+          outcome: 'skipped',
+          detail: 'It expired.',
+        },
+      ],
+      hasMore: true,
+    });
+
+    const rows = [...page.element.querySelectorAll('tbody tr')].map((row) => row.textContent);
+    expect(rows[0]).toContain('No stream stores this subject.');
+    expect(page.control('Failure 7').getAttribute('href')).toBe('/failures/7');
+    expect(rows[1]).toContain('Failure 8 (deleted)');
+    expect(rows[1]).toContain('Skipped');
+    expect(page.has('Failure 8')).toBe(false);
+
+    await page.click('Next');
+    expect(page.address).toBe('/bulk-replays/3?after=6');
+    const next = request();
+    expect(next.request.params.get('after')).toBe('6');
+    next.flush({ ...JOB, items: [] });
+    await page.wait();
+    await page.click('First');
+    expect(page.address).toBe('/bulk-replays/3');
+  });
+
+  it('says why it was interrupted, and that it does not carry on', async () => {
+    await open();
+    await answer({ state: 'interrupted', problem: "NATS didn't answer." });
+
+    expect(page.text).toContain("Interrupted: NATS didn't answer.");
+    expect(page.text).toContain("It doesn't carry on by itself.");
+    expect(page.has('Cancel this bulk replay')).toBe(true);
+  });
+
+  it('is cancelled by any Operator, and shows that at once', async () => {
+    await open();
+    await answer({});
+    await page.click('Cancel this bulk replay');
+    page.http.expectOne('/api/bulk-replays/3/cancel').flush(null);
+    await page.wait();
+    await answer({ state: 'cancelled', endedAt: '2026-12-24T08:02:00Z' });
+
+    expect(page.text).toContain('Cancelled');
+    expect(page.text).toContain('Ended on');
+    expect(page.has('Cancel this bulk replay')).toBe(false);
+  });
+
+  it('says why it could not be cancelled', async () => {
+    await open();
+    await answer({});
+    await page.click('Cancel this bulk replay');
+    page.http
+      .expectOne('/api/bulk-replays/3/cancel')
+      .flush(
+        { detail: 'This bulk replay has already ended.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await page.wait();
+    await answer({ state: 'finished', remaining: 0 });
+
+    expect(page.text).toContain('This bulk replay has already ended.');
+    expect(page.has('Cancel this bulk replay')).toBe(false);
+  });
+
+  it('offers a Viewer no button to cancel', async () => {
+    await open('viewer');
+    await answer({});
+
+    expect(page.has('Cancel')).toBe(false);
+  });
+
+  it('keeps what it showed while Redeliver cannot answer', async () => {
+    await open();
+    await answer({});
+    await page.wait(3000);
+    request().flush(
+      { detail: "Redeliver can't use its database." },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await page.wait();
+
+    expect(page.text).toContain("This page isn't up to date");
+    expect(counts()[0]).toBe('Sent1,200');
+  });
+
+  it('lists all of them for anyone', async () => {
+    await open('viewer', '/bulk-replays');
+    const list = page.http.expectOne('/api/bulk-replays');
+    list.flush([JOB, { ...JOB, id: 2, state: 'interrupted' }]);
+    await page.wait();
+
+    expect(page.control('Bulk replay 3').getAttribute('href')).toBe('/bulk-replays/3');
+    const rows = [...page.element.querySelectorAll('tbody tr')].map((row) => row.textContent);
+    expect(rows[0]).toContain('olivia');
+    expect(rows[0]).toContain('2,000');
+    expect(rows[1]).toContain('Interrupted');
+  });
+});

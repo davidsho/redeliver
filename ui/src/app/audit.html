@@ -103,6 +103,17 @@
                       }
                     </div>
                   }
+                  @if (entry.bulkReplayId) {
+                    <div>
+                      @if (entry.isBulkReplayKept) {
+                        <a [routerLink]="['/bulk-replays', entry.bulkReplayId]"
+                          >Bulk replay {{ entry.bulkReplayId }}</a
+                        >
+                      } @else {
+                        Bulk replay {{ entry.bulkReplayId }} (deleted)
+                      }
+                    </div>
+                  }
                   @if (entry.originalStream) {
                     <div>
                       <a

@@ -82,6 +82,9 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [When("an Operator replays the failure")]
     public Task WhenAnOperatorReplaysTheFailureAsync() => failures.ReplayAsOperatorAsync();
 
+    [When("an Operator replays all open failures with the subject {string}")]
+    public Task WhenAnOperatorReplaysAllAsync(string subject) => failures.ReplayAllAsOperatorAsync(subject);
+
     [When("a Publisher changes the body to {string} and sends the copy to {string}")]
     public Task WhenAPublisherSendsAnEditedCopyAsync(string body, string subject) =>
         failures.SendEditedCopyAsPublisherAsync(body, subject);
@@ -134,6 +137,16 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
 
     [Then("{string} receives the same message again")]
     public Task ThenReceivesTheSameMessageAgainAsync(string consumer) => services.AssertReceivesAgainAsync(consumer);
+
+    [Then("{string} receives another message sent to {string}")]
+    public Task ThenReceivesAnotherMessageAsync(string consumer, string subject) =>
+        services.AssertReceivesSubjectAsync(consumer, subject);
+
+    [Then("the job finishes with {int} message sent")]
+    public Task ThenTheJobFinishesAsync(int sent) => failures.AssertJobFinishesAsync(sent);
+
+    [Then("only the failure of the message sent to {string} is still open")]
+    public Task ThenOnlyTheFailureIsStillOpenAsync(string subject) => failures.AssertOnlyOpenAsync(subject);
 
     [Then("{string} receives the message {string}")]
     public Task ThenReceivesTheMessageAsync(string consumer, string body) => services.AssertReceivesAsync(consumer, body);

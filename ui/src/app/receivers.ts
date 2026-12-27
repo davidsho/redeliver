@@ -1,17 +1,13 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { map, startWith, Subject, switchMap } from 'rxjs';
+import { Receiver, ReceiverTable } from './receiver-table';
 import { Requests } from './requests';
-
-/** A stream that would store the message, and those of its consumers that would receive it. */
-interface Receiver {
-  stream: string;
-  consumers: string[];
-}
 
 /** Who would receive a message if it were sent now. */
 @Component({
   selector: 'app-receivers',
+  imports: [ReceiverTable],
   templateUrl: './receivers.html',
 })
 export class Receivers {

@@ -16,6 +16,8 @@ const ACTIONS = {
   replay: 'Replay',
   sendEditedCopy: 'Send edited copy',
   sendNewMessage: 'Send new message',
+  startBulkReplay: 'Start bulk replay',
+  cancelBulkReplay: 'Cancel bulk replay',
   discard: 'Discard',
   reopen: 'Reopen',
   addUser: 'Add user',
@@ -44,6 +46,9 @@ interface Entry {
   affectedUsername: string | null;
   failureId: number | null;
   isFailureKept: boolean;
+  /** What was started or cancelled, or what a replay belongs to. */
+  bulkReplayId: number | null;
+  isBulkReplayKept: boolean;
   /** Where the original of an edited copy was read from, unless it was a failure's. */
   originalStream: string | null;
   originalSequence: number | null;

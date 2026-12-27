@@ -12,6 +12,8 @@ const SIGN_IN = {
   affectedUsername: null,
   failureId: null,
   isFailureKept: false,
+  bulkReplayId: null,
+  isBulkReplayKept: false,
   subject: null,
   result: 'succeeded',
   detail: null,
@@ -108,6 +110,21 @@ describe('Audit', () => {
     expect(page.has('Failure 5')).toBe(false);
     expect(rows()[1]).toContain('Failure 5 (deleted)');
     expect(rows()[1]).toContain('orders.eu.paid');
+  });
+
+  it('links what a bulk replay did to its page, only while it exists', async () => {
+    await open();
+    await answer([
+      { ...REPLAY, bulkReplayId: 3, isBulkReplayKept: true },
+      { ...SIGN_IN, id: 3, action: 'startBulkReplay', bulkReplayId: 2 },
+      { ...SIGN_IN, id: 4, action: 'cancelBulkReplay', bulkReplayId: 2 },
+    ]);
+
+    expect(page.control('Bulk replay 3').getAttribute('href')).toBe('/bulk-replays/3');
+    expect(page.control('Failure 7').getAttribute('href')).toBe('/failures/7');
+    expect(page.has('Bulk replay 2')).toBe(false);
+    expect(rows()[1]).toContain('Start bulk replay Bulk replay 2 (deleted)');
+    expect(rows()[2]).toContain('Cancel bulk replay');
   });
 
   it('links an edited copy to the message it came from', async () => {

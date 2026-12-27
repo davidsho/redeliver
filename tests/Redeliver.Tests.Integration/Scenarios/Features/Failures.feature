@@ -72,6 +72,16 @@ Feature: Failures
             And the original message is still in "ORDERS"
             And the failure is no longer open, but replayed
 
+    Rule: An Operator can replay every open failure that matches a filter, in one job
+
+        Scenario: Only one of two failed messages matches
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated messages sent to "ORDERS.eu.created" and "ORDERS.eu.paid"
+            When an Operator replays all open failures with the subject "ORDERS.*.created"
+            Then "billing" receives another message sent to "ORDERS.eu.created"
+            And the job finishes with 1 message sent
+            And only the failure of the message sent to "ORDERS.eu.paid" is still open
+
     Rule: A Publisher can fix a failure's message and send the copy, to a subject that an administrator allows
 
         Scenario: The body was wrong

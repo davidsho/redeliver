@@ -1,0 +1,42 @@
+<h2>Bulk replays</h2>
+<p class="quiet">
+  To start one, filter the open <a routerLink="/failures">failures</a>, and choose Replay all. Only
+  one can run at a time.
+</p>
+<p class="bad" role="status">{{ problem() }}</p>
+@if (jobs(); as jobs) {
+  @if (jobs.length > 0) {
+    <div class="scroller">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Bulk replay</th>
+            <th scope="col">Started</th>
+            <th scope="col">By</th>
+            <th scope="col">Failures</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (job of jobs; track job.id) {
+            <tr>
+              <td>
+                <a [routerLink]="['/bulk-replays', job.id]">Bulk replay {{ job.id }}</a>
+              </td>
+              <td>
+                <time [attr.datetime]="job.startedAt">{{ job.startedAt | date: timeFormat }}</time>
+              </td>
+              <td>{{ job.username }}</td>
+              <td>{{ job.total.toLocaleString() }}</td>
+              <td [class.bad]="job.state === 'interrupted'">{{ states[job.state] }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p>There are none yet.</p>
+  }
+} @else if (!problem()) {
+  <p class="quiet">Loading…</p>
+}
