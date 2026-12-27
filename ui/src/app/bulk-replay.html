@@ -55,14 +55,15 @@
   </p>
   <p class="bad" role="alert">{{ changeProblem() }}</p>
   <div class="line">
-    @if (canResume()) {
-      <button type="button" class="main" [disabled]="!!changing()" (click)="resume()">
-        {{ changing() === 'resume' ? 'Resuming…' : 'Resume this bulk replay' }}
-      </button>
-    }
+    <!-- First, so that it doesn't move to where Resume was, under a second click. -->
     @if (canCancel()) {
       <button type="button" [disabled]="!!changing()" (click)="cancel()">
         {{ changing() === 'cancel' ? 'Cancelling…' : 'Cancel this bulk replay' }}
+      </button>
+    }
+    @if (canResume()) {
+      <button type="button" class="main" [disabled]="!!changing()" (click)="resume()">
+        {{ changing() === 'resume' ? 'Resuming…' : 'Resume this bulk replay' }}
       </button>
     }
   </div>

@@ -29,10 +29,6 @@ input {
   gap: 8px;
 }
 
-.main:disabled {
-  background: var(--side);
-}
-
 .result p {
   margin: 8px 0 0;
   overflow-wrap: anywhere;
