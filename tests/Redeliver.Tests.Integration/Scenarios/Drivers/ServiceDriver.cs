@@ -142,7 +142,17 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
         message.Data.ShouldBe(body);
     }
 
-    public ValueTask DisposeAsync() => _services.DisposeAsync();
+    /// <summary>NATS has forgotten the listener once this returns, so that no later scenario finds it there.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_listener is not null)
+        {
+            await _listener.DisposeAsync();
+            await _services.JetStream.Connection.PingAsync();
+        }
+
+        await _services.DisposeAsync();
+    }
 }
 
 public sealed record SentMessage(string Stream, string Subject, long Sequence, string Body);
