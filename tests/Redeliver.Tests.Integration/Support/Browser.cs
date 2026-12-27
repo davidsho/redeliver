@@ -22,8 +22,7 @@ public sealed class Browser : IDisposable
     public Browser(RedeliverApp app, string? address = null)
     {
         Address = address ?? NextAddress();
-        // Asks the app for its address only once it has started. It doesn't follow redirects, because some lead elsewhere.
-        _ = app.Server;
+        // It doesn't follow redirects, because some lead to the identity provider.
         _client = app.CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = app.ClientOptions.BaseAddress,

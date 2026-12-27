@@ -17,11 +17,12 @@ import {
 import { ChangePassword } from './change-password';
 import { SessionEnded } from './session-ended';
 import { SignedInUser, User } from './signed-in-user';
+import { singleSignOnAddress, takeSignInProblem } from './single-sign-on';
 import { UnsentMessage } from './unsent-message';
 
 type Account =
   | { state: 'setUp' }
-  | { state: 'signIn' }
+  | { state: 'signIn'; offersSingleSignOn: boolean }
   | { state: 'changePassword' }
   | { state: 'signedIn'; user: User };
 
@@ -55,6 +56,9 @@ export class AccountPanel {
     return account?.state === 'signedIn' ? account.user : undefined;
   });
   protected readonly problem = signal<string | undefined>(undefined);
+  /** Shown only on the sign-in form, because someone who is signed in after all needn't do anything. */
+  protected readonly signInProblem = signal(takeSignInProblem());
+  protected readonly singleSignOnAddress = singleSignOnAddress;
   readonly busy = signal(false);
 
   constructor() {
@@ -101,7 +105,7 @@ export class AccountPanel {
           error.status === 401 ? of(null) : throwError(() => error),
         ),
         tap(() => this.unsentMessage.discard()),
-        map((): Account => ({ state: 'signIn' })),
+        switchMap(() => this.loadSignedOut().pipe(retry({ delay: MILLISECONDS_BETWEEN_TRIES }))),
       ),
     );
   }
@@ -109,6 +113,7 @@ export class AccountPanel {
   private send(event: Event, request: Observable<Account>): void {
     event.preventDefault();
     this.problem.set(undefined);
+    this.signInProblem.set(undefined);
     this.busy.set(true);
     request.subscribe({
       next: (account) => {
@@ -145,8 +150,12 @@ export class AccountPanel {
 
   private loadSignedOut(): Observable<Account> {
     return this.http
-      .get<{ needed: boolean }>('/api/setup', OPTIONS)
-      .pipe(map(({ needed }): Account => ({ state: needed ? 'setUp' : 'signIn' })));
+      .get<{ needed: boolean; offersSingleSignOn: boolean }>('/api/setup', OPTIONS)
+      .pipe(
+        map(({ needed, offersSingleSignOn }): Account =>
+          needed ? { state: 'setUp' } : { state: 'signIn', offersSingleSignOn },
+        ),
+      );
   }
 }
 

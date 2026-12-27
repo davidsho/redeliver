@@ -1,6 +1,7 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { finalize } from 'rxjs';
 import { Requests } from './requests';
+import { SignedInUser } from './signed-in-user';
 
 const NO_ANSWER =
   "Redeliver didn't say whether it changed your password. Try to sign in with the new one.";
@@ -18,6 +19,7 @@ export class ChangePassword {
   readonly isRequired = input(false);
   readonly changed = output();
 
+  protected readonly user = inject(SignedInUser).user;
   protected readonly isSending = signal(false);
   protected readonly isChanged = signal(false);
   protected readonly problem = signal<string | undefined>(undefined);

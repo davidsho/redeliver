@@ -12,7 +12,12 @@ const DRAFT = {
   allowedSubjects: ['orders.*', 'payments.>'],
 };
 
-const PUBLISHER: User = { username: 'david', role: 'publisher', mustChangePassword: false };
+const PUBLISHER: User = {
+  username: 'david',
+  role: 'publisher',
+  mustChangePassword: false,
+  usesSingleSignOn: false,
+};
 
 describe('NewMessage', () => {
   let page: SignedInPage;

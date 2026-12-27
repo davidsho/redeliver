@@ -83,6 +83,9 @@
                 <td>
                   @if (entry.username) {
                     {{ entry.username }}
+                    @if (entry.usesSingleSignOn) {
+                      <div class="quiet">Single sign-on</div>
+                    }
                   } @else {
                     <span class="quiet">Unknown username</span>
                   }

@@ -30,6 +30,9 @@
       <p>
         The message that {{ kept.username }} was writing is kept until this page is closed or
         someone else signs in.
+        @if (current.offersSingleSignOn) {
+          Single sign-on closes it, and so loses the message.
+        }
       </p>
     }
     <form (submit)="signIn($event, username.value, password.value)">
@@ -39,6 +42,10 @@
       <input #password id="password" type="password" autocomplete="current-password" required />
       <button [disabled]="busy()">Sign in</button>
     </form>
+    @if (current.offersSingleSignOn) {
+      <a class="button" [href]="singleSignOnAddress()">Single sign-on</a>
+    }
+    <p class="problem" role="alert">{{ signInProblem() }}</p>
   }
   @case ('changePassword') {
     <app-change-password [isRequired]="true" (changed)="reload()" />
