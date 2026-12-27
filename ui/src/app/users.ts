@@ -136,8 +136,20 @@ export class Users {
     }).subscribe(({ setup, users }) => {
       this.loadProblem.set(undefined);
       this.isSingleSignOnOn.set(setup.offersSingleSignOn);
+      this.forgetChoices(users);
       this.users.set(users);
     });
+  }
+
+  /** Keeps only the choices that aren't saved yet, of users whose role is still the one that was shown. */
+  private forgetChoices(users: ListedUser[]): void {
+    const shown = new Map(this.users()?.map((user) => [user.id, user.role]));
+    const unchanged = users.filter((user) => shown.get(user.id) === user.role);
+    this.chosenRoles.update((chosen) =>
+      Object.fromEntries(
+        unchanged.filter(({ id }) => id in chosen).map(({ id }) => [id, chosen[id]]),
+      ),
+    );
   }
 
   /** Ignores a second click. Disabling the buttons meanwhile would take the focus away from them. */

@@ -212,6 +212,31 @@ describe('Users', () => {
     expect(page.text).toContain('This signs olivia out');
   });
 
+  it('forgets a chosen role once the role has changed, but not one that is still to be saved', async () => {
+    const admin = { ...OLIVIA, role: 'admin' };
+    const victor = { ...OLIVIA, id: 'v', username: 'victor' };
+    await open('admin', { offersSingleSignOn: true });
+    await answerUsers(DAVID, admin, victor);
+    await chooseRole('victor', 'viewer');
+    await chooseRole('olivia', 'viewer');
+    roleOf('olivia')
+      .closest('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await accept(sent('/o/role'));
+    await answerUsers(DAVID, { ...OLIVIA, role: 'viewer' }, victor);
+
+    // Another Admin has changed it back.
+    window.dispatchEvent(new Event('focus'));
+    await answerUsers(DAVID, admin, victor);
+
+    expect(roleOf('olivia').value).toBe('admin');
+    expect(page.text).not.toContain('This signs olivia out');
+    const offering = [...page.element.querySelectorAll('tbody tr')].filter((row) =>
+      row.textContent.includes('Save role'),
+    );
+    expect(offering.map((row) => row.querySelector('th')!.textContent.trim())).toEqual(['victor']);
+  });
+
   it('shows no list without knowing whether single sign-on is on, and asks again', async () => {
     await open('admin', { offersSingleSignOn: true });
     page.http.expectOne({ url: '/api/users', method: 'GET' }).flush([DAVID]);
