@@ -1,3 +1,7 @@
+using Microsoft.Extensions.Logging;
+
+using Npgsql;
+
 using Redeliver.Tests.Integration.Support;
 
 using Shouldly;
@@ -49,6 +53,68 @@ public sealed class MetricsOutageTests
         await (isFrozen ? postgres.ThawAsync() : postgres.StartAsync());
         (await scraper.WaitForAsync(open, 1)).ShouldContainKeyAndValue(Database, 1);
         await scraper.WaitForAsync(Capture, 1);
+    }
+
+    [Fact]
+    public async Task If_only_the_open_failures_cannot_be_read_they_are_left_out_and_the_log_says_why_once()
+    {
+        const string open = """redeliver_open_failures{stream="ORDERS",consumer="consumer"}""";
+        await using var fixture = new AppWithMetrics();
+        await fixture.InitializeAsync();
+        await fixture.AddFailureAsync("ORDERS", "ORDERS.a");
+        using var scraper = fixture.CreateScraper();
+        await scraper.WaitForAsync(open, 1);
+
+        // Whoever upgrades or repairs a table locks it like this.
+        var locking = fixture.Postgres.QueryAsync("""BEGIN; LOCK TABLE "Failures"; SELECT pg_sleep(60)""");
+        while (!await fixture.Postgres.IsSleepingAsync())
+        {
+            locking.IsCompleted.ShouldBeFalse();
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        }
+
+        for (var asked = 0; asked < 2; asked++)
+        {
+            var during = await scraper.ReadAsync();
+            during.ShouldContainKeyAndValue(Database, 1);
+            during.ShouldNotContainKey(open);
+        }
+
+        await fixture.Postgres.CancelSleepAsync();
+        await Should.ThrowAsync<PostgresException>(locking);
+        await scraper.WaitForAsync(open, 1);
+        var problem = fixture.App.Log
+            .Where(entry => entry.Category == "Redeliver.Metrics.MetricsReader").ShouldHaveSingleItem();
+        problem.Level.ShouldBe(LogLevel.Warning);
+        problem.Exception!.Message.ShouldContain("4 seconds");
+    }
+
+    [Fact]
+    public async Task The_open_failures_return_soon_after_the_network_lost_the_connection_that_counted_them()
+    {
+        const string open = """redeliver_open_failures{stream="ORDERS",consumer="consumer"}""";
+        await using var postgres = await PostgresServer.StartNewAsync();
+        var address = new NpgsqlConnectionStringBuilder(postgres.ConnectionString);
+        using var network = new LossyNetwork(address.Port);
+        address.Port = network.Port;
+        var port = FreePort.Find();
+        await using var app = await RedeliverApp.StartNewAsync(address.ConnectionString, metricsPort: port);
+        await app.ReadSetupCodeAsync();
+        await postgres.Database.QueryAsync(
+            """
+            INSERT INTO "Failures"
+                ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt")
+            VALUES ('1', 'Terminated', 'ORDERS', 'consumer', 1, 1, now())
+            """);
+        using var scraper = new Scraper(port);
+        await scraper.WaitForAsync(open, 1);
+
+        network.LosesDataAfter = "GROUP BY";
+        (await scraper.ReadAsync()).ShouldNotContainKey(open);
+        network.LosesDataAfter = null;
+        network.LosesData = false;
+
+        await scraper.WaitForAsync(open, 1);
     }
 
     [Fact]

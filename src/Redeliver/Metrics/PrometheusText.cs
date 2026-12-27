@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
 
-using Redeliver.Failures;
-
 namespace Redeliver.Metrics;
 
 /// <summary>
@@ -21,22 +19,22 @@ public sealed class PrometheusText
         AddLine($"{name} {(isTrue ? 1 : 0)}");
     }
 
-    public void AddGauge(string name, string help, IEnumerable<ConsumerFailures> counts) =>
-        AddCounts(name, help, "gauge", counts);
+    public void AddGauge(string name, string help, IEnumerable<ConsumerValue> values) =>
+        AddValues(name, help, "gauge", values);
 
-    public void AddCounter(string name, string help, IEnumerable<ConsumerFailures> counts) =>
-        AddCounts(name, help, "counter", counts);
+    public void AddCounter(string name, string help, IEnumerable<ConsumerValue> values) =>
+        AddValues(name, help, "counter", values);
 
     public override string ToString() => _text.ToString();
 
-    private void AddCounts(string name, string help, string type, IEnumerable<ConsumerFailures> counts)
+    private void AddValues(string name, string help, string type, IEnumerable<ConsumerValue> values)
     {
         AddHeader(name, help, type);
-        foreach (var (stream, consumer, count) in counts)
+        foreach (var (stream, consumer, value) in values)
         {
             AddLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $$"""{{name}}{stream="{{Escape(stream)}}",consumer="{{Escape(consumer)}}"} {{count}}"""));
+                $$"""{{name}}{stream="{{Escape(stream)}}",consumer="{{Escape(consumer)}}"} {{value}}"""));
         }
     }
 
@@ -55,3 +53,6 @@ public sealed class PrometheusText
             .Replace("\"", "\\\"", StringComparison.Ordinal)
             .Replace("\n", "\\n", StringComparison.Ordinal);
 }
+
+/// <summary>What a metric says about one consumer.</summary>
+public sealed record ConsumerValue(string Stream, string Consumer, long Value);

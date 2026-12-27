@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Runtime.Versioning;
 
+using Microsoft.Extensions.Configuration;
+
+using Redeliver.Metrics;
 using Redeliver.Tests.Integration.Support;
 
 using Shouldly;
@@ -140,6 +143,19 @@ public sealed class SettingsTests
 
         exitCode.ShouldBe(1);
         error.ShouldContain("METRICS_PORT");
+    }
+
+    /// <summary>The metrics need no sign-in, so nobody may get them without asking for them.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Without_a_metrics_port_there_are_no_metrics(string? port)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("METRICS_PORT", port)]).Build();
+
+        MetricsSettings.Read(configuration).Port.ShouldBeNull();
     }
 
     [Fact]

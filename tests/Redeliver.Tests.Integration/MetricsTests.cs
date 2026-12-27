@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 
 using Redeliver.Tests.Integration.Support;
@@ -97,9 +98,14 @@ public sealed class MetricsTests : IClassFixture<AppWithMetrics>, IAsyncLifetime
 
         answer.Content.Headers.ContentType!.ToString().ShouldBe("text/plain; version=0.0.4; charset=utf-8");
         // The other tests' consumers stay in the counter.
-        string.Join('\n', text.Split('\n').Where(line => !line.Contains("stream=") || line.Contains("WHOLE")))
+        var lines = text.Split('\n').Where(line => !line.Contains("stream=") || line.Contains("WHOLE")).ToList();
+        var lastCaptured = lines.Single(
+            line => line.StartsWith("redeliver_last_captured_failure_timestamp_seconds{", StringComparison.Ordinal));
+        var time = long.Parse(lastCaptured.Split(' ')[1], CultureInfo.InvariantCulture);
+        DateTimeOffset.FromUnixTimeSeconds(time).ShouldBe(_fixture.App.Clock.GetUtcNow(), TimeSpan.FromMinutes(1));
+        string.Join('\n', lines)
             .ShouldBe(
-                """
+                $$"""
                 # HELP redeliver_nats_connected Whether Redeliver can use NATS, with JetStream.
                 # TYPE redeliver_nats_connected gauge
                 redeliver_nats_connected 1
@@ -112,7 +118,10 @@ public sealed class MetricsTests : IClassFixture<AppWithMetrics>, IAsyncLifetime
                 # HELP redeliver_captured_failures_total Failures captured since Redeliver started.
                 # TYPE redeliver_captured_failures_total counter
                 redeliver_captured_failures_total{stream="WHOLE",consumer="worker"} 1
-                # HELP redeliver_open_failures Open failures. Left out while the database can't be read.
+                # HELP redeliver_last_captured_failure_timestamp_seconds When Redeliver last captured a failure.
+                # TYPE redeliver_last_captured_failure_timestamp_seconds gauge
+                redeliver_last_captured_failure_timestamp_seconds{stream="WHOLE",consumer="worker"} {{time}}
+                # HELP redeliver_open_failures Open failures. Left out while they can't be read from the database.
                 # TYPE redeliver_open_failures gauge
                 redeliver_open_failures{stream="WHOLE",consumer="worker"} 1
 

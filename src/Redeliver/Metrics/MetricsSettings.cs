@@ -15,7 +15,7 @@ public sealed record MetricsSettings(int? Port)
         {
             port = ushort.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
                 ? number
-                : throw new InvalidSettingException($"{PortSetting} must be a port from 1 to 65535, such as 9090.");
+                : throw new InvalidSettingException($"{PortSetting} must be a port from 1 to 65535, such as 9464.");
         }
 
         return new MetricsSettings(port);

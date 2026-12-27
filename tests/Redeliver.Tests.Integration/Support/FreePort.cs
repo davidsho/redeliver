@@ -11,16 +11,16 @@ public static class FreePort
     /// uses it.
     /// </summary>
     private const int First = 20000;
-    private const int Last = 32000;
+    private const int Count = 12000;
 
-    private static int _next = Random.Shared.Next(First, Last);
+    private static int _next = Random.Shared.Next(Count);
 
     public static int Find()
     {
         int port;
         do
         {
-            port = Interlocked.Increment(ref _next);
+            port = First + (Interlocked.Increment(ref _next) % Count);
         }
         while (!IsFree(port));
 

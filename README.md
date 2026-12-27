@@ -103,14 +103,15 @@ Docker checks the container by itself, and `docker ps` shows it as healthy or un
 
 ### Get alerts through Prometheus
 
-Set `METRICS_PORT`, such as `METRICS_PORT=9090`, and Redeliver answers `/metrics` on that port in the Prometheus text format. It is off by default. In a container, Prometheus must be able to reach the port, for example over a Docker network that both are on.
+Set `METRICS_PORT`, such as `METRICS_PORT=9464`, and Redeliver answers `/metrics` on that port in the Prometheus text format. It is off by default. In a container, Prometheus must be able to reach the port, for example over a Docker network that both are on.
 
 **Don't expose this port publicly.** It needs no sign-in, because Prometheus can't use Redeliver's, and it shows the names of your streams and consumers. It serves nothing else, and never shows subjects, usernames or anything from a message.
 
 | Metric | Type | Value |
 |---|---|---|
-| `redeliver_open_failures` | Gauge | How many failures are open, for each `stream` and `consumer`, as on the page. A consumer without any isn't listed. While the database can't be read, none are |
+| `redeliver_open_failures` | Gauge | How many failures are open, for each `stream` and `consumer`, as on the page. A consumer without any isn't listed. While they can't be read from the database, none are |
 | `redeliver_captured_failures_total` | Counter | How many failures Redeliver has captured since it started, for each `stream` and `consumer` that has had any |
+| `redeliver_last_captured_failure_timestamp_seconds` | Gauge | When Redeliver last captured a failure, for the same ones, in seconds since 1970 |
 | `redeliver_capture_running` | Gauge | 1 while Redeliver captures new failures, otherwise 0 |
 | `redeliver_nats_connected` | Gauge | 1 while Redeliver can use NATS, with JetStream, otherwise 0 |
 | `redeliver_database_connected` | Gauge | 1 while Redeliver can use its database, otherwise 0 |
@@ -122,14 +123,12 @@ groups:
   - name: redeliver
     rules:
       - alert: NewFailures
-        expr: |
-          increase(redeliver_captured_failures_total[5m]) > 0
-          or (redeliver_captured_failures_total unless redeliver_captured_failures_total offset 5m)
+        expr: time() - redeliver_last_captured_failure_timestamp_seconds < 300
         annotations:
           summary: "{{ $labels.consumer }} on {{ $labels.stream }} has new failures"
 ```
 
-The second line of `expr` is for a consumer's first failure. Its counter appears with that failure, and `increase` can't see a counter appear. When Prometheus first reads the metrics, that line also alerts for failures that Redeliver has already captured.
+It uses the time and not the counter, because `increase` can't see a consumer's first failure, nor always one that is captured as Redeliver restarts.
 
 ### Read the log
 
@@ -153,7 +152,7 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `FAILURE_RETENTION_DAYS` | No | How many days failures are kept, 30 if not set |
 | `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
 | `ALLOWED_SUBJECTS` | No | The subjects that [edited](#edit-a-message-and-send-the-copy) and [new](#write-and-send-a-new-message) messages may be sent to, separated by commas, such as `orders.*,payments.>`. They can use NATS wildcards. None if not set, and then neither can be sent. It doesn't limit replays |
-| `METRICS_PORT` | No | The port to offer [metrics for Prometheus](#get-alerts-through-prometheus) on, such as `9090`. It can't be the page's own port. Metrics are off if not set |
+| `METRICS_PORT` | No | The port to offer [metrics for Prometheus](#get-alerts-through-prometheus) on, such as `9464`. It can't be the page's own port. Metrics are off if not set |
 | `COPY_STREAMS` | No | The work-queue and interest streams to [keep a copy](#keep-a-copy-of-a-stream) of, separated by commas, such as `ORDERS,PAYMENTS`. None if not set |
 | `COPY_RETENTION_HOURS` | No | How many hours after a message was published its copy is kept, 24 if not set |
 | `COPY_MAX_MB` | No | The most space each copy may use, in megabytes, 1024 if not set |
