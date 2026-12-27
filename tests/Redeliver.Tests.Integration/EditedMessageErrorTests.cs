@@ -117,25 +117,16 @@ public sealed class EditedMessageErrorTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_a_stream_it_says_that_the_message_may_have_been_sent_when_NATS_stops_answering()
-    {
-        await using var nats = await NatsServer.StartNewAsync();
-        var address = new Uri(nats.Url);
-        using var network = new LossyNetwork(address.Port) { LosesDataAfter = "PUB ORDERS.b " };
-        await using var app = new RedeliverApp(
-            nats, postgres: (await PostgresDatabase.CreateAsync()).ConnectionString, allowedSubjects: "ORDERS.>",
-            natsUrl: $"nats://127.0.0.1:{network.Port}");
-        using var browser = new Browser(app);
-        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
-        await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password);
+    public Task Without_a_stream_it_says_that_the_message_may_have_been_sent_when_NATS_stops_answering() =>
+        AssertMaybeSentAsync(network => network.LosesDataAfter = "PUB ORDERS.b ");
 
-        var answer = await new EditForm(browser).SendNewAsync(MessageWithoutStream);
-
-        answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout, answer.Body);
-        answer.Detail.ShouldBe("NATS didn't answer, so the message may or may not have been sent.");
-        (await new AuditLog(browser).ReadAsync("?action=sendNewMessage")).Entries
-            .ShouldHaveSingleItem().Result.ShouldBe("unconfirmed");
-    }
+    /// <summary>
+    /// The connection closes just before the message is sent. The client opens another and asks over that one, whose
+    /// answer says nothing about a message that was lost with the first.
+    /// </summary>
+    [Fact]
+    public Task Without_a_stream_it_says_that_the_message_may_have_been_sent_when_the_connection_was_replaced() =>
+        AssertMaybeSentAsync(network => network.ClosesAfter = "stream_names_response");
 
     /// <summary>NATS drops the message, and says so only in an error that names the subject.</summary>
     [Fact]
@@ -159,6 +150,26 @@ public sealed class EditedMessageErrorTests : IAsyncLifetime
         answer.Status.ShouldBe(HttpStatusCode.UnprocessableEntity, answer.Body);
         answer.Detail.ShouldNotBeNull().ShouldContain("doesn't let Redeliver's user publish to ORDERS.b");
         (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendNewMessage admin Failed");
+    }
+
+    private static async Task AssertMaybeSentAsync(Action<LossyNetwork> fail)
+    {
+        await using var nats = await NatsServer.StartNewAsync();
+        using var network = new LossyNetwork(new Uri(nats.Url).Port);
+        await using var app = new RedeliverApp(
+            nats, postgres: (await PostgresDatabase.CreateAsync()).ConnectionString, allowedSubjects: "ORDERS.>",
+            natsUrl: $"nats://127.0.0.1:{network.Port}");
+        using var browser = new Browser(app);
+        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
+        await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password);
+
+        fail(network);
+        var answer = await new EditForm(browser).SendNewAsync(MessageWithoutStream);
+
+        answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout, answer.Body);
+        answer.Detail.ShouldBe("NATS didn't answer, so the message may or may not have been sent.");
+        (await new AuditLog(browser).ReadAsync("?action=sendNewMessage")).Entries
+            .ShouldHaveSingleItem().Result.ShouldBe("unconfirmed");
     }
 
     private async Task FailOnAsync(string statement) =>
