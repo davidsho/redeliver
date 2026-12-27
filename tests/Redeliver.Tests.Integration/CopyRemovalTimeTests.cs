@@ -45,8 +45,9 @@ public sealed class CopyRemovalTimeTests : CopyTest
         await StartAppWithCopiesAsync();
         await WaitUntilCopyingAsync();
         await PauseCopyingAsync();
-        await TerminateAsync(1);
+        // Before the message fails, so that only the next app can save the failure.
         await StopAppAsync();
+        await TerminateAsync(1);
         await OwnPostgresServer.StopAsync();
 
         await using var app = new RedeliverApp(Nats, postgres: Postgres.ConnectionString);
