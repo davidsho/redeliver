@@ -23,7 +23,7 @@ public sealed class ConnectionCheck(
 
     private Task<ConnectionStatus>? _check;
     private volatile int _period;
-    private int _periods;
+    private int _lastPeriod;
 
     /// <summary>
     /// A number for the time since NATS, and JetStream unless it is off, began to answer without a break. It is 0 while
@@ -33,11 +33,15 @@ public sealed class ConnectionCheck(
 
     /// <summary>
     /// Asks again whether NATS has answered without a break since something began in this period, for when that has just
-    /// failed and the last check may not have noticed why.
+    /// failed and the last check may not have noticed why. It doesn't ask if the last check already gives the answer.
     /// </summary>
     public async Task<bool> IsStillInAsync(int period, CancellationToken cancellationToken)
     {
-        await RunAsync(cancellationToken);
+        if (period != 0 && period == _period)
+        {
+            await RunAsync(cancellationToken);
+        }
+
         return period != 0 && period == _period;
     }
 
@@ -102,10 +106,10 @@ public sealed class ConnectionCheck(
             || (state == ConnectionState.JetStreamNotAvailable && nats.ServerInfo is { JetStreamAvailable: false });
         if (isAnswering && _period == 0)
         {
-            _periods++;
+            _lastPeriod++;
         }
 
-        _period = isAnswering ? _periods : 0;
+        _period = isAnswering ? _lastPeriod : 0;
         if (problem is null)
         {
             _log.ReportUsable();

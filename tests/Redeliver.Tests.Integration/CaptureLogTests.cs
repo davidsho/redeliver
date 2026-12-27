@@ -8,6 +8,7 @@ namespace Redeliver.Tests.Integration;
 
 public sealed class CaptureLogTests : FailureCaptureTest
 {
+    private const string NatsCategory = "Redeliver.ConnectionCheck";
     private const string PostgresCategory = "Redeliver.DatabaseCheck";
     private const string CaptureCategory = "Redeliver.Failures.FailureCapture";
 
@@ -35,6 +36,37 @@ public sealed class CaptureLogTests : FailureCaptureTest
     [Fact]
     public async Task Losing_PostgreSQL_while_a_failure_is_saved_is_logged_only_as_that()
     {
+        await StartAppThatIsSavingAsync();
+
+        await OwnPostgresServer.StopAsync();
+
+        await App!.WaitForLogAsync(PostgresCategory, entry => entry.Exception is not null);
+        // Long enough for capture to have failed too, and to have tried again.
+        await Task.Delay(TimeSpan.FromSeconds(3), Cancellation);
+        App.Log.ShouldNotContain(entry => entry.Category == CaptureCategory);
+    }
+
+    /// <summary>It may have failed because of the loss, even if NATS answers again by the time it does.</summary>
+    [Fact]
+    public async Task A_failure_to_save_during_which_NATS_was_lost_and_returned_is_logged_only_as_the_loss()
+    {
+        await StartAppThatIsSavingAsync();
+
+        await Nats.StopAsync();
+        await App!.WaitForLogAsync(NatsCategory, entry => entry.Exception is not null);
+        await Nats.StartAsync(NatsServer.WithJetStream);
+        await App.WaitForLogAsync(
+            NatsCategory, _ => App.Log.Count(entry => entry.Message == "Connected to NATS") == 2);
+        (await Postgres.CancelSleepAsync()).ShouldBe("1", "it should still have been saving");
+
+        // Long enough for capture to have asked NATS again.
+        await Task.Delay(TimeSpan.FromSeconds(3), Cancellation);
+        App.Log.ShouldNotContain(entry => entry.Category == CaptureCategory);
+    }
+
+    /// <summary>Returns while the app waits for PostgreSQL to save a failure.</summary>
+    private async Task StartAppThatIsSavingAsync()
+    {
         await StartAppAsync();
         await CreateOrdersAsync();
         await Postgres.QueryAsync(
@@ -49,12 +81,5 @@ public sealed class CaptureLogTests : FailureCaptureTest
         {
             await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
         }
-
-        await OwnPostgresServer.StopAsync();
-
-        await App!.WaitForLogAsync(PostgresCategory, entry => entry.Exception is not null);
-        // Long enough for capture to have failed too, and to have tried again.
-        await Task.Delay(TimeSpan.FromSeconds(3), Cancellation);
-        App.Log.ShouldNotContain(entry => entry.Category == CaptureCategory);
     }
 }

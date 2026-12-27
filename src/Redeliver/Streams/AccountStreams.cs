@@ -170,10 +170,8 @@ public sealed partial class AccountStreams(
         catch (Exception problem) when (
             problem is NatsException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            // Otherwise ConnectionCheck logs why NATS doesn't answer. Its last answer comes first, because asking again
-            // after the whole time to answer could take longer than the page waits.
-            var isWorthLogging = natsCheck.Period == period
-                && await natsCheck.IsStillInAsync(period, cancellationToken);
+            // Otherwise ConnectionCheck logs why NATS doesn't answer.
+            var isWorthLogging = await natsCheck.IsStillInAsync(period, cancellationToken);
             if (latestProblem.IsNew(isWorthLogging ? problem.Message : null))
             {
                 LogProblem(problem);

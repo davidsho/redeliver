@@ -38,14 +38,25 @@ public sealed partial class FailureCapture(
         while (!stoppingToken.IsCancellationRequested)
         {
             var period = natsCheck.Period;
+            Exception? problem;
             try
             {
-                await ReportAsync(await CaptureBatchAsync(stoppingToken), period, stoppingToken);
+                problem = await CaptureBatchAsync(stoppingToken);
             }
-            catch (Exception problem) when (IsExpected(problem) && !stoppingToken.IsCancellationRequested)
+            catch (Exception caught) when (IsExpected(caught) && !stoppingToken.IsCancellationRequested)
             {
-                await ReportAsync(problem, period, stoppingToken);
+                problem = caught;
             }
+
+            SetStatus(problem);
+            if (problem is not null)
+            {
+                // Also gives a server that is stopping the time to stop, because it can still answer the checks. That is
+                // why it waits after a single message that couldn't be read too, at most once for each batch.
+                await Task.Delay(TimeBetweenTries, stoppingToken);
+            }
+
+            await LogIfNewAsync(problem, period, stoppingToken);
         }
     }
 
@@ -131,20 +142,16 @@ public sealed partial class FailureCapture(
     /// <summary>PostgreSQL can't store this character in text, and a service can put it in a reason.</summary>
     private static string? WithoutNulls(string? text) => text?.Replace('\0', '\uFFFD');
 
-    private async Task ReportAsync(Exception? problem, int period, CancellationToken cancellationToken)
-    {
+    private void SetStatus(Exception? problem) =>
         _status = problem switch
         {
             null => new CaptureStatus(CaptureState.Running),
             BlockedByStreamException blocked => new CaptureStatus(CaptureState.BlockedByStream, blocked.Stream),
             _ => new CaptureStatus(CaptureState.NotRunning)
         };
-        if (problem is not null)
-        {
-            // Also gives a server that is stopping the time to stop, because it can still answer the checks below.
-            await Task.Delay(TimeBetweenTries, cancellationToken);
-        }
 
+    private async Task LogIfNewAsync(Exception? problem, int period, CancellationToken cancellationToken)
+    {
         var isWorthLogging = problem is not null && !await IsLoggedByCheckAsync(problem, period, cancellationToken);
         if (_latestProblem.IsNew(isWorthLogging ? problem!.Message : null))
         {
