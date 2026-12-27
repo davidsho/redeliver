@@ -85,8 +85,9 @@ public sealed class NatsSignInTests
 
         await ShouldBeRefusedAsync(server, new NatsFiles(), "Authorization Violation");
         await ShouldConnectAsync(server, new NatsFiles(), WithSignIn(server, signIn));
-        // Only the first of several servers has to hold it.
-        await ShouldConnectAsync(server, new NatsFiles(), $"{WithSignIn(server, signIn)},{server.Url}");
+        // Only the first of several servers has to hold it, but the others can repeat it.
+        await ShouldConnectAsync(
+            server, new NatsFiles(), $"{WithSignIn(server, signIn)},{server.Url},{WithSignIn(server, signIn)}");
     }
 
     [Theory]

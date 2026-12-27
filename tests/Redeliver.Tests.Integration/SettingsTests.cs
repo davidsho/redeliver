@@ -156,7 +156,9 @@ public sealed class SettingsTests
     [InlineData("nats://user:12/secret@localhost:4222")]
     [InlineData("nats://user:12#secret@localhost:4222")]
     [InlineData("nats://user:12#secret,more@localhost:4222")]
+    [InlineData("nats://user:pass@secret,word@localhost:4222")]
     [InlineData("nats://localhost:4222,nats://user:secret@localhost:4223")]
+    [InlineData("nats://user:secret@localhost:4222,nats://other:secret@localhost:4223")]
     [InlineData("http://user:secret@localhost:4222")]
     public async Task With_an_address_NATS_cannot_use_the_app_exits_with_an_error_naming_the_setting(string natsUrl)
     {

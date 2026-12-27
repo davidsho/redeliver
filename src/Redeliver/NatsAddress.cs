@@ -15,7 +15,7 @@ public sealed record NatsAddress(string Url, NatsAuthOpts SignIn)
     {
         // As the client splits them. It signs in to all of them with what the first one holds.
         var servers = setting.Split(',');
-        ValidateFirstHoldsSignIn(servers);
+        ValidateHasOneSignIn(servers);
         var url = string.Join(',', servers.Select(RemoveSignIn));
         ValidateHoldsNoSignIn(url);
 
@@ -23,14 +23,15 @@ public sealed record NatsAddress(string Url, NatsAuthOpts SignIn)
     }
 
     /// <summary>
-    /// Otherwise the sign-in would be ignored. A comma in a password looks the same, and what comes before it would be
-    /// logged.
+    /// Any other sign-in than the first server's would be ignored. A comma in a password looks the same, and part of the
+    /// password would be logged.
     /// </summary>
-    private static void ValidateFirstHoldsSignIn(string[] servers)
+    private static void ValidateHasOneSignIn(string[] servers)
     {
-        if (!HoldsSignIn(servers[0]) && servers.Any(HoldsSignIn))
+        var signIn = ParseServer(servers[0]).UserInfo;
+        if (servers.Any(server => HoldsSignIn(server) && ParseServer(server).UserInfo != signIn))
         {
-            throw new UriFormatException("Only a server after the first holds a username, password or token.");
+            throw new UriFormatException("A server holds another username, password or token than the first.");
         }
     }
 
