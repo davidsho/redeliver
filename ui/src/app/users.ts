@@ -1,6 +1,6 @@
 import { TitleCasePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin, Subscription } from 'rxjs';
 import { Requests } from './requests';
 import { ROLES, SignedInUser, User } from './signed-in-user';
 
@@ -18,11 +18,14 @@ const NO_ANSWER =
   imports: [TitleCasePipe],
   styleUrl: './users.css',
   templateUrl: './users.html',
+  // Someone may have changed the users, or turned single sign-on on, while the page was in the background.
+  host: { '(window:focus)': 'refresh()' },
 })
 export class Users {
   private readonly requests = inject(Requests);
   private readonly signedIn = inject(SignedInUser);
   private isSending = false;
+  private loading?: Subscription;
 
   protected readonly roles = ROLES;
   protected readonly isAdmin = this.signedIn.isAdmin;
@@ -38,19 +41,21 @@ export class Users {
   /** The ID of the user whose password is about to be reset. */
   protected readonly resetting = signal<string | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
+  protected readonly loadProblem = signal<string | undefined>(undefined);
   protected readonly notice = signal<string | undefined>(undefined);
 
   constructor() {
     effect(() => {
       if (this.isAdmin()) {
-        untracked(() => {
-          this.load();
-          this.requests
-            .get<{ offersSingleSignOn: boolean }>('/api/setup', this.problem)
-            .subscribe(({ offersSingleSignOn }) => this.isSingleSignOnOn.set(offersSingleSignOn));
-        });
+        untracked(() => this.load());
       }
     });
+  }
+
+  protected refresh(): void {
+    if (this.isAdmin() && !this.isSending) {
+      this.load();
+    }
   }
 
   protected add(
@@ -80,7 +85,7 @@ export class Users {
   /** Whether saving the chosen role would stop someone who can use their password now from doing so. */
   protected wouldLockOut(user: ListedUser): boolean {
     const role = this.chosenRoles()[user.id] ?? user.role;
-    return this.isSingleSignOnOn() === true && user.role === 'admin' && role !== 'admin';
+    return this.addsOnlyAdmins() && !user.isDisabled && user.role === 'admin' && role !== 'admin';
   }
 
   /** Why the user can't sign in although they aren't disabled, if so. */
@@ -122,10 +127,17 @@ export class Users {
     this.send(`/${user.id}/${action}`, {}, `${done} ${user.username}.`);
   }
 
+  /** Loads both together, so that the list is never shown without knowing who can use a password. */
   private load(): void {
-    this.requests
-      .get<ListedUser[]>('/api/users', this.problem)
-      .subscribe((users) => this.users.set(users));
+    this.loading?.unsubscribe();
+    this.loading = forkJoin({
+      setup: this.requests.get<{ offersSingleSignOn: boolean }>('/api/setup', this.loadProblem),
+      users: this.requests.get<ListedUser[]>('/api/users', this.loadProblem),
+    }).subscribe(({ setup, users }) => {
+      this.loadProblem.set(undefined);
+      this.isSingleSignOnOn.set(setup.offersSingleSignOn);
+      this.users.set(users);
+    });
   }
 
   /** Ignores a second click. Disabling the buttons meanwhile would take the focus away from them. */

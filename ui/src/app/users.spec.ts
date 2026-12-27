@@ -17,6 +17,7 @@ const OLIVIA = { ...DAVID, id: 'o', username: 'olivia', role: 'operator' };
 
 describe('Users', () => {
   let page: SignedInPage;
+  let isSingleSignOnOn: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -32,13 +33,13 @@ describe('Users', () => {
     { offersSingleSignOn = false } = {},
   ): Promise<void> {
     page = await SignedInPage.open('/users', (time) => vi.advanceTimersByTimeAsync(time), { role });
-    for (const request of page.http.match('/api/setup')) {
-      request.flush({ needed: false, offersSingleSignOn });
-    }
-    await page.wait();
+    isSingleSignOnOn = offersSingleSignOn;
   }
 
   async function answerUsers(...users: object[]): Promise<void> {
+    page.http
+      .expectOne('/api/setup')
+      .flush({ needed: false, offersSingleSignOn: isSingleSignOnOn });
     page.http.expectOne({ url: '/api/users', method: 'GET' }).flush(users);
     await page.wait();
   }
@@ -185,6 +186,46 @@ describe('Users', () => {
     expect(page.text).not.toContain(warning);
     await chooseRole('victor', 'operator');
     expect(page.text).not.toContain('This signs victor out');
+  });
+
+  it('does not warn about an Admin who is disabled and so has no access to lose', async () => {
+    await open('admin', { offersSingleSignOn: true });
+    await answerUsers(DAVID, { ...OLIVIA, role: 'admin', isDisabled: true });
+
+    await chooseRole('olivia', 'viewer');
+
+    expect(page.has('Save role')).toBe(true);
+    expect(page.text).not.toContain('This signs olivia out');
+  });
+
+  it('learns that single sign-on was turned on when someone comes back to the page', async () => {
+    const admin = { ...OLIVIA, role: 'admin' };
+    await open();
+    await answerUsers(DAVID, admin);
+    await chooseRole('olivia', 'viewer');
+    expect(page.text).not.toContain('This signs olivia out');
+
+    isSingleSignOnOn = true;
+    window.dispatchEvent(new Event('focus'));
+    await answerUsers(DAVID, admin);
+
+    expect(page.text).toContain('This signs olivia out');
+  });
+
+  it('shows no list without knowing whether single sign-on is on, and asks again', async () => {
+    await open('admin', { offersSingleSignOn: true });
+    page.http.expectOne({ url: '/api/users', method: 'GET' }).flush([DAVID]);
+    page.http.expectOne('/api/setup').flush(null, { status: 503, statusText: 'Unavailable' });
+    await page.wait();
+    expect(page.element.querySelector('table')).toBeNull();
+    expect(page.text).toContain("Redeliver didn't answer as expected.");
+
+    window.dispatchEvent(new Event('focus'));
+    await answerUsers(DAVID);
+
+    expect(page.element.querySelector('table')).not.toBeNull();
+    expect(page.text).toContain('You can add only Admins');
+    expect(page.text).not.toContain("Redeliver didn't answer as expected.");
   });
 
   it('does not warn about a role while single sign-on is off', async () => {

@@ -41,7 +41,7 @@
       }
     </p>
   </form>
-  <p class="bad" role="alert">{{ problem() }}</p>
+  <p class="bad" role="alert">{{ problem() ?? loadProblem() }}</p>
   <p role="status">{{ notice() }}</p>
   @if (users(); as list) {
     <div class="scroller">
