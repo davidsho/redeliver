@@ -169,7 +169,11 @@ public sealed class PostgresConnectionTests
         {
             (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State
                 .ShouldBe("notAvailable");
-            dropping.IsCompleted.ShouldBeFalse("connections are no longer dropped");
+            if (dropping.IsCompleted)
+            {
+                // Only an error can have stopped it already. This throws it.
+                await dropping;
+            }
         }
 
         await stop.CancelAsync();
