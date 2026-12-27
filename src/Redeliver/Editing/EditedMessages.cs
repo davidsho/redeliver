@@ -6,7 +6,9 @@ using Redeliver.Streams;
 
 namespace Redeliver.Editing;
 
-/// <summary>Sends what a Publisher writes: a message's copy with their changes, or a new one. An original is never touched.</summary>
+/// <summary>
+/// Sends what a Publisher writes: a message's copy with their changes, or a new one. An original is never touched.
+/// </summary>
 public sealed class EditedMessages(
     UsableDatabase database,
     FailureSettings settings,

@@ -7,8 +7,8 @@ using NATS.Client.Core;
 namespace Redeliver.Failures;
 
 /// <summary>
-/// The headers to send with a replay, an edited copy or a new message. NATS acts on those that start with "Nats-", such as by
-/// dropping a message whose ID it has seen, so they are renamed. All others stay as they were.
+/// The headers to send with a replay, an edited copy or a new message. NATS acts on those that start with "Nats-", such
+/// as by dropping a message whose ID it has seen, so they are renamed. All others stay as they were.
 /// </summary>
 public static class SentHeaders
 {

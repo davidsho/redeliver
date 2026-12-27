@@ -235,6 +235,18 @@ public sealed class EditedCopyTests(AppThatAllowsSending fixture) : IClassFixtur
     }
 
     [Fact]
+    public async Task A_header_whose_value_must_not_be_sent_is_named_even_if_its_name_was_not_changed()
+    {
+        var id = await fixture.AddFailureAsync("named", "edit.named.a", headers: Raw("Other: 1", "Tag: 1"));
+
+        var answer = await Form.SendFromFailureAsync(
+            id, new { subject = "edit.named.a", headers = new object[] { new { original = 1, value = "1\n" } } });
+
+        answer.Status.ShouldBe(HttpStatusCode.BadRequest, answer.Body);
+        answer.Detail.ShouldNotBeNull().ShouldContain("\"Tag\"");
+    }
+
+    [Fact]
     public async Task A_header_that_is_not_in_the_original_is_refused()
     {
         var id = await fixture.AddFailureAsync("unknown", "edit.unknown.a", headers: Raw("Tag: 1"));

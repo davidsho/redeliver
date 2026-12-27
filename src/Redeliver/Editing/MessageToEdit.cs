@@ -6,7 +6,10 @@ using Redeliver.Failures;
 
 namespace Redeliver.Editing;
 
-/// <summary>The message that an edited copy starts from. The headers and body are as NATS stored them.</summary>
+/// <summary>
+/// The message that an edited copy starts from, or an empty one for a new message. The headers and body are as NATS
+/// stored them.
+/// </summary>
 public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
 {
     /// <summary>What a new message starts from.</summary>
@@ -100,7 +103,7 @@ public sealed record EditedMessage(string Subject, IReadOnlyList<HeaderToSend> H
     public NatsHeaders? BuildHeaders() => SentHeaders.Build(Headers);
 }
 
-/// <summary>What the form starts with, and the subjects that the copy may be sent to.</summary>
+/// <summary>What the form starts with, and the subjects that the message may be sent to.</summary>
 public sealed record Draft(
     string Subject, IEnumerable<DraftHeader> Headers, DraftBody Body, IReadOnlyList<string> AllowedSubjects);
 
