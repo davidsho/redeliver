@@ -26,6 +26,8 @@ public sealed record ReportedEntry(
     string? AffectedUsername,
     long? FailureId,
     bool IsFailureKept,
+    long? BulkReplayId,
+    bool IsBulkReplayKept,
     string? OriginalStream,
     long? OriginalSequence,
     string? Subject,

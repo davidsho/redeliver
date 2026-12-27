@@ -1,0 +1,71 @@
+:host {
+  padding: 0 16px 16px;
+}
+
+p {
+  max-width: 80ch;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+p:empty {
+  margin: 0;
+}
+
+form,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+[type='number'] {
+  width: 6rem;
+}
+
+app-receiver-table {
+  display: block;
+  max-width: 80ch;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 16px 0;
+}
+
+.counts div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+dd {
+  margin: 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+dt {
+  color: var(--soft);
+}
+
+.scroller {
+  overflow-x: auto;
+}
+
+.scroller table {
+  min-width: 640px;
+}
+
+time {
+  font-variant-numeric: tabular-nums;
+}

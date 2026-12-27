@@ -124,6 +124,9 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
     public async Task AssertReceivesAsync(string consumer, string body) =>
         Encoding.UTF8.GetString((await _services.NextAsync(Stream, consumer)).Data!).ShouldBe(body);
 
+    public async Task AssertReceivesSubjectAsync(string consumer, string subject) =>
+        (await _services.NextAsync(Stream, consumer)).Subject.ShouldBe(subject);
+
     public async Task AssertStillStoredAsync(string stream) =>
         (await _services.ReadAllAsync(stream)).ShouldContain(message => (long)message.Seq == LastMessage.Sequence);
 

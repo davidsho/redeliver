@@ -63,11 +63,14 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
     /// <summary>A plain message to one of these can change key-value data, or streams themselves.</summary>
     public static void ValidateNotReserved(string subject)
     {
-        if (subject.StartsWith('$') || subject.StartsWith("_INBOX.", StringComparison.Ordinal))
+        if (IsReserved(subject))
         {
             throw NotAllowed($"NATS uses {subject} itself");
         }
     }
+
+    public static bool IsReserved(string subject) =>
+        subject.StartsWith('$') || subject.StartsWith("_INBOX.", StringComparison.Ordinal);
 
     private static void ValidateNotOwn(List<string> streams)
     {
@@ -119,12 +122,15 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
     private static SendProblemException NotStored(string reason) =>
         new(AuditResult.Failed, StatusCodes.Status422UnprocessableEntity, reason);
 
-    private static SendProblemException NotConfirmed() =>
+    private static SendProblemException NotConfirmed(bool isNatsSilent = false) =>
         new(
             AuditResult.Unconfirmed,
             StatusCodes.Status504GatewayTimeout,
             "JetStream didn't confirm the message, so it may or may not have been stored. Look for it in its stream "
-            + "before you send it again.");
+            + "before you send it again.")
+        {
+            IsNatsSilent = isNatsSilent
+        };
 
     private static SendProblemException MaybeSent() =>
         new(
@@ -154,7 +160,10 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
             throw new SendProblemException(
                 AuditResult.Failed,
                 StatusCodes.Status503ServiceUnavailable,
-                "NATS didn't say which stream stores this subject. Nothing was sent. Try again shortly.");
+                "NATS didn't say which stream stores this subject. Nothing was sent. Try again shortly.")
+            {
+                IsNatsSilent = true
+            };
         }
     }
 
@@ -179,7 +188,7 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
         catch (Exception problem) when (JetStreamErrors.IsFromNats(problem))
         {
             LogProblem(problem);
-            throw NotConfirmed();
+            throw NotConfirmed(isNatsSilent: true);
         }
     }
 

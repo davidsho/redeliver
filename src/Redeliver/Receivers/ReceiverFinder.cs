@@ -13,17 +13,30 @@ public sealed partial class ReceiverFinder(CompleteLists lists, ILogger<Receiver
     /// <summary>For all the requests together. The page waits longer.</summary>
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
 
-    public async Task<IReadOnlyList<Receiver>> FindAsync(string subject, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Receiver>> FindAsync(string subject, CancellationToken cancellationToken) =>
+        (await FindForAllAsync([subject], cancellationToken)).Receivers;
+
+    /// <summary>
+    /// Returns everyone who would receive a message sent to any of these subjects. Asks NATS once for the streams and
+    /// once for the consumers of each, however many subjects there are.
+    /// </summary>
+    public async Task<FoundReceivers> FindForAllAsync(
+        IReadOnlyCollection<string> subjects, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeToAnswer);
         try
         {
-            var copies = StoredCopies.Find(await lists.ListStreamsAsync(timeout.Token), subject);
-            // A stream can store the message more than once, under different subjects.
-            return await Task.WhenAll(copies
+            var streams = await lists.ListStreamsAsync(timeout.Token);
+            var copies = subjects.ToDictionary(subject => subject, subject => StoredCopies.Find(streams, subject));
+            // A stream can store a message more than once, under different subjects.
+            var receivers = await Task.WhenAll(copies.Values
+                .SelectMany(found => found)
+                .Distinct()
                 .GroupBy(copy => copy.Stream, copy => copy.Subject)
                 .Select(stream => FindConsumersAsync(stream.Key, [.. stream], timeout.Token)));
+            return new FoundReceivers(
+                receivers, [.. copies.Where(found => found.Value.Count == 0).Select(found => found.Key)]);
         }
         catch (IncompleteListException problem)
         {
@@ -68,6 +81,9 @@ public sealed partial class ReceiverFinder(CompleteLists lists, ILogger<Receiver
     [LoggerMessage(LogLevel.Warning, "Redeliver couldn't ask NATS who would receive a message")]
     private partial void LogProblem(Exception problem);
 }
+
+/// <summary>Who would receive a message, and those of the subjects that no stream stores.</summary>
+public sealed record FoundReceivers(IReadOnlyList<Receiver> Receivers, IReadOnlyList<string> UnstoredSubjects);
 
 /// <summary>A stream that would store the message, and those of its consumers that would receive it.</summary>
 public sealed record Receiver(string Stream, IReadOnlyList<string> Consumers);

@@ -19,6 +19,7 @@ public sealed class LongestFirst : ITestCollectionOrderer
     [
         nameof(CallerLimitTests), nameof(MirrorFullTests), nameof(CopyRemovalTimeTests), nameof(FailureStreamTests),
         nameof(MirrorRestartTests), nameof(PostgresConnectionTests), nameof(AccountStorageTests),
+        nameof(BulkReplayErrorTests), nameof(BulkReplayTests),
         nameof(MirrorHoldTests), nameof(CopyLimitTests), nameof(MirrorGapTests), nameof(UserTests),
         nameof(CopyRemovalTests), nameof(HealthTests), nameof(MetricsOutageTests), nameof(LogTests),
         nameof(PasswordChangeTests),

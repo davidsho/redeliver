@@ -36,6 +36,38 @@ public sealed class BrowserPageTests(ListeningAppWithAdmin fixture) : IClassFixt
     }
 
     [Fact]
+    public async Task An_Operator_replays_all_that_match_on_a_phone()
+    {
+        await using var services = new Services(fixture.App.Nats);
+        await services.CreateStreamAsync("PHONED");
+        await services.AddConsumerAsync("PHONED", $"consumer-{new string('a', 60)}");
+        await fixture.AddFailureAsync("PHONED", "PHONED.a");
+        await fixture.AddFailureAsync("PHONED", "PHONED.b");
+        await fixture.AddFailureAsync("PHONED", "$KV.phoned.c");
+        await fixture.AddUserAsync("olivia", "Operator");
+
+        await RealBrowser.RunAsync(
+            fixture.Address,
+            async browser =>
+            {
+                await browser.OpenSignedOutAsync("/failures?stream=PHONED");
+                await browser.SignInAsync("olivia");
+                await browser.Page.GetByRole(AriaRole.Link, new() { Name = "Replay all" }).ClickAsync();
+                await Expect(browser.Page.GetByText("1 of those to be sent will fail")).ToBeVisibleAsync();
+                await AssertFitsAsync(browser);
+
+                await browser.Button("Replay 3 now").ClickAsync();
+                await Expect(browser.Page.GetByText("Finished")).ToBeVisibleAsync();
+                await Expect(browser.Page.Locator("dt:text-is('Sent') + dd")).ToHaveTextAsync("2");
+                await Expect(browser.Page.Locator("dt:text-is('Failed') + dd")).ToHaveTextAsync("1");
+                (await browser.Page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"))
+                    .ShouldBeTrue("the page scrolls sideways");
+            },
+            width: 375,
+            height: 667);
+    }
+
+    [Fact]
     public async Task A_link_to_a_failure_still_opens_it_after_signing_in()
     {
         var id = await fixture.AddFailureAsync("LINKED", "LINKED.this");

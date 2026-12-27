@@ -73,6 +73,9 @@
     @if (canClear()) {
       <a class="button" [routerLink]="unfiltered()" (click)="subject.forget()">Clear filters</a>
     }
+    @if (toReplay(); as filter) {
+      <a class="button" routerLink="/bulk-replays/new" [queryParams]="filter">Replay all…</a>
+    }
   </div>
   @if (loaded.problem(); as problem) {
     <div class="note" role="status">

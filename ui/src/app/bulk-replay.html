@@ -1,0 +1,102 @@
+<h2>Bulk replay {{ id() }}</h2>
+@if (problem()) {
+  <div role="status">
+    <p class="bad">{{ job() ? "This page isn't up to date" : "This can't be shown" }}</p>
+    <p>{{ problem() }}</p>
+  </div>
+}
+@if (job(); as job) {
+  <p role="status">
+    @if (job.state === 'cancelled' && job.problem) {
+      <strong>{{ states[job.state] }}.</strong> It was interrupted before that: {{ job.problem }}
+    } @else {
+      <strong [class.bad]="job.state === 'interrupted'"
+        >{{ states[job.state] }}{{ job.problem ? ':' : '' }}</strong
+      >
+      {{ job.problem }}
+    }
+  </p>
+  @if (job.state === 'interrupted' && job.remaining > 0) {
+    <p>
+      It doesn't carry on by itself. The remaining failures are still open, so you can start another
+      bulk replay for them. That one also tries those that failed here again, and says first how
+      many may already have been stored.
+    </p>
+  }
+  <dl class="counts">
+    <div>
+      <dt>Sent</dt>
+      <dd>{{ job.sent.toLocaleString() }}</dd>
+    </div>
+    <div>
+      <dt>Failed</dt>
+      <dd>{{ job.failed.toLocaleString() }}</dd>
+    </div>
+    <div>
+      <dt>Skipped</dt>
+      <dd>{{ job.skipped.toLocaleString() }}</dd>
+    </div>
+    <div>
+      <dt>Remaining</dt>
+      <dd>{{ job.remaining.toLocaleString() }}</dd>
+    </div>
+  </dl>
+  <p>{{ choice() }}, {{ job.total.toLocaleString() }} in all, at most {{ job.rate }} a second.</p>
+  <p class="quiet">
+    Started by {{ job.username }} on
+    <time [attr.datetime]="job.startedAt">{{ job.startedAt | date: timeFormat }}</time>.
+    @if (job.endedAt) {
+      Ended on <time [attr.datetime]="job.endedAt">{{ job.endedAt | date: timeFormat }}</time>.
+    }
+  </p>
+  <p class="bad" role="alert">{{ cancelProblem() }}</p>
+  @if (canCancel()) {
+    <button type="button" [disabled]="isCancelling()" (click)="cancel()">
+      {{ isCancelling() ? 'Cancelling…' : 'Cancel this bulk replay' }}
+    </button>
+  }
+  @if (job.items.length > 0) {
+    <h3>Needs a look</h3>
+    <div class="scroller">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Failure</th>
+            <th scope="col">Subject</th>
+            <th scope="col">Result</th>
+            <th scope="col">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of job.items; track item.position) {
+            <tr>
+              <td>
+                @if (item.isFailureKept) {
+                  <a [routerLink]="['/failures', item.failureId]">Failure {{ item.failureId }}</a>
+                } @else {
+                  Failure {{ item.failureId }} (deleted)
+                }
+              </td>
+              <td>{{ item.subject }}</td>
+              <td [class.bad]="item.outcome === 'failed'">{{ outcomes[item.outcome] }}</td>
+              <td>{{ item.detail }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <div class="line">
+    @if (after()) {
+      <a class="button" [routerLink]="[]">First</a>
+    }
+    @if (job.hasMore) {
+      <a class="button" [routerLink]="[]" [queryParams]="{ after: job.items.at(-1)!.position }"
+        >Next</a
+      >
+    }
+  </div>
+} @else if (!problem()) {
+  <p class="quiet">Loading…</p>
+}
+<p><a routerLink="/bulk-replays">All bulk replays</a></p>

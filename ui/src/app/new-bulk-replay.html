@@ -1,0 +1,79 @@
+<h2>Replay all</h2>
+@if (!canReplay()) {
+  <p>Only an Operator, a Publisher or an Admin can replay failures.</p>
+} @else {
+  <p>{{ choice() }}</p>
+  <p class="bad" role="alert">{{ startProblem() }}</p>
+  @if (preview(); as preview) {
+    <div role="status">
+      @if (preview.count > 0) {
+        <p>
+          <strong>{{ preview.count.toLocaleString() }}</strong> will be sent, oldest first.
+        </p>
+      } @else {
+        <p>There is nothing to send.</p>
+      }
+      @if (preview.unavailable > 0) {
+        <p>
+          <strong>{{ preview.unavailable.toLocaleString() }}</strong> can't be sent, because the
+          message is no longer available.
+        </p>
+      }
+      @if (preview.willFail > 0) {
+        <p>
+          <strong>{{ preview.willFail.toLocaleString() }}</strong> of those to be sent will fail,
+          because no stream stores their subject, or NATS uses it itself.
+        </p>
+      }
+      @if (preview.maybeStored > 0) {
+        <p>
+          <strong>{{ preview.maybeStored.toLocaleString() }}</strong> of those to be sent may
+          already have been stored by an earlier attempt. Sending them again can store them twice.
+        </p>
+      }
+    </div>
+    @if (preview.count > 0) {
+      @if (preview.receivers.length > 0) {
+        <h3>Who would receive any of them</h3>
+        <app-receiver-table [receivers]="preview.receivers" />
+        <p>
+          Each message goes to every consumer listed that takes its subject, not only to the one
+          that failed.
+        </p>
+      }
+      <form (submit)="start($event, preview)">
+        <label for="rate">Messages a second, at most</label>
+        <input
+          #rateField
+          id="rate"
+          type="number"
+          min="1"
+          [max]="highestRate"
+          step="1"
+          required
+          [value]="rate()"
+          (change)="rate.set(rateField.valueAsNumber)"
+          aria-describedby="rate-hint"
+        />
+        <button class="main" [disabled]="isStarting() || preview.receivers.length === 0">
+          {{ isStarting() ? 'Starting…' : 'Replay ' + preview.count.toLocaleString() + ' now' }}
+        </button>
+        <p id="rate-hint" class="quiet">
+          From 1 to {{ highestRate }}. It carries on when you close the page, and any Operator can
+          cancel it. Failures that arrive after you opened this page aren't sent.
+        </p>
+      </form>
+    }
+  } @else if (previewProblem()) {
+    <div role="status">
+      <p class="bad">Redeliver can't show what would be sent</p>
+      <p>{{ previewProblem() }}</p>
+    </div>
+  } @else {
+    <p class="quiet">Loading…</p>
+  }
+  <div class="line">
+    <button type="button" (click)="checkAgain()">Check again</button>
+    <a class="button" routerLink="/failures" [queryParams]="filter()">Back to the failures</a>
+  </div>
+}
