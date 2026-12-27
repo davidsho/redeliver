@@ -31,7 +31,7 @@
     <p>The message has no headers.</p>
   }
 } @else if (tab() === 'receivers') {
-  <app-receivers [failureId]="failureId()!" />
+  <app-receivers [url]="'/api/failures/' + failureId() + '/receivers'" />
 } @else {
   @let body = content().body;
   @if (body.size === 0) {

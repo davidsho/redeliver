@@ -20,7 +20,7 @@ public sealed class ReplayErrorTests : IAsyncLifetime
     /// <summary>How long the page waits for this answer.</summary>
     private static readonly TimeSpan TimeThePageWaits = TimeSpan.FromSeconds(20);
 
-    private readonly AppWithAdmin _servers = new();
+    private readonly AppThatAllowsSending _servers = new();
 
     private Browser _browser = null!;
 
@@ -126,10 +126,15 @@ public sealed class ReplayErrorTests : IAsyncLifetime
         var id = await _servers.AddFailureAsync("REDELIVER_FAILURES", "own.a");
 
         var answer = await List.ReplayAsync(id);
+        var copy = await new EditForm(_browser).SendFromFailureAsync(
+            id, new { subject = "own.b", headers = Array.Empty<object>() }, version: 1);
 
         answer.Status.ShouldBe(HttpStatusCode.Forbidden);
+        copy.Status.ShouldBe(HttpStatusCode.Forbidden);
+        copy.Detail.ShouldNotBeNull().ShouldContain("REDELIVER_FAILURES");
         (await services.ReadAllAsync("REDELIVER_FAILURES")).ShouldBeEmpty();
-        (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("Replay admin Refused");
+        (await _servers.Postgres.ReadAuditAsync())[^2..]
+            .ShouldBe(["Replay admin Refused", "SendEditedCopy admin Refused"]);
     }
 
     /// <summary>Says that this stream stores the subject. The client asks for more until a page is empty.</summary>

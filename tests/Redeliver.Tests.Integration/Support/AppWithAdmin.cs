@@ -20,10 +20,13 @@ public class AppWithAdmin : IAsyncLifetime
 
     public PostgresDatabase Postgres { get; private set; } = null!;
 
+    /// <summary>What ALLOWED_SUBJECTS is set to.</summary>
+    protected virtual string AllowedSubjects => "";
+
     public async ValueTask InitializeAsync()
     {
         Postgres = await PostgresDatabase.CreateAsync();
-        App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString);
+        App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString, allowedSubjects: AllowedSubjects);
         Prepare(App);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status

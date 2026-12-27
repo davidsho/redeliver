@@ -104,6 +104,12 @@ namespace Redeliver.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("OriginalSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OriginalStream")
+                        .HasColumnType("text");
+
                     b.Property<string>("Result")
                         .IsRequired()
                         .HasColumnType("text");

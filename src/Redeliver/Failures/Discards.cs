@@ -5,7 +5,7 @@ using Redeliver.Accounts;
 namespace Redeliver.Failures;
 
 /// <summary>Discards failures that don't need fixing, and reopens them. Neither touches the original message.</summary>
-public sealed class Discards(UsableDatabase database, FailureSettings settings, Replays replays)
+public sealed class Discards(UsableDatabase database, FailureSettings settings, RecordedSends sends)
 {
     private const int LongestReason = 500;
 
@@ -33,9 +33,9 @@ public sealed class Discards(UsableDatabase database, FailureSettings settings, 
     {
         // Only to refuse a failure that doesn't exist or is past its time.
         await KeptFailures.FindAsync(id, database, settings, cancellationToken);
-        // Whoever opened the failure while it is being sent saw its new version, but the replay's result would still
+        // Whoever opened the failure while it is being sent saw its new version, but the result of sending it would still
         // overwrite this change. Someone with an older version is refused below.
-        if (replays.IsSending(id))
+        if (sends.IsSending(id))
         {
             throw ChangedMeanwhile();
         }

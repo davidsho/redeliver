@@ -54,6 +54,17 @@ public sealed record MessageBody(long Size, BodyFormat Format, string Text, bool
         return new MessageBody(body.Length, format, text ?? FormatHex(shown), isCut);
     }
 
+    /// <summary>
+    /// Returns the whole body as it is, or null if it can't be edited as text: if the page shows it as binary, or doesn't
+    /// show all of it.
+    /// </summary>
+    public static string? ReadEditable(byte[] body)
+    {
+        var isShownWhole = body.Length <= MostBytesShown;
+        var text = isShownWhole ? ReadUtf8(body, isCut: false) : null;
+        return text is not null && (IsReadable(text) || FormatJson(body) is not null) ? text : null;
+    }
+
     /// <summary>Returns null if it isn't JSON. Done here because a browser would round large numbers.</summary>
     private static string? FormatJson(ReadOnlyMemory<byte> body)
     {
@@ -77,14 +88,20 @@ public sealed record MessageBody(long Size, BodyFormat Format, string Text, bool
     /// </summary>
     private static string? ReadText(ReadOnlySpan<byte> body, bool isCut)
     {
+        var text = ReadUtf8(body, isCut);
+        return text is not null && IsReadable(text) ? text : null;
+    }
+
+    private static string? ReadUtf8(ReadOnlySpan<byte> body, bool isCut)
+    {
         var characters = new char[body.Length];
         var result = Utf8.ToUtf16(
             body, characters, out _, out var count, replaceInvalidSequences: false, isFinalBlock: !isCut);
-        var text = new string(characters, 0, count);
-        var isText = result != OperationStatus.InvalidData
-            && !text.Any(character => char.IsControl(character) && character is not ('\t' or '\r' or '\n'));
-        return isText ? text : null;
+        return result == OperationStatus.InvalidData ? null : new string(characters, 0, count);
     }
+
+    private static bool IsReadable(string text) =>
+        !text.Any(character => char.IsControl(character) && character is not ('\t' or '\r' or '\n'));
 
     private static string FormatHex(ReadOnlyMemory<byte> body) =>
         string.Join('\n', body.ToArray().Chunk(HexBytesPerLine)

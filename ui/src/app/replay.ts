@@ -1,5 +1,4 @@
 import {
-  afterNextRender,
   Component,
   DestroyRef,
   ElementRef,
@@ -11,20 +10,11 @@ import {
 } from '@angular/core';
 import { finalize } from 'rxjs';
 import { Failure } from './failure';
+import { keepFocus } from './keep-focus';
 import { OpenedFailure } from './opened-failure';
 import { Receivers } from './receivers';
 import { Requests } from './requests';
-
-/** Where JetStream stored the message. */
-interface Stored {
-  stream: string;
-  sequence: number;
-  /** False if Redeliver couldn't save that it was replayed. */
-  isRecorded: boolean;
-}
-
-/** Longer than the server takes to say that JetStream didn't confirm the message. */
-const MILLISECONDS_TO_ANSWER = 20000;
+import { MILLISECONDS_TO_SEND, SendResult, Stored } from './send-result';
 
 const NO_ANSWER =
   "Redeliver didn't say what happened, so the message may or may not have been stored. Look for " +
@@ -33,7 +23,7 @@ const NO_ANSWER =
 /** Sends the open failure's message again, after showing who would receive it. */
 @Component({
   selector: 'app-replay',
-  imports: [Receivers],
+  imports: [Receivers, SendResult],
   styleUrl: './replay.css',
   templateUrl: './replay.html',
 })
@@ -69,7 +59,7 @@ export class Replay {
     this.isSending.set(true);
     this.requests
       .post<Stored>(`/api/failures/${id}/replay`, { version }, this.problem, {
-        timeout: MILLISECONDS_TO_ANSWER,
+        timeout: MILLISECONDS_TO_SEND,
         noAnswer: NO_ANSWER,
       })
       .pipe(
@@ -86,15 +76,7 @@ export class Replay {
       .subscribe((stored) => this.stored.set(stored));
   }
 
-  /** The button that had the focus is gone, so moves it to what took its place, unless the user went elsewhere. */
   private keepFocus(): void {
-    afterNextRender(
-      () => {
-        if (document.activeElement === document.body) {
-          (this.heading() ?? this.start())?.nativeElement.focus();
-        }
-      },
-      { injector: this.injector },
-    );
+    keepFocus(() => this.heading() ?? this.start(), this.injector);
   }
 }

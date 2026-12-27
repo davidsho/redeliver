@@ -1,10 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { App } from './app';
 import { simulateLayout } from '../testing/signed-in-page';
-import { routes } from './app.routes';
+import { provideAppRouter } from './app.routes';
 
 const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 
@@ -17,7 +17,7 @@ describe('App', () => {
     simulateLayout();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideAppRouter()],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(App);

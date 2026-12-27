@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AccountPanel } from './account';
 import { SignedInUser } from './signed-in-user';
+import { UnsentCopy } from './unsent-copy';
 
 const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 const DAVID = { username: 'david', role: 'admin' };
@@ -25,6 +26,7 @@ describe('AccountPanel', () => {
   afterEach(() => {
     fixture.destroy();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   function page(): HTMLElement {
@@ -102,6 +104,21 @@ describe('AccountPanel', () => {
     submit({ username: 'david', password: 'correct horse battery' });
     http.expectOne({ url: '/api/session', method: 'POST' }).flush(DAVID);
     expect(fixture.componentInstance.user()).toEqual(DAVID);
+  });
+
+  it('asks before signing out loses an edited copy', () => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    http.expectOne('/api/session').flush(DAVID);
+    TestBed.inject(UnsentCopy).state.set('changed');
+
+    fixture.componentInstance.signOut(new Event('submit'));
+    http.expectNone('/api/session');
+    expect(fixture.componentInstance.user()).toEqual(DAVID);
+
+    confirm.mockReturnValue(true);
+    fixture.componentInstance.signOut(new Event('submit'));
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+    expect(fixture.componentInstance.user()).toBeUndefined();
   });
 
   it('makes a user change a temporary password before showing anything else', () => {
