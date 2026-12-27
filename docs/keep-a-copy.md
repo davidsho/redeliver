@@ -99,4 +99,4 @@ You need .NET 10 and Docker. The tests also run in CI on both versions, so if a 
 NATS_VERSION=2.14 dotnet test --project tests/Redeliver.Tests.Integration --filter-class "*.MirrorCopyTests" "*.MirrorRestartTests" "*.MirrorGapTests" "*.MirrorHoldTests" "*.MirrorFullTests" "*.MirrorConsumerTests" "*.MirrorLossTests" --output Detailed --show-live-output on
 ```
 
-`NATS_VERSION` can also be `2.15`. The seven files are in [tests/Redeliver.Tests.Integration](../tests/Redeliver.Tests.Integration). The test with 10 messages a second and the `kill -9` trial without a mirror were done once by hand on each version, and aren't among them.
+`NATS_VERSION` can also be `2.15`. The seven files are in [tests/Redeliver.Tests.Integration](../tests/Redeliver.Tests.Integration). The test with 10 messages a second and the `kill -9` trial without a mirror were done once by hand on each version, and aren't among them. The test of a small full stream now leaves room for only one message, instead of 200 messages or 10,000 bytes, so that a slow machine can't make it fail.
