@@ -172,7 +172,7 @@ Use what your NATS server asks for: a username and password or a token in `NATS_
 | A token | `nats://t0ken@nats.example.com:4222` |
 
 - **Encode special characters** in a username, password or token, or Redeliver can't tell where it ends: `%40` for `@`, `%3A` for `:`, `%2F` for `/`, `%23` for `#`, `%3F` for `?`, `%2C` for `,` and `%25` for `%`. Neither the log nor the page ever shows what you put there.
-- **If you name several servers**, separated by commas, put the username and password or the token in the first. Redeliver uses them for all.
+- **If you name several servers**, separated by commas, put the username and password or the token in the first. Redeliver uses them for all, and doesn't start if only a later one has them.
 - **To send a password or token only over an encrypted connection**, start the address with `tls://`. With `nats://`, the connection is encrypted only if the server offers it.
 - **With `NATS_CA_FILE`, or a client certificate, the connection is always encrypted**, and Redeliver refuses a server that doesn't support that. With `NATS_CA_FILE`, it trusts only certificates signed by that authority, for the name in `NATS_URL`.
 - **Certificates and their keys must be in PEM format**, and the key can't have a password.

@@ -87,13 +87,14 @@ public sealed class SettingsTests
     }
 
     [Theory]
-    [InlineData("NATS_NKEY_FILE")]
-    [InlineData("NATS_CA_FILE")]
-    [InlineData("NATS_CERT_FILE", "NATS_KEY_FILE")]
+    [InlineData("", "NATS_NKEY_FILE")]
+    [InlineData("SUsecret", "NATS_NKEY_FILE")]
+    [InlineData("secret", "NATS_CA_FILE")]
+    [InlineData("secret", "NATS_CERT_FILE", "NATS_KEY_FILE")]
     public async Task With_a_file_to_sign_in_that_holds_something_else_the_app_exits_with_an_error_naming_the_setting(
-        params string[] settings)
+        string text, params string[] settings)
     {
-        using var file = new TemporaryFile("SUsecret");
+        using var file = new TemporaryFile(text);
 
         var (exitCode, error) = await RunAppAsync(
             "nats://localhost:4222", credentialsFile: "",
@@ -103,6 +104,21 @@ public sealed class SettingsTests
         error.ShouldStartWith("Redeliver ");
         settings.ShouldAllBe(setting => error.Contains(setting));
         error.ShouldNotContain("secret");
+    }
+
+    [Fact]
+    public async Task With_the_key_of_another_certificate_the_app_exits_with_an_error_naming_both_settings()
+    {
+        using var certificates = new Certificates();
+        using var certificateFile = new TemporaryFile(certificates.IssueForClient("CN=redeliver").Certificate);
+        using var keyFile = new TemporaryFile(certificates.IssueForClient("CN=redeliver").Key);
+
+        var (exitCode, error) = await RunAppAsync(
+            "nats://localhost:4222", credentialsFile: "",
+            others: [("NATS_CERT_FILE", certificateFile.Path), ("NATS_KEY_FILE", keyFile.Path)]);
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("NATS_CERT_FILE and NATS_KEY_FILE");
     }
 
     [Theory]
@@ -138,6 +154,8 @@ public sealed class SettingsTests
     [InlineData("nats://user:secret@localhost:notaport")]
     [InlineData("nats://user:12/secret@localhost:4222")]
     [InlineData("nats://user:12#secret@localhost:4222")]
+    [InlineData("nats://user:12#secret,more@localhost:4222")]
+    [InlineData("nats://localhost:4222,nats://user:secret@localhost:4223")]
     [InlineData("http://user:secret@localhost:4222")]
     public async Task With_an_address_NATS_cannot_use_the_app_exits_with_an_error_naming_the_setting(string natsUrl)
     {

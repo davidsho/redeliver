@@ -44,6 +44,7 @@ public sealed record NatsSettings(
     /// <summary>Creates the connection, which first contacts NATS when it is used.</summary>
     public NatsConnection CreateConnection(NatsClientLog log)
     {
+        var nkey = NKeyFile is null ? NatsAuthOpts.Default : ReadNKey(NKeyFile);
         try
         {
             var address = NatsAddress.Parse(Url);
@@ -51,7 +52,12 @@ public sealed record NatsSettings(
             {
                 Name = "Redeliver",
                 Url = address.Url,
-                AuthOpts = AddKeys(address.SignIn),
+                AuthOpts = address.SignIn with
+                {
+                    CredsFile = CredentialsFile,
+                    NKey = nkey.NKey,
+                    Seed = nkey.Seed
+                },
                 TlsOpts = NatsTlsOpts.Default with
                 {
                     CaFile = AuthorityFile,
@@ -77,23 +83,26 @@ public sealed record NatsSettings(
     private static string? ReadPath(IConfiguration configuration, string setting) =>
         configuration[setting] is { } path && !string.IsNullOrWhiteSpace(path) ? path : null;
 
-    private NatsAuthOpts AddKeys(NatsAuthOpts signIn)
-    {
-        var withCredentials = signIn with { CredsFile = CredentialsFile };
-        return NKeyFile is null ? withCredentials : AddNKey(withCredentials, NKeyFile);
-    }
-
     /// <summary>Not with the client's own NKeyFile, which refuses a file that holds only a seed.</summary>
-    private static NatsAuthOpts AddNKey(NatsAuthOpts signIn, string file)
+    private static NatsAuthOpts ReadNKey(string file)
     {
-        var seed = FindSeed(file)!;
-        using var key = KeyPair.FromSeed(seed);
-        return signIn with { NKey = key.GetPublicKey(), Seed = seed };
+        ValidateCanRead(NKeyFileSetting, file);
+        try
+        {
+            var seed = File.ReadLines(file).Select(line => line.Trim())
+                .FirstOrDefault(line => line.StartsWith(UserSeedPrefix, StringComparison.Ordinal))
+                ?? throw new FormatException("The file holds no user seed.");
+            using var key = KeyPair.FromSeed(seed);
+            return NatsAuthOpts.Default with { NKey = key.GetPublicKey(), Seed = seed };
+        }
+        catch (Exception problem) when (problem is NKeysException or FormatException or ArgumentException)
+        {
+            // Without saying what it holds, because that may be a seed with a mistake in it.
+            throw new InvalidSettingException(
+                $"{NKeyFileSetting} is set to a file without a valid user seed, which is a line that starts with "
+                + $"{UserSeedPrefix}.");
+        }
     }
-
-    private static string? FindSeed(string file) =>
-        File.ReadLines(file).Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith(UserSeedPrefix, StringComparison.Ordinal));
 
     private void Validate()
     {
@@ -112,11 +121,9 @@ public sealed record NatsSettings(
         ValidateHasPartner(CertificateFileSetting, CertificateFile, KeyFileSetting, KeyFile);
         ValidateHasPartner(KeyFileSetting, KeyFile, CertificateFileSetting, CertificateFile);
         ValidateCanRead(CredentialsFileSetting, CredentialsFile);
-        ValidateCanRead(NKeyFileSetting, NKeyFile);
         ValidateCanRead(AuthorityFileSetting, AuthorityFile);
         ValidateCanRead(CertificateFileSetting, CertificateFile);
         ValidateCanRead(KeyFileSetting, KeyFile);
-        ValidateNKey();
         ValidateAuthority();
         ValidateCertificate();
     }
@@ -143,36 +150,6 @@ public sealed record NatsSettings(
         {
             throw new InvalidSettingException($"{setting} is set to a file Redeliver can't read. {problem.Message}");
         }
-    }
-
-    private void ValidateNKey()
-    {
-        if (NKeyFile is not null && !HoldsSeed(NKeyFile))
-        {
-            // Without saying what it holds, because that may be a seed with a mistake in it.
-            throw new InvalidSettingException(
-                $"{NKeyFileSetting} is set to a file without a valid user seed, which is a line that starts with "
-                + $"{UserSeedPrefix}.");
-        }
-    }
-
-    private static bool HoldsSeed(string file)
-    {
-        var isValid = false;
-        try
-        {
-            if (FindSeed(file) is { } seed)
-            {
-                KeyPair.FromSeed(seed).Dispose();
-                isValid = true;
-            }
-        }
-        catch (Exception problem) when (problem is NKeysException or FormatException or ArgumentException)
-        {
-            isValid = false;
-        }
-
-        return isValid;
     }
 
     private void ValidateAuthority()
@@ -208,7 +185,8 @@ public sealed record NatsSettings(
                 X509Certificate2.CreateFromPemFile(CertificateFile, KeyFile).Dispose();
             }
         }
-        catch (CryptographicException)
+        // An ArgumentException if both are valid but don't belong together.
+        catch (Exception problem) when (problem is CryptographicException or ArgumentException)
         {
             throw new InvalidSettingException(
                 $"{CertificateFileSetting} and {KeyFileSetting} are not a certificate and its own key, both in PEM "

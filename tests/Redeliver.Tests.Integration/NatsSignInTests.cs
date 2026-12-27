@@ -41,7 +41,7 @@ public sealed class NatsSignInTests
               """);
         using var seedFile = new TemporaryFile($"{key.GetSeed()}\n");
 
-        await ShouldBeRefusedAsync(server, new NatsFiles());
+        await ShouldBeRefusedAsync(server, new NatsFiles(), "Authorization Violation");
         await ShouldConnectAsync(server, new NatsFiles(NKey: seedFile.Path));
     }
 
@@ -83,7 +83,7 @@ public sealed class NatsSignInTests
     {
         await using var server = await NatsServer.StartNewWithConfigAsync(config);
 
-        await ShouldBeRefusedAsync(server, new NatsFiles());
+        await ShouldBeRefusedAsync(server, new NatsFiles(), "Authorization Violation");
         await ShouldConnectAsync(server, new NatsFiles(), WithSignIn(server, signIn));
         // Only the first of several servers has to hold it.
         await ShouldConnectAsync(server, new NatsFiles(), $"{WithSignIn(server, signIn)},{server.Url}");
@@ -127,8 +127,8 @@ public sealed class NatsSignInTests
         await app.StopAsync();
     }
 
-    /// <summary>Checks that the log says why too, once, if a reason is given.</summary>
-    private static async Task ShouldBeRefusedAsync(NatsServer server, NatsFiles files, string? reason = null)
+    /// <summary>Checks that the log says why too, once.</summary>
+    private static async Task ShouldBeRefusedAsync(NatsServer server, NatsFiles files, string reason)
     {
         var app = new RedeliverApp(server, natsFiles: files);
 
@@ -140,7 +140,7 @@ public sealed class NatsSignInTests
             .Where(entry => entry.Level >= LogLevel.Warning && entry.Category != "Redeliver.DatabaseCheck")
             .ShouldHaveSingleItem();
         problem.Category.ShouldBe("Redeliver.ConnectionCheck");
-        problem.Exception!.ToString().ShouldContain(reason ?? "");
+        problem.Exception!.ToString().ShouldContain(reason, Case.Insensitive);
 
         await app.StopAsync();
     }

@@ -15,11 +15,26 @@ public sealed record NatsAddress(string Url, NatsAuthOpts SignIn)
     {
         // As the client splits them. It signs in to all of them with what the first one holds.
         var servers = setting.Split(',');
+        ValidateFirstHoldsSignIn(servers);
         var url = string.Join(',', servers.Select(RemoveSignIn));
         ValidateHoldsNoSignIn(url);
 
         return new NatsAddress(url, ReadSignIn(ParseServer(servers[0])));
     }
+
+    /// <summary>
+    /// Otherwise the sign-in would be ignored. A comma in a password looks the same, and what comes before it would be
+    /// logged.
+    /// </summary>
+    private static void ValidateFirstHoldsSignIn(string[] servers)
+    {
+        if (!HoldsSignIn(servers[0]) && servers.Any(HoldsSignIn))
+        {
+            throw new UriFormatException("Only a server after the first holds a username, password or token.");
+        }
+    }
+
+    private static bool HoldsSignIn(string server) => ParseServer(server).UserInfo.Length > 0;
 
     /// <summary>
     /// A password with a character such as / ends the address early, and the rest would be taken for a path and logged.
@@ -32,13 +47,10 @@ public sealed record NatsAddress(string Url, NatsAuthOpts SignIn)
         }
     }
 
-    private static string RemoveSignIn(string server)
-    {
-        var uri = ParseServer(server);
-        return uri.UserInfo.Length == 0
-            ? server
-            : new UriBuilder(uri) { UserName = "", Password = "" }.Uri.AbsoluteUri;
-    }
+    private static string RemoveSignIn(string server) =>
+        HoldsSignIn(server)
+            ? new UriBuilder(ParseServer(server)) { UserName = "", Password = "" }.Uri.AbsoluteUri
+            : server;
 
     private static NatsAuthOpts ReadSignIn(Uri server)
     {
