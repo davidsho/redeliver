@@ -11,6 +11,7 @@ import {
   retry,
   Subject,
   switchMap,
+  tap,
   throwError,
 } from 'rxjs';
 import { ChangePassword } from './change-password';
@@ -43,7 +44,7 @@ const OPTIONS = { timeout: MILLISECONDS_TO_ANSWER };
 })
 export class AccountPanel {
   private readonly http = inject(HttpClient);
-  private readonly unsentMessage = inject(UnsentMessage);
+  protected readonly unsentMessage = inject(UnsentMessage);
   private readonly reloads = new Subject<void>();
 
   /** Undefined until Redeliver has said who is signed in. */
@@ -99,6 +100,7 @@ export class AccountPanel {
         catchError((error: HttpErrorResponse) =>
           error.status === 401 ? of(null) : throwError(() => error),
         ),
+        tap(() => this.unsentMessage.discard()),
         map((): Account => ({ state: 'signIn' })),
       ),
     );

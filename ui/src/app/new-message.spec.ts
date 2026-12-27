@@ -12,6 +12,8 @@ const DRAFT = {
   allowedSubjects: ['orders.*', 'payments.>'],
 };
 
+const PUBLISHER: User = { username: 'david', role: 'publisher', mustChangePassword: false };
+
 describe('NewMessage', () => {
   let page: SignedInPage;
 
@@ -67,10 +69,19 @@ describe('NewMessage', () => {
     user.set(undefined);
     await page.wait();
     expect(page.field('edit-body')).toBeNull();
-    user.set({ username, role: 'publisher', mustChangePassword: false });
+    user.set({ ...PUBLISHER, username });
     await page.wait();
     page.http.expectOne(`${URL}/draft`).flush(DRAFT);
     await page.wait();
+  }
+
+  async function writeUntilTheSessionEnds(): Promise<SignedInUser> {
+    await write();
+    await type('edit-body', 'a');
+    const signedIn = TestBed.inject(SignedInUser);
+    signedIn.user.set(undefined);
+    await page.wait();
+    return signedIn;
   }
 
   function leavePage(): 'asks' | 'leaves' {
@@ -196,6 +207,41 @@ describe('NewMessage', () => {
 
     await signInAgainAs('olivia');
     expect(page.field('edit-subject').value).toBe('');
+    expect(page.field('edit-body').value).toBe('');
+  });
+
+  it('asks before a kept message is lost, until it is back in the form', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    const { user } = await writeUntilTheSessionEnds();
+
+    expect(leavePage()).toBe('asks');
+    await TestBed.inject(Router).navigateByUrl('/');
+    expect(page.address).toBe('/new-message');
+    expect(confirm).toHaveBeenCalledTimes(1);
+
+    user.set(PUBLISHER);
+    await page.wait();
+    expect(leavePage()).toBe('asks');
+    page.http.expectOne(`${URL}/draft`).error(new ProgressEvent('error'));
+    await page.wait();
+    expect(leavePage()).toBe('asks');
+
+    await page.click('Try again');
+    page.http.expectOne(`${URL}/draft`).flush(DRAFT);
+    await page.wait();
+    expect(page.field('edit-body').value).toBe('a');
+  });
+
+  it('forgets a kept message when someone else signs in', async () => {
+    const { user } = await writeUntilTheSessionEnds();
+    user.set({ ...PUBLISHER, username: 'olivia', role: 'viewer' });
+    await page.wait();
+    expect(leavePage()).toBe('leaves');
+
+    user.set(PUBLISHER);
+    await page.wait();
+    page.http.expectOne(`${URL}/draft`).flush(DRAFT);
+    await page.wait();
     expect(page.field('edit-body').value).toBe('');
   });
 

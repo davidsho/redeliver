@@ -50,7 +50,6 @@ const NO_ANSWER =
 @Component({
   selector: 'app-message-editor',
   imports: [Receivers, SendResult],
-  host: { '(window:beforeunload)': 'warnBeforeLeaving($event)' },
   styleUrl: './message-editor.css',
   templateUrl: './message-editor.html',
 })
@@ -65,8 +64,6 @@ export class MessageEditor implements OnInit {
   private readonly start = viewChild<ElementRef<HTMLElement>>('start');
   private keys = 0;
   private readonly username = inject(SignedInUser).user()!.username;
-  /** What was typed when the session ended, until it is back in the form. */
-  private typedBefore = this.unsent.newMessage();
 
   /** The address in the API of the message to copy. Without one, the user writes a new message. */
   readonly url = input<string>();
@@ -143,7 +140,7 @@ export class MessageEditor implements OnInit {
   );
 
   private readonly typedMessage = computed(() =>
-    this.isNew() && this.unsentState() !== 'none'
+    this.unsentState() !== 'none'
       ? {
           username: this.username,
           subject: this.subject(),
@@ -155,7 +152,12 @@ export class MessageEditor implements OnInit {
 
   constructor() {
     effect(() => this.unsent.state.set(this.unsentState()));
-    effect(() => this.unsent.newMessage.set(this.typedMessage()));
+    effect(() => {
+      // Until then, what was typed before the session ended isn't back in the form.
+      if (this.isNew() && this.draft()) {
+        this.unsent.newMessage.set(this.typedMessage());
+      }
+    });
     this.destroyRef.onDestroy(() => this.unsent.state.set('none'));
   }
 
@@ -163,13 +165,6 @@ export class MessageEditor implements OnInit {
   ngOnInit(): void {
     if (this.isNew()) {
       this.edit();
-    }
-  }
-
-  /** The browser then asks, when the user closes or reloads the page. */
-  protected warnBeforeLeaving(event: Event): void {
-    if (this.unsentState() !== 'none') {
-      event.preventDefault();
     }
   }
 
@@ -253,10 +248,9 @@ export class MessageEditor implements OnInit {
       .subscribe((stored) => this.stored.set(stored));
   }
 
-  /** Only for the user who typed it, because someone else can sign in next. */
+  /** Puts back what this user had typed when their session ended, if anything. */
   private restoreTyped(): void {
-    const typed = this.typedBefore;
-    this.typedBefore = undefined;
+    const typed = this.unsent.newMessage();
     if (this.isNew() && typed?.username === this.username) {
       this.subject.set(typed.subject);
       this.headers.set(typed.headers.map(({ name, value }) => ({ name, value, key: this.keys++ })));
