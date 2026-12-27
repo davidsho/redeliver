@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Web;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using Redeliver.Accounts;
 using Redeliver.SingleSignOn;
@@ -376,21 +377,24 @@ public sealed class SingleSignOnTests(AppWithSingleSignOn fixture) : IClassFixtu
     public async Task An_answer_that_never_reaches_the_provider_counts_as_refused(string query, string field)
     {
         using var stranger = new Browser(fixture.App);
-        var start = await stranger.StartSingleSignOnAsync();
-        var state = HttpUtility.ParseQueryString(start.Location!.Query)["state"]!;
 
         for (var attempt = 0; attempt < 20; attempt++)
         {
             (await SendFormAsync($"{attempt}")).ShouldBe("/#sign-in-problem=AnswerRefused");
         }
 
-        (await SendFormAsync("21")).ShouldBe("/#sign-in-problem=TooManyAttempts");
+        (await SendFormAsync("20")).ShouldBe("/#sign-in-problem=TooManyAttempts");
+        fixture.App.Log.ShouldNotContain(
+            entry => entry.Category == typeof(IdentityProviderCheck).FullName && entry.Level >= LogLevel.Warning,
+            "nothing is wrong with the provider");
 
+        // Each with a state of its own, because the handler accepts one only once.
         async Task<string> SendFormAsync(string text)
         {
+            var start = await stranger.StartSingleSignOnAsync();
             using var form = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["state"] = state,
+                ["state"] = HttpUtility.ParseQueryString(start.Location!.Query)["state"]!,
                 [field] = field == "error" ? $"made-up-{text}" : ""
             });
             return (await stranger.SendAsync(HttpMethod.Post, $"/api/single-sign-on/callback{query}", form))
