@@ -34,6 +34,7 @@ public sealed partial class SingleSignOnEvents(
 
     public override async Task TicketReceived(TicketReceivedContext context)
     {
+        check.ReportUsable();
         var address = context.ReturnUri!;
         try
         {
@@ -61,7 +62,8 @@ public sealed partial class SingleSignOnEvents(
     public override async Task RemoteFailure(RemoteFailureContext context)
     {
         var problem = SignInProblem.ProviderUnavailable;
-        if (IdentityProviderCheck.IsFromProvider(context.Failure, context.HttpContext.RequestAborted))
+        if (IdentityProviderCheck.IsFromProvider(context.Failure, context.HttpContext.RequestAborted)
+            || IdentityProviderCheck.IsRefusalOfRedeliver(context.Failure, context.Request.Query))
         {
             // Not a failed attempt, because that could stop people from signing in with a password meanwhile.
             check.ReportProblem(context.Failure!);

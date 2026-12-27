@@ -92,6 +92,28 @@ public sealed class SingleSignOnOutageTests(IdentityProviderServer provider) : I
             await provider.SignInAsync((await browser.StartSingleSignOnAsync()).Location!, person);
     }
 
+    /// <summary>As when the client secret has expired. The provider still answers at its other addresses.</summary>
+    [Fact]
+    public async Task A_provider_that_refuses_the_client_secret_only_stops_single_sign_on_and_is_logged_once()
+    {
+        await using var app = await StartAsync(provider.Address, clientId: "expired");
+        await provider.RegisterAsync("expired", app.ClientOptions.BaseAddress, clientSecret: "another-client-secret");
+        using var browser = new Browser(app);
+        await SetUpAsync(browser, await app.ReadSetupCodeAsync());
+        var person = new Person("1", "olivia", [AppWithSingleSignOn.Operators]);
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var answer = await provider.SignInAsync((await browser.StartSingleSignOnAsync()).Location!, person);
+            (await browser.OpenAsync(answer)).Location!.OriginalString.ShouldBe("/#sign-in-problem=ProviderUnavailable");
+        }
+
+        (await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password)).Status
+            .ShouldBe(HttpStatusCode.OK, "nobody at this address did anything wrong");
+        var logged = app.Log.Where(entry => entry.Category == CheckCategory).ShouldHaveSingleItem();
+        logged.Exception.ShouldNotBeNull().Message.ShouldContain("invalid_client");
+    }
+
     [Fact]
     public async Task An_answer_that_comes_too_late_is_refused()
     {
@@ -115,7 +137,7 @@ public sealed class SingleSignOnOutageTests(IdentityProviderServer provider) : I
     /// <summary>Even with everything logged, and whether the provider accepts the client's secret or not.</summary>
     [Theory]
     [InlineData("secrets", IdentityProviderServer.ClientSecret, "/")]
-    [InlineData("other-secrets", "another-client-secret", "/#sign-in-problem=AnswerRefused")]
+    [InlineData("other-secrets", "another-client-secret", "/#sign-in-problem=ProviderUnavailable")]
     public async Task No_token_or_secret_is_stored_or_logged_or_given_to_the_browser(
         string clientId, string registeredSecret, string expected)
     {

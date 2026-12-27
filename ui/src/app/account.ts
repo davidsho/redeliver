@@ -104,7 +104,11 @@ export class AccountPanel {
         catchError((error: HttpErrorResponse) =>
           error.status === 401 ? of(null) : throwError(() => error),
         ),
-        tap(() => this.unsentMessage.discard()),
+        tap(() => {
+          this.unsentMessage.discard();
+          // Before the next answer, which can take a while.
+          this.account.set(undefined);
+        }),
         switchMap(() => this.loadSignedOut().pipe(retry({ delay: MILLISECONDS_BETWEEN_TRIES }))),
       ),
     );

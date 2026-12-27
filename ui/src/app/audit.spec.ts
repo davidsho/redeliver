@@ -160,8 +160,8 @@ describe('Audit', () => {
     await open();
     await answer([SIGN_IN, { ...SIGN_IN, id: 2, usesSingleSignOn: true }]);
 
-    expect(rows()[0]).not.toContain('Single sign-on');
-    expect(rows()[1]).toContain('Single sign-on');
+    expect(rows()[0]).not.toContain('Uses single sign-on');
+    expect(rows()[1]).toContain('Uses single sign-on');
   });
 
   it("says so when a username isn't shown", async () => {

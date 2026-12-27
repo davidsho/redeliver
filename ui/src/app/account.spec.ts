@@ -194,6 +194,16 @@ describe('AccountPanel', () => {
     expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
+  it('hides everything at once when someone signs out, whatever the server answers next', () => {
+    http.expectOne('/api/session').flush(DAVID);
+
+    fixture.componentInstance.signOut(new Event('submit', { cancelable: true }));
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+
+    expect(fixture.componentInstance.user()).toBeUndefined();
+    http.expectOne('/api/setup');
+  });
+
   it('offers single sign-on only if Redeliver does', () => {
     startSignedOut(false);
     expect(singleSignOn()).toBeUndefined();

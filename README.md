@@ -119,7 +119,7 @@ With another provider, register the same redirect address. Redeliver uses the au
 - **Someone without a matching value is refused.** The audit log records the attempt.
 - **The role is read again at each sign-in**, and a session ends after 8 hours even if it is in use. So a change at the provider, or someone leaving, takes at most 8 hours to have an effect. To stop someone at once, [disable them](#manage-users).
 - **People get a user of their own the first time they sign in**, named after their account. If that name is taken, a number is added, such as `david-2`. Nobody ever gets an existing password user's account.
-- **Don't change `OIDC_CLIENT_ID` without need.** Entra gives each person another ID for each application, so everyone would become a new user.
+- **Don't change `OIDC_AUTHORITY` or `OIDC_CLIENT_ID` without need.** People are recognised by the provider's address and its ID for them, and Entra gives each person another ID for each application. So everyone would become a new user.
 - **If the provider is down**, Redeliver still starts, and passwords still work. Keep an Admin who has one.
 - **Signing out of Redeliver doesn't sign you out of the provider.**
 - **If single sign-on fails**, Redeliver's log says why.
@@ -390,7 +390,7 @@ An Admin can choose **Audit log** at the top of the page to see who did what, wh
 - **New entries don't appear by themselves.** Choose **Apply** to load them.
 - **An entry links to its failure and its bulk replay** for as long as they are kept. After that, the entry still shows the failure's number and, for a replay or an edited copy, the subject.
 - **"Result unknown"** means that Redeliver stopped, or lost its database, before it could save the result. An action that is still under way shows it too.
-- **Sign-ins through single sign-on are marked.** If someone who isn't a user yet is refused, the entry shows "Unknown username", and its details name their account.
+- **People who use single sign-on are marked**, whatever the entry is about. A sign-in of theirs that shows "Failed" is someone who tried a password. If someone who isn't a user yet is refused, the entry shows "Unknown username", and its details name their account.
 - **"Unknown username"** otherwise means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.
 - **It never shows passwords, setup codes or the bodies of messages.** It does show the reason someone gave for a discard, as they wrote it.
 - **Entries are deleted after a year**, unless you set `AUDIT_RETENTION_DAYS`. Nobody can change or delete one in Redeliver.

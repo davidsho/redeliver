@@ -29,14 +29,17 @@ public sealed class ProviderSignIn(UsableDatabase database, IdentityProvider pro
         var problem = FindProblem(user, role, account);
 
         callerAttempt.CountsAsFailed = true;
-        var token = problem is null
-            ? await StartSessionAsync(context, user, role!.Value, account, cancellationToken)
-            : await RefuseAsync(context, user, problem.Value, account, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        callerAttempt.CountsAsFailed = problem is not null;
+        if (problem is not null)
+        {
+            await RefuseAsync(context, user, problem.Value, account, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            throw new SignInProblemException(problem.Value);
+        }
 
-        return token ?? throw new SignInProblemException(problem!.Value);
+        var token = await StartSessionAsync(context, user, role!.Value, account, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        callerAttempt.CountsAsFailed = false;
+        return token;
     }
 
     private static SignInProblem? FindProblem(User? user, Role? role, ProviderAccount account) =>
@@ -47,7 +50,7 @@ public sealed class ProviderSignIn(UsableDatabase database, IdentityProvider pro
             _ => account.AreRoleValuesLeftOut ? SignInProblem.GroupsLeftOut : SignInProblem.NoRole
         };
 
-    private static async Task<string?> StartSessionAsync(
+    private static async Task<string> StartSessionAsync(
         RedeliverDbContext context, User? existing, Role role, ProviderAccount account, CancellationToken cancellationToken)
     {
         var user = existing ?? await AddUserAsync(context, role, account, cancellationToken);
@@ -55,11 +58,13 @@ public sealed class ProviderSignIn(UsableDatabase database, IdentityProvider pro
         user.Role = role;
         context.Add(Describe(user.Username, user.NormalisedUsername, AuditResult.Succeeded, detail));
         await Sessions.DeleteEndedAsync(context, cancellationToken);
-        return Sessions.Start(context, user, endsAt: DateTimeOffset.UtcNow + LongestSession);
+        var token = Sessions.Start(context, user, endsAt: DateTimeOffset.UtcNow + LongestSession);
+        await context.SaveChangesAsync(cancellationToken);
+        return token;
     }
 
-    /// <summary>Returns no token. Someone who has lost their role loses the sessions they still have too.</summary>
-    private static async Task<string?> RefuseAsync(
+    /// <summary>Someone who has lost their role loses the sessions they still have too.</summary>
+    private static async Task RefuseAsync(
         RedeliverDbContext context, User? user, SignInProblem problem, ProviderAccount account, CancellationToken cancellationToken)
     {
         if (user is not null)
@@ -75,7 +80,7 @@ public sealed class ProviderSignIn(UsableDatabase database, IdentityProvider pro
         };
         // No user has an empty username, so someone without a user is never mistaken for one with the same name.
         context.Add(Describe(user?.Username ?? account.Name, user?.NormalisedUsername ?? "", AuditResult.Refused, detail));
-        return null;
+        await context.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task<User> AddUserAsync(
