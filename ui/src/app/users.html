@@ -10,7 +10,7 @@
     <div>
       <label for="new-role">Role</label>
       <select #role id="new-role">
-        @for (each of roles; track each) {
+        @for (each of rolesToAdd(); track each) {
           <option [value]="each">{{ each | titlecase }}</option>
         }
       </select>
@@ -29,13 +29,19 @@
     </div>
     <button class="main">Add user</button>
     <p id="temporary-password-hint" class="quiet">
-      The password needs at least 12 characters. Users must change it when they first sign in. Each
-      role can do what the ones before it can: a Viewer sees failures and messages, an Operator also
-      replays and discards them, one or many, a Publisher also edits and writes messages and sends
-      them, and an Admin also manages users and reads the audit log.
+      The password needs at least 12 characters. Users must change it when they first sign in.
+      @if (addsOnlyAdmins()) {
+        You can add only Admins, because only they can use a password while single sign-on is on.
+        Everyone else appears here once they have used single sign-on, with the role that your
+        company gives them.
+      } @else {
+        Each role can do what the ones before it can: a Viewer sees failures and messages, an
+        Operator also replays and discards them, one or many, a Publisher also edits and writes
+        messages and sends them, and an Admin also manages users and reads the audit log.
+      }
     </p>
   </form>
-  <p class="bad" role="alert">{{ problem() }}</p>
+  <p class="bad" role="alert">{{ problem() ?? loadProblem() }}</p>
   <p role="status">{{ notice() }}</p>
   @if (users(); as list) {
     <div class="scroller">
@@ -78,11 +84,19 @@
                       <button class="main">Save role</button>
                     }
                   </form>
+                  <p class="bad" role="alert">
+                    @if (wouldLockOut(user)) {
+                      This signs {{ user.username }} out at once, and they can't sign in with their
+                      password again: only Admins can while single sign-on is on.
+                    }
+                  </p>
                 }
               </td>
               <td>
                 @if (user.isDisabled) {
                   <span class="bad">Disabled</span>
+                } @else if (lockOut(user); as reason) {
+                  {{ reason }}
                 } @else {
                   {{ user.mustChangePassword ? 'Has a temporary password' : 'Active' }}
                 }

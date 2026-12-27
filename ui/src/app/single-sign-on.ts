@@ -1,7 +1,7 @@
 /** What the page says for each problem that the server names in the address. */
 const PROBLEMS: Record<string, string> = {
   ProviderUnavailable:
-    "Redeliver can't use your company's sign-in at the moment. Try again shortly, or use a password if you have one.",
+    "Redeliver can't use your company's sign-in at the moment. Try again shortly. An Admin who has a password can use that.",
   AnswerRefused:
     "Single sign-on wasn't completed, so you aren't signed in. Try again. If that doesn't help, Redeliver's log says why.",
   NoRole:

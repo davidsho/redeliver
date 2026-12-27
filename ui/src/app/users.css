@@ -29,6 +29,10 @@ p:empty {
   margin: 0;
 }
 
+td p {
+  max-width: 22rem;
+}
+
 .scroller {
   overflow-x: auto;
 }

@@ -17,6 +17,7 @@ const OLIVIA = { ...DAVID, id: 'o', username: 'olivia', role: 'operator' };
 
 describe('Users', () => {
   let page: SignedInPage;
+  let isSingleSignOnOn: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -27,11 +28,18 @@ describe('Users', () => {
     vi.useRealTimers();
   });
 
-  async function open(role: User['role'] = 'admin'): Promise<void> {
+  async function open(
+    role: User['role'] = 'admin',
+    { offersSingleSignOn = false } = {},
+  ): Promise<void> {
     page = await SignedInPage.open('/users', (time) => vi.advanceTimersByTimeAsync(time), { role });
+    isSingleSignOnOn = offersSingleSignOn;
   }
 
   async function answerUsers(...users: object[]): Promise<void> {
+    page.http
+      .expectOne('/api/setup')
+      .flush({ needed: false, offersSingleSignOn: isSingleSignOnOn });
     page.http.expectOne({ url: '/api/users', method: 'GET' }).flush(users);
     await page.wait();
   }
@@ -163,6 +171,135 @@ describe('Users', () => {
 
     expect(page.has('Save role')).toBe(false);
     expect(document.activeElement).toBe(roleOf('olivia'));
+  });
+
+  it('warns before it takes the Admin role from someone with a password, while single sign-on is on', async () => {
+    const admin = { ...OLIVIA, role: 'admin' };
+    const warning = 'This signs olivia out at once';
+    await open('admin', { offersSingleSignOn: true });
+    await answerUsers(DAVID, admin, { ...OLIVIA, id: 'v', username: 'victor', role: 'viewer' });
+    expect(page.text).not.toContain(warning);
+
+    await chooseRole('olivia', 'viewer');
+    expect(page.text).toContain(warning);
+    await chooseRole('olivia', 'admin');
+    expect(page.text).not.toContain(warning);
+    await chooseRole('victor', 'operator');
+    expect(page.text).not.toContain('This signs victor out');
+  });
+
+  it('does not warn about an Admin who is disabled and so has no access to lose', async () => {
+    await open('admin', { offersSingleSignOn: true });
+    await answerUsers(DAVID, { ...OLIVIA, role: 'admin', isDisabled: true });
+
+    await chooseRole('olivia', 'viewer');
+
+    expect(page.has('Save role')).toBe(true);
+    expect(page.text).not.toContain('This signs olivia out');
+  });
+
+  it('learns that single sign-on was turned on when someone comes back to the page', async () => {
+    const admin = { ...OLIVIA, role: 'admin' };
+    await open();
+    await answerUsers(DAVID, admin);
+    await chooseRole('olivia', 'viewer');
+    expect(page.text).not.toContain('This signs olivia out');
+
+    isSingleSignOnOn = true;
+    window.dispatchEvent(new Event('focus'));
+    await answerUsers(DAVID, admin);
+
+    expect(page.text).toContain('This signs olivia out');
+  });
+
+  it('forgets a chosen role once the role has changed, but not one that is still to be saved', async () => {
+    const admin = { ...OLIVIA, role: 'admin' };
+    const victor = { ...OLIVIA, id: 'v', username: 'victor' };
+    await open('admin', { offersSingleSignOn: true });
+    await answerUsers(DAVID, admin, victor);
+    await chooseRole('victor', 'viewer');
+    await chooseRole('olivia', 'viewer');
+    roleOf('olivia')
+      .closest('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await accept(sent('/o/role'));
+    await answerUsers(DAVID, { ...OLIVIA, role: 'viewer' }, victor);
+
+    // Another Admin has changed it back.
+    window.dispatchEvent(new Event('focus'));
+    await answerUsers(DAVID, admin, victor);
+
+    expect(roleOf('olivia').value).toBe('admin');
+    expect(page.text).not.toContain('This signs olivia out');
+    const offering = [...page.element.querySelectorAll('tbody tr')].filter((row) =>
+      row.textContent.includes('Save role'),
+    );
+    expect(offering.map((row) => row.querySelector('th')!.textContent.trim())).toEqual(['victor']);
+  });
+
+  it('shows no list without knowing whether single sign-on is on, and asks again', async () => {
+    await open('admin', { offersSingleSignOn: true });
+    page.http.expectOne({ url: '/api/users', method: 'GET' }).flush([DAVID]);
+    page.http.expectOne('/api/setup').flush(null, { status: 503, statusText: 'Unavailable' });
+    await page.wait();
+    expect(page.element.querySelector('table')).toBeNull();
+    expect(page.text).toContain("Redeliver didn't answer as expected.");
+
+    window.dispatchEvent(new Event('focus'));
+    await answerUsers(DAVID);
+
+    expect(page.element.querySelector('table')).not.toBeNull();
+    expect(page.text).toContain('You can add only Admins');
+    expect(page.text).not.toContain("Redeliver didn't answer as expected.");
+  });
+
+  it('does not warn about a role while single sign-on is off', async () => {
+    await open();
+    await answerUsers(DAVID, { ...OLIVIA, role: 'admin' });
+
+    await chooseRole('olivia', 'viewer');
+
+    expect(page.has('Save role')).toBe(true);
+    expect(page.text).not.toContain('This signs olivia out');
+  });
+
+  it('offers only to add Admins while single sign-on is on, and says why', async () => {
+    await open('admin', { offersSingleSignOn: true });
+    await answerUsers(DAVID);
+
+    const roles = [...page.element.querySelectorAll('#new-role option')].map((each) =>
+      each.textContent.trim(),
+    );
+    expect(roles).toEqual(['Admin']);
+    expect(page.text).toContain('You can add only Admins, because');
+  });
+
+  it('offers to add every role while single sign-on is off', async () => {
+    await open();
+    await answerUsers(DAVID);
+
+    expect(page.element.querySelectorAll('#new-role option')).toHaveLength(4);
+    expect(page.text).not.toContain('You can add only Admins');
+  });
+
+  it.each([
+    [true, 'olivia', "Can't sign in while single sign-on is on"],
+    [false, 'sara', "Can't sign in while single sign-on is off"],
+  ])('shows who has no way in while single sign-on is on: %s', async (isOn, username, reason) => {
+    await open('admin', { offersSingleSignOn: isOn });
+    await answerUsers(DAVID, OLIVIA, {
+      ...OLIVIA,
+      id: 's',
+      username: 'sara',
+      usesSingleSignOn: true,
+    });
+
+    const lockedOut = [...page.element.querySelectorAll('tbody tr')].filter((row) =>
+      row.textContent.includes(reason),
+    );
+    expect(lockedOut.map((row) => row.querySelector('th')!.textContent)).toEqual([
+      expect.stringContaining(username),
+    ]);
   });
 
   it('resets a password', async () => {

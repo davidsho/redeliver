@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+
 using Redeliver.Accounts;
 
 namespace Redeliver.SingleSignOn;
@@ -20,6 +22,18 @@ public sealed record SingleSignOnSettings(IdentityProvider? Provider)
         ["OIDC_PUBLISHER"] = Role.Publisher,
         ["OIDC_ADMIN"] = Role.Admin
     };
+
+    /// <summary>
+    /// Whose sessions work: while single sign-on is on, only Admins can use a password, so that everyone else is
+    /// controlled at the provider. While it is off, nobody who came through the provider gets in.
+    /// </summary>
+    public Expression<Func<User, bool>> AllowsUser =>
+        Provider is null
+            ? user => user.Subject == null
+            : user => user.Subject != null || user.Role == Role.Admin;
+
+    /// <summary>Whether someone with this role can use a password, so that an Admin can get in if the provider is down.</summary>
+    public bool AllowsPassword(Role role) => Provider is null || role == Role.Admin;
 
     public static SingleSignOnSettings Read(IConfiguration configuration)
     {

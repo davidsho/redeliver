@@ -1,16 +1,20 @@
 using Microsoft.EntityFrameworkCore;
 
+using Redeliver.Accounts;
 using Redeliver.Audit;
 using Redeliver.BulkReplays;
 using Redeliver.Failures;
+using Redeliver.SingleSignOn;
 
 namespace Redeliver;
 
 /// <summary>
 /// Deletes failures, with their copies of messages, bulk replays and audit entries, each once they have been kept for long
-/// enough. Bulk replays are kept for as long as failures.
+/// enough. Bulk replays are kept for as long as failures. Also deletes the sessions that single sign-on has ended.
 /// </summary>
-public sealed class Expiry(UsableDatabase database, FailureSettings failures, AuditSettings audit) : BackgroundService
+public sealed class Expiry(
+    UsableDatabase database, FailureSettings failures, AuditSettings audit, SingleSignOnSettings singleSignOn)
+    : BackgroundService
 {
     private static readonly TimeSpan TimeBetweenChecks = TimeSpan.FromMinutes(1);
 
@@ -29,6 +33,7 @@ public sealed class Expiry(UsableDatabase database, FailureSettings failures, Au
         try
         {
             await using var context = await database.OpenAsync(cancellationToken);
+            await Sessions.DeleteNotAllowedAsync(context, singleSignOn, cancellationToken);
             var oldestFailure = DateTimeOffset.UtcNow - failures.Retention;
             await context.Failures.Where(failure => failure.AnnouncedAt <= oldestFailure).ExecuteDeleteAsync(cancellationToken);
             await context.BulkReplays

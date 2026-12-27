@@ -193,7 +193,8 @@ public sealed class CallerAttempt
 {
     /// <summary>
     /// Set before the attempt is recorded, and cleared if it succeeds. So whatever adds to the audit log without
-    /// succeeding counts, even if the caller stops waiting for the answer.
+    /// succeeding counts, even if the caller stops waiting for the answer. The one exception is the right password of
+    /// someone who must use single sign-on.
     /// </summary>
     public bool CountsAsFailed { get; set; }
 }

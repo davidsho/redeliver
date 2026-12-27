@@ -22,7 +22,7 @@ public sealed class LongestFirst : ITestCollectionOrderer
         nameof(BulkReplayErrorTests), nameof(BulkReplayTests), nameof(BulkReplayResumeTests),
         nameof(MirrorHoldTests), nameof(CopyLimitTests), nameof(MirrorGapTests), nameof(UserTests),
         nameof(CopyRemovalTests), nameof(HealthTests), nameof(MetricsOutageTests), nameof(LogTests),
-        nameof(PasswordChangeTests), nameof(SingleSignOnOutageTests),
+        nameof(PasswordChangeTests), nameof(SingleSignOnOutageTests), nameof(PasswordAccessTests),
         nameof(FailureFilterTests),
         nameof(CopyProgressTests), nameof(ReplayErrorTests), nameof(FailureRecoveryTests), nameof(LastAdminTests),
         nameof(ReceiverErrorTests), nameof(ConnectionStatusFeature), nameof(AccountsFeature),

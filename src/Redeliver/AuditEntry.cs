@@ -121,9 +121,9 @@ public enum AuditResult
     Failed,
 
     /// <summary>
-    /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled, their
-    /// session ended meanwhile, the identity provider gives someone no role, or messages mustn't be sent to that
-    /// subject.
+    /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled or
+    /// must use single sign-on, their session ended meanwhile, the identity provider gives someone no role, or messages
+    /// mustn't be sent to that subject.
     /// </summary>
     [JsonStringEnumMemberName("refused")]
     Refused,

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Redeliver.Accounts;
 using Redeliver.Failures;
+using Redeliver.SingleSignOn;
 
 namespace Redeliver.BulkReplays;
 
@@ -12,7 +13,8 @@ namespace Redeliver.BulkReplays;
 /// depend on the request that started it.
 /// </summary>
 public sealed partial class BulkReplayRunner(
-    UsableDatabase database, Replays replays, ILogger<BulkReplayRunner> logger) : BackgroundService
+    UsableDatabase database, Replays replays, SingleSignOnSettings singleSignOn, ILogger<BulkReplayRunner> logger)
+    : BackgroundService
 {
     private const int UnansweredAllowed = 5;
 
@@ -277,7 +279,7 @@ public sealed partial class BulkReplayRunner(
         }
     }
 
-    private static void ValidateMayReplay(User user, string action)
+    private void ValidateMayReplay(User user, string action)
     {
         if (user.IsDisabled)
         {
@@ -287,6 +289,11 @@ public sealed partial class BulkReplayRunner(
         if (user.Role < Role.Operator)
         {
             throw new BulkReplayInterruptedException($"{user.Username}, who {action} it, is no longer an Operator.");
+        }
+
+        if (!user.UsesSingleSignOn && !singleSignOn.AllowsPassword(user.Role))
+        {
+            throw new BulkReplayInterruptedException($"{user.Username}, who {action} it, must use single sign-on.");
         }
     }
 
