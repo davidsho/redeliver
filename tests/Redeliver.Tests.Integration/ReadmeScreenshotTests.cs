@@ -3,7 +3,6 @@ using System.Text;
 
 using Microsoft.Playwright;
 
-using NATS.Client.Core;
 using NATS.Client.JetStream.Models;
 
 using Redeliver.Tests.Integration.Support;
@@ -57,7 +56,8 @@ public sealed class ReadmeScreenshotTests(ListeningAppWithAdmin fixture) : IClas
                 await SaveAsync(page, "replay.png");
             },
             width: 1000,
-            height: 800,
+            // Ends just below what a replay asks, and not in the middle of the button after it.
+            height: 794,
             scale: 2);
     }
 
@@ -80,20 +80,23 @@ public sealed class ReadmeScreenshotTests(ListeningAppWithAdmin fixture) : IClas
         await services.PublishAsync("orders.paid", Encoding.UTF8.GetBytes("""{"orderId":"A-10391"}"""));
         await services.RejectNextAsync("ORDERS", "shipping", deliveries: 3);
         await FailAsync("orders.created", "billing", "The payment provider didn't answer in 30 seconds");
-        await FailAsync("orders.paid", "shipping", "No address for order A-10433");
+        await FailAsync("orders.paid", "shipping", "The order has no address");
         await FailAsync("orders.created", "billing", "The order has no items");
 
         using var browser = new Browser(fixture.App);
         (await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password)).Status.ShouldBe(HttpStatusCode.OK);
         (await new FailureList(browser).WaitForAsync(answer => answer.Failures.Count == 5, FailureList.TimeToRecover))
             .Failures.Count.ShouldBe(5);
+        // As if they had failed one after another, because they would all show the same time otherwise.
         await fixture.Postgres.QueryAsync(
-            """UPDATE "Failures" SET "AnnouncedAt" = "AnnouncedAt" - (6 - "Sequence") * interval '17 minutes 23 seconds'""");
+            """
+            UPDATE "Failures" SET "AnnouncedAt" = "AnnouncedAt"
+                - ((SELECT max("Sequence") FROM "Failures") + 1 - "Sequence") * interval '17 minutes 23 seconds'
+            """);
 
         async Task FailAsync(string subject, string consumer, string reason)
         {
-            await services.PublishAsync(
-                subject, Encoding.UTF8.GetBytes(Order), new NatsHeaders { ["Trace-Id"] = "7f3c9a" });
+            await services.PublishAsync(subject, Encoding.UTF8.GetBytes(Order));
             await services.TerminateNextAsync("ORDERS", consumer, reason);
         }
     }
