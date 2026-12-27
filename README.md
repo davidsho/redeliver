@@ -130,6 +130,8 @@ groups:
 
 It uses the time and not the counter, because `increase` can't see a consumer's first failure, nor always one that is captured as Redeliver restarts.
 
+**A restart of Redeliver ends the alert**, and a failure captured just before one can be missed, because the time is kept only while Redeliver runs. `redeliver_open_failures` still shows that failure, so alert on it too if you can't miss any.
+
 ### Read the log
 
 `docker compose logs redeliver` shows Redeliver's log. It holds problems and a few milestones, such as the setup code, and nothing about requests that succeed.

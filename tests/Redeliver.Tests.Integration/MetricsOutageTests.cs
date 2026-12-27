@@ -86,7 +86,7 @@ public sealed class MetricsOutageTests
         var problem = fixture.App.Log
             .Where(entry => entry.Category == "Redeliver.Metrics.MetricsReader").ShouldHaveSingleItem();
         problem.Level.ShouldBe(LogLevel.Warning);
-        problem.Exception!.Message.ShouldContain("4 seconds");
+        problem.Exception.ShouldBeOfType<TimeoutException>();
     }
 
     [Fact]

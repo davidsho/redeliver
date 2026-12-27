@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 using Redeliver.Failures;
 
 namespace Redeliver.Metrics;
@@ -20,16 +18,12 @@ public sealed partial class MetricsReader(
     /// <summary>As long as the checks can take, which run at the same time. The answer is due within 5 seconds.</summary>
     private static readonly TimeSpan TimeToCount = TimeSpan.FromSeconds(4);
 
-    /// <summary>
-    /// Counts on a new connection after this long, because the network may have lost the old one without closing it.
-    /// </summary>
-    private static readonly TimeSpan TimeToCountAgain = TimeSpan.FromSeconds(5);
-
     private readonly Lock _lock = new();
     private readonly LatestProblem _latestProblem = new();
 
-    private Task<List<ConsumerFailures>>? _count;
-    private long _countedAt;
+    /// <summary>Never cancelled, for the reason given in <see cref="DatabaseCheck"/>.</summary>
+    private readonly SharedQuestion<List<ConsumerFailures>> _count =
+        new(() => KeptFailures.CountOpenAsync(database, settings, CancellationToken.None));
 
     public async Task<string> ReadAsync(CancellationToken cancellationToken)
     {
@@ -79,7 +73,7 @@ public sealed partial class MetricsReader(
         Exception? problem = null;
         try
         {
-            open = await CountOpenAsync().WaitAsync(TimeToCount, cancellationToken);
+            open = await _count.AskAsync().WaitAsync(TimeToCount, cancellationToken);
         }
         catch (TimeoutException caught)
         {
@@ -92,24 +86,6 @@ public sealed partial class MetricsReader(
         }
 
         return (open, problem);
-    }
-
-    /// <summary>
-    /// Callers that ask at the same time share one query, so that a slow database gets few of them. It is never
-    /// cancelled, for the reason given in <see cref="DatabaseCheck"/>.
-    /// </summary>
-    private Task<List<ConsumerFailures>> CountOpenAsync()
-    {
-        lock (_lock)
-        {
-            if (_count is null or { IsCompleted: true } || Stopwatch.GetElapsedTime(_countedAt) > TimeToCountAgain)
-            {
-                _countedAt = Stopwatch.GetTimestamp();
-                _count = KeptFailures.CountOpenAsync(database, settings, CancellationToken.None);
-            }
-
-            return _count;
-        }
     }
 
     /// <summary>While the database can't be used at all, DatabaseCheck logs why.</summary>

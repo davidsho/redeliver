@@ -128,6 +128,25 @@ public sealed class MetricsTests : IClassFixture<AppWithMetrics>, IAsyncLifetime
                 """);
     }
 
+    /// <summary>The README's example alert fires for each new failure only if this time moves on.</summary>
+    [Fact]
+    public async Task A_later_failure_moves_the_time_of_the_last_one_on()
+    {
+        const string captured = """redeliver_captured_failures_total{stream="LATER",consumer="worker"}""";
+        const string last = """redeliver_last_captured_failure_timestamp_seconds{stream="LATER",consumer="worker"}""";
+        await _services.CreateStreamAsync("LATER");
+        await _services.AddConsumerAsync("LATER", "worker");
+        await _services.PublishAsync("LATER.a", [1]);
+        await _services.PublishAsync("LATER.b", [2]);
+        await _services.TerminateNextAsync("LATER", "worker");
+        var first = (await _scraper.WaitForAsync(captured, 1))[last];
+
+        _fixture.App.Clock.Advance(TimeSpan.FromMinutes(1));
+        await _services.TerminateNextAsync("LATER", "worker");
+
+        (await _scraper.WaitForAsync(captured, 2))[last].ShouldBeGreaterThanOrEqualTo(first + 60);
+    }
+
     [Fact]
     public async Task A_name_with_characters_that_the_format_uses_itself_is_escaped()
     {
