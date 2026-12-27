@@ -205,7 +205,7 @@ A Publisher or Admin can choose **New message** at the top of the page to send a
 - **A message that is too large for your NATS server is refused**, and the page shows the limit. The headers count too.
 - **A header that NATS can't carry is refused**, such as one with a space in its name. So is one that starts with `Nats-`, because NATS would act on it.
 - **Success means JetStream confirmed it**, and the page shows the stream and sequence. Otherwise it says why, and keeps what you typed.
-- **The page asks before you leave it** with something typed. Redeliver doesn't save drafts.
+- **The page asks before you leave it** with something typed. If your session ends, what you typed is there again once you sign in, unless you close or reload the page. Redeliver doesn't save drafts.
 - **Each new message is recorded** in the database with who, when, the subject and the result, but never the body. If it can't be recorded, nothing is sent.
 
 ### Discard a failure

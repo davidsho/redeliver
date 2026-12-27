@@ -1,14 +1,6 @@
 @if (step() === 'closed') {
   <button #start type="button" [disabled]="isLoading()" (click)="edit()">
-    {{
-      isLoading()
-        ? 'Loading…'
-        : !isNew()
-          ? 'Edit and send'
-          : stored()
-            ? 'Write another'
-            : 'Try again'
-    }}
+    {{ startLabel() }}
   </button>
 } @else if (draft(); as draft) {
   @if (draft.allowedSubjects.length === 0) {
@@ -160,11 +152,5 @@
       : 'Redeliver couldn\'t save this, so the audit log shows the result as unknown. Don\'t send it again.'
   "
   [problem]="draftProblem() ?? problem()"
-  [problemTitle]="
-    !draftProblem()
-      ? 'The ' + noun() + ' wasn\'t confirmed'
-      : isNew()
-        ? 'A message can\'t be written now'
-        : 'This message can\'t be edited'
-  "
+  [problemTitle]="problemTitle()"
 />

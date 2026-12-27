@@ -2,7 +2,7 @@ import { TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { SignedInPage } from '../testing/signed-in-page';
-import { User } from './signed-in-user';
+import { SignedInUser, User } from './signed-in-user';
 
 const URL = '/api/new-message';
 const DRAFT = {
@@ -59,6 +59,18 @@ describe('NewMessage', () => {
   async function send(): Promise<TestRequest> {
     await page.click('Send now');
     return page.http.expectOne({ url: URL, method: 'POST' });
+  }
+
+  /** The page removes the form when the session ends, and creates it again after signing in. */
+  async function signInAgainAs(username: string): Promise<void> {
+    const { user } = TestBed.inject(SignedInUser);
+    user.set(undefined);
+    await page.wait();
+    expect(page.field('edit-body')).toBeNull();
+    user.set({ username, role: 'publisher', mustChangePassword: false });
+    await page.wait();
+    page.http.expectOne(`${URL}/draft`).flush(DRAFT);
+    await page.wait();
   }
 
   function leavePage(): 'asks' | 'leaves' {
@@ -162,6 +174,42 @@ describe('NewMessage', () => {
     await TestBed.inject(Router).navigateByUrl('/');
     expect(page.address).toBe('/');
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps what was typed when the session ends, for the same user only', async () => {
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    await write();
+    await type('edit-subject', 'orders.missed');
+    await page.click('Add header');
+    await typeHeader('Name of header 1', 'Tag');
+    await type('edit-body', 'a');
+
+    await signInAgainAs('david');
+    expect(page.field('edit-subject').value).toBe('orders.missed');
+    expect(page.element.querySelector('[aria-label="Name of header 1"]')).toHaveProperty(
+      'value',
+      'Tag',
+    );
+    expect(page.field('edit-body').value).toBe('a');
+    expect(leavePage()).toBe('asks');
+    expect(confirm).not.toHaveBeenCalled();
+
+    await signInAgainAs('olivia');
+    expect(page.field('edit-subject').value).toBe('');
+    expect(page.field('edit-body').value).toBe('');
+  });
+
+  it('does not bring back a message that the user chose to discard', async () => {
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    await write();
+    await type('edit-body', 'a');
+    await TestBed.inject(Router).navigateByUrl('/audit');
+    await TestBed.inject(Router).navigateByUrl('/new-message');
+    await page.wait();
+    page.http.expectOne(`${URL}/draft`).flush(DRAFT);
+    await page.wait();
+
+    expect(page.field('edit-body').value).toBe('');
   });
 
   it('says that an administrator must set the allowed subjects', async () => {

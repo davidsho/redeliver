@@ -18,6 +18,7 @@ import { OpenedFailure } from './opened-failure';
 import { Receivers } from './receivers';
 import { Requests } from './requests';
 import { MILLISECONDS_TO_SEND, SendResult, Stored } from './send-result';
+import { SignedInUser } from './signed-in-user';
 import { UnsentMessage } from './unsent-message';
 
 /** The message to edit, as the server would send it if nothing were changed. A new one is empty. */
@@ -63,6 +64,9 @@ export class MessageEditor implements OnInit {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly start = viewChild<ElementRef<HTMLElement>>('start');
   private keys = 0;
+  private readonly username = inject(SignedInUser).user()!.username;
+  /** What was typed when the session ended, until it is back in the form. */
+  private typedBefore = this.unsent.newMessage();
 
   /** The address in the API of the message to copy. Without one, the user writes a new message. */
   readonly url = input<string>();
@@ -85,6 +89,17 @@ export class MessageEditor implements OnInit {
 
   protected readonly isNew = computed(() => this.url() === undefined);
   protected readonly noun = computed(() => (this.isNew() ? 'message' : 'copy'));
+  protected readonly startLabel = computed(() => {
+    const newLabel = this.stored() ? 'Write another' : 'Try again';
+    const label = this.isNew() ? newLabel : 'Edit and send';
+    return this.isLoading() ? 'Loading…' : label;
+  });
+  protected readonly problemTitle = computed(() => {
+    const noDraft = this.isNew()
+      ? "A message can't be written now"
+      : "This message can't be edited";
+    return this.draftProblem() ? noDraft : `The ${this.noun()} wasn't confirmed`;
+  });
   protected readonly receiversUrl = computed(
     () => `/api/receivers?subject=${encodeURIComponent(this.subject())}`,
   );
@@ -127,8 +142,20 @@ export class MessageEditor implements OnInit {
     this.isSending() ? 'sending' : this.step() !== 'closed' && this.isEdited() ? 'changed' : 'none',
   );
 
+  private readonly typedMessage = computed(() =>
+    this.isNew() && this.unsentState() !== 'none'
+      ? {
+          username: this.username,
+          subject: this.subject(),
+          headers: this.headers(),
+          body: this.body(),
+        }
+      : undefined,
+  );
+
   constructor() {
     effect(() => this.unsent.state.set(this.unsentState()));
+    effect(() => this.unsent.newMessage.set(this.typedMessage()));
     this.destroyRef.onDestroy(() => this.unsent.state.set('none'));
   }
 
@@ -161,6 +188,7 @@ export class MessageEditor implements OnInit {
           draft.headers.map((header, original) => ({ ...header, original, key: this.keys++ })),
         );
         this.body.set(withFieldLineEnds(draft.body.text ?? ''));
+        this.restoreTyped();
         this.goTo('editing');
       });
   }
@@ -223,6 +251,17 @@ export class MessageEditor implements OnInit {
         }),
       )
       .subscribe((stored) => this.stored.set(stored));
+  }
+
+  /** Only for the user who typed it, because someone else can sign in next. */
+  private restoreTyped(): void {
+    const typed = this.typedBefore;
+    this.typedBefore = undefined;
+    if (this.isNew() && typed?.username === this.username) {
+      this.subject.set(typed.subject);
+      this.headers.set(typed.headers.map(({ name, value }) => ({ name, value, key: this.keys++ })));
+      this.body.set(typed.body);
+    }
   }
 
   /** Leaves out the body too if it wasn't changed. */

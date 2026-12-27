@@ -8,15 +8,29 @@ const QUESTIONS = {
   sending: 'Leave without seeing the result? The message is still being sent.',
 };
 
+/** A new message as its writer left it. */
+export interface TypedMessage {
+  username: string;
+  subject: string;
+  headers: { name: string; value: string }[];
+  body: string;
+}
+
 /** Knows whether the user is writing or sending a message, and asks before that is lost. */
 @Injectable({ providedIn: 'root' })
 export class UnsentMessage {
   readonly state = signal<'none' | 'changed' | 'sending'>('none');
+  /** Outlives the form, which the page removes without asking when the session ends. */
+  readonly newMessage = signal<TypedMessage | undefined>(undefined);
 
   /** Asks the user only if there is something to lose. */
   mayLeave(): boolean {
     const state = this.state();
-    return state === 'none' || confirm(QUESTIONS[state]);
+    const mayLeave = state === 'none' || confirm(QUESTIONS[state]);
+    if (mayLeave) {
+      this.newMessage.set(undefined);
+    }
+    return mayLeave;
   }
 }
 
