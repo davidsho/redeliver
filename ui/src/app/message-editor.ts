@@ -95,7 +95,8 @@ export class MessageEditor implements OnInit {
   private readonly failedWith = signal<number | undefined>(undefined);
   /** Whether the user has confirmed that nothing can confirm the message. */
   protected readonly isUnconfirmedAccepted = signal(false);
-  private readonly wasSentWithoutStream = signal(false);
+  /** The failure's status when a copy of it was last sent, if no stream stored the subject. */
+  private readonly statusWithoutStream = signal<Failure['status'] | undefined>(undefined);
 
   protected readonly isNew = computed(() => this.url() === undefined);
   protected readonly noun = computed(() => (this.isNew() ? 'message' : 'copy'));
@@ -116,8 +117,11 @@ export class MessageEditor implements OnInit {
   protected readonly unchangedFailure = computed(() => {
     const wasTried = this.stored() ?? this.problem();
     const wasRefused = this.haveReceiversChanged() || this.failedWith() === FAILURE_CHANGED;
-    return this.failure() && this.wasSentWithoutStream() && wasTried && !wasRefused
-      ? `This failure is still ${this.failure()!.status}, because nothing confirmed the copy.`
+    const status = this.statusWithoutStream();
+    // Someone can deal with the failure while this still shows the result.
+    const isUnchanged = status !== undefined && status === this.failure()?.status;
+    return isUnchanged && wasTried && !wasRefused
+      ? `This failure is still ${status}, because nothing confirmed the copy.`
       : undefined;
   });
   protected readonly receiversUrl = computed(
@@ -249,7 +253,7 @@ export class MessageEditor implements OnInit {
     const message = { ...this.describeMessage(), withoutStream };
     this.problem.set(undefined);
     this.failedWith.set(undefined);
-    this.wasSentWithoutStream.set(withoutStream);
+    this.statusWithoutStream.set(withoutStream ? failure?.status : undefined);
     this.isSending.set(true);
     this.requests
       .post<Stored>(

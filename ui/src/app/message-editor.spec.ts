@@ -418,6 +418,24 @@ describe('MessageEditor', () => {
       expect(text()).not.toContain('Stored in');
     });
 
+    it('stops saying that the failure is still open once someone has dealt with it', async () => {
+      await openFailure();
+      await edit();
+      (await sendWithoutStream()).flush({ stream: null, sequence: null, isRecorded: true });
+      await page.wait();
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+      await page.click('Discard');
+      await page.click('Discard now');
+      page.http
+        .expectOne(`${FAILURE_URL}/discard`)
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await page.wait();
+      await page.answerFailure({ ...FAILURE, status: 'discarded', version: 2 }, CONTENT);
+
+      expect(text()).toContain('Sent, but not confirmed');
+      expect(text()).not.toContain('This failure is still');
+    });
+
     it('says that nobody received it, keeps what was typed, and that the failure is still open', async () => {
       await openFailure();
       await edit();
