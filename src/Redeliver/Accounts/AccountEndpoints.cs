@@ -1,13 +1,19 @@
 using System.Security.Claims;
 
+using Redeliver.SingleSignOn;
+
 namespace Redeliver.Accounts;
 
 public static class AccountEndpoints
 {
     public static void MapAccounts(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/setup", async (AdminSetup setup, CancellationToken cancellationToken) =>
-            new SetupStatus(await setup.IsNeededAsync(cancellationToken))).AllowAnonymous();
+        app.MapGet("/api/setup", async (
+            AdminSetup setup, SingleSignOnSettings singleSignOn, CancellationToken cancellationToken) =>
+        {
+            var isNeeded = await setup.IsNeededAsync(cancellationToken);
+            return new SetupStatus(isNeeded, OffersSingleSignOn: !isNeeded && singleSignOn.Provider is not null);
+        }).AllowAnonymous();
 
         app.MapPost("/api/setup", (
             SetupRequest request, AdminSetup setup, CallerLimit callers, HttpContext context, CancellationToken cancellationToken) =>
@@ -28,15 +34,16 @@ public static class AccountEndpoints
                 context.Connection.RemoteIpAddress,
                 attempt => sessions.SignInAsync(request.Username.Trim(), request.Password, attempt, cancellationToken),
                 cancellationToken);
-            context.Response.Cookies.Append(SessionAuthentication.CookieName, token, CookieOptionsFor(context));
-            return new SignedInUser(user.Username, user.Role, user.MustChangePassword);
+            SessionAuthentication.SetCookie(context, token);
+            return new SignedInUser(user.Username, user.Role, user.MustChangePassword, user.UsesSingleSignOn);
         }).AllowAnonymous();
 
         app.MapGet("/api/session", (ClaimsPrincipal user) =>
             new SignedInUser(
                 user.Identity!.Name!,
                 Enum.Parse<Role>(user.FindFirstValue(ClaimTypes.Role)!),
-                user.HasClaim(claim => claim.Type == RoleRequirement.MustChangePasswordClaim)))
+                user.HasClaim(claim => claim.Type == RoleRequirement.MustChangePasswordClaim),
+                user.HasClaim(claim => claim.Type == SessionAuthentication.SingleSignOnClaim)))
             .RequireRole(Role.Viewer, evenBeforePasswordChange: true);
 
         app.MapDelete("/api/session", async (
@@ -44,7 +51,7 @@ public static class AccountEndpoints
         {
             var token = context.Request.Cookies[SessionAuthentication.CookieName]!;
             await sessions.SignOutAsync(token, user.Identity!.Name!, cancellationToken);
-            context.Response.Cookies.Delete(SessionAuthentication.CookieName, CookieOptionsFor(context));
+            SessionAuthentication.DeleteCookie(context);
             return TypedResults.NoContent();
         }).RequireRole(Role.Viewer, evenBeforePasswordChange: true);
 
@@ -57,17 +64,9 @@ public static class AccountEndpoints
             return TypedResults.NoContent();
         }).RequireRole(Role.Viewer, evenBeforePasswordChange: true);
     }
-
-    private static CookieOptions CookieOptionsFor(HttpContext context) => new()
-    {
-        HttpOnly = true,
-        SameSite = SameSiteMode.Strict,
-        // Always would stop sign-in from working over plain HTTP, which is how Redeliver runs without a proxy.
-        Secure = context.Request.IsHttps
-    };
 }
 
-public sealed record SetupStatus(bool Needed);
+public sealed record SetupStatus(bool Needed, bool OffersSingleSignOn);
 
 public sealed record SetupRequest(string Code, string Username, string Password);
 
@@ -75,4 +74,4 @@ public sealed record SignInRequest(string Username, string Password);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
-public sealed record SignedInUser(string Username, Role Role, bool MustChangePassword);
+public sealed record SignedInUser(string Username, Role Role, bool MustChangePassword, bool UsesSingleSignOn);

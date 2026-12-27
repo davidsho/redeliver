@@ -16,6 +16,7 @@ using Redeliver.Failures;
 using Redeliver.Health;
 using Redeliver.Metrics;
 using Redeliver.Receivers;
+using Redeliver.SingleSignOn;
 using Redeliver.Streams;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -41,6 +42,8 @@ try
     builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(AllowedSubjects.Read(builder.Configuration));
     builder.Services.AddSingleton(MetricsSettings.Read(builder.Configuration));
+    var singleSignOn = SingleSignOnSettings.Read(builder.Configuration);
+    builder.Services.AddSingleton(singleSignOn);
     builder.Services.AddSingleton<NatsClientLog>();
     builder.Services.AddSingleton(services =>
         natsSettings.CreateConnection(services.GetRequiredService<NatsClientLog>()));
@@ -91,6 +94,11 @@ try
         options.AddScheme<SessionAuthentication>(SessionAuthentication.SchemeName, displayName: null);
     });
     builder.Services.AddWebEncoders();
+    if (singleSignOn.Provider is not null)
+    {
+        builder.Services.AddSingleSignOn(singleSignOn.Provider);
+    }
+
     // A request that doesn't state who may send it needs a session.
     builder.Services.AddAuthorizationBuilder()
         .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -125,6 +133,7 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapAccounts();
+app.MapSingleSignOn();
 app.MapUsers();
 app.MapFailures();
 app.MapBulkReplays();

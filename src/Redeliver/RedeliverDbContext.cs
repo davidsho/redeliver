@@ -33,6 +33,7 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
         modelBuilder.Entity<User>(user =>
         {
             user.HasIndex(u => u.NormalisedUsername).IsUnique();
+            user.HasIndex(u => new { u.Issuer, u.Subject }).IsUnique();
             user.Property(u => u.Role).HasConversion<string>();
         });
         modelBuilder.Entity<Session>().HasKey(session => session.TokenHash);

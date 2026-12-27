@@ -25,7 +25,9 @@ public sealed class RedeliverApp(
     string allowedSubjects = "",
     string? natsUrl = null,
     int? metricsPort = null,
-    NatsFiles? natsFiles = null)
+    NatsFiles? natsFiles = null,
+    SingleSignOnVariables? singleSignOn = null,
+    Action<IWebHostBuilder>? configure = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -62,10 +64,10 @@ public sealed class RedeliverApp(
 
     public static async Task<RedeliverApp> StartNewAsync(
         string postgres = PostgresServer.Unreachable, bool isBehindProxy = false, string allowedSubjects = "",
-        int? metricsPort = null) =>
+        int? metricsPort = null, SingleSignOnVariables? singleSignOn = null, Action<IWebHostBuilder>? configure = null) =>
         new(
             await NatsServer.StartNewAsync(), postgres: postgres, isBehindProxy: isBehindProxy,
-            allowedSubjects: allowedSubjects, metricsPort: metricsPort);
+            allowedSubjects: allowedSubjects, metricsPort: metricsPort, singleSignOn: singleSignOn, configure: configure);
 
     public async Task<ReportedConnections> ReadConnectionsAsync(CancellationToken cancellationToken = default)
     {
@@ -137,6 +139,13 @@ public sealed class RedeliverApp(
         builder.UseSetting("COPY_MAX_MB", copies?.MaxMegabytes);
         builder.UseSetting("ALLOWED_SUBJECTS", allowedSubjects);
         builder.UseSetting("METRICS_PORT", metricsPort?.ToString(CultureInfo.InvariantCulture));
+        builder.UseSetting("OIDC_AUTHORITY", singleSignOn?.Authority);
+        builder.UseSetting("OIDC_CLIENT_ID", singleSignOn?.ClientId);
+        builder.UseSetting("OIDC_CLIENT_SECRET", singleSignOn?.ClientSecret);
+        builder.UseSetting("OIDC_VIEWER", singleSignOn?.Viewer);
+        builder.UseSetting("OIDC_OPERATOR", singleSignOn?.Operator);
+        builder.UseSetting("OIDC_PUBLISHER", singleSignOn?.Publisher);
+        builder.UseSetting("OIDC_ADMIN", singleSignOn?.Admin);
         // What ASPNETCORE_FORWARDEDHEADERS_ENABLED sets.
         builder.UseSetting("FORWARDEDHEADERS_ENABLED", isBehindProxy.ToString());
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
@@ -146,6 +155,7 @@ public sealed class RedeliverApp(
             services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter, CallerAddress>());
             services.AddSingleton<TimeProvider>(Clock);
         });
+        configure?.Invoke(builder);
     }
 
     private async Task<ReportedConnection> WaitForStateAsync(
@@ -172,6 +182,11 @@ public sealed class RedeliverApp(
 
 /// <summary>The settings that turn on "keep a copy", as an administrator writes them.</summary>
 public sealed record CopyVariables(string Streams, string RetentionHours = "", string MaxMegabytes = "");
+
+/// <summary>The settings that turn on single sign-on.</summary>
+public sealed record SingleSignOnVariables(
+    string Authority, string ClientId, string ClientSecret, string Viewer = "", string Operator = "",
+    string Publisher = "", string Admin = "");
 
 /// <summary>The paths of the files, other than a credentials file, that the app signs in to NATS with.</summary>
 public sealed record NatsFiles(

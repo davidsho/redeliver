@@ -18,6 +18,7 @@ public sealed class AuditEntry
     /// <summary>As it was entered. When signing in or setting up fails, there may be no such user.</summary>
     public required string Username { get; init; }
 
+    /// <summary>Empty if the identity provider named someone who has no user, because their name can be another user's.</summary>
     public required string NormalisedUsername { get; init; }
 
     /// <summary>
@@ -45,7 +46,7 @@ public sealed class AuditEntry
 
     /// <summary>
     /// More about the result, such as where a message was stored or why it wasn't. For a discard, the reason the user
-    /// gave, if any. For a role, what it was and is. For a bulk replay, which failures it was for. Never a password.
+    /// gave, if any. For a role, or a sign-in that changed it, what it was and is. For a bulk replay, which failures it was for. Never a password.
     /// </summary>
     public string? Detail { get; set; }
 }
@@ -121,7 +122,8 @@ public enum AuditResult
 
     /// <summary>
     /// It wasn't tried: there were too many failed attempts, an Admin already exists, the user is disabled, their
-    /// session ended meanwhile, or messages mustn't be sent to that subject.
+    /// session ended meanwhile, the identity provider gives someone no role, or messages mustn't be sent to that
+    /// subject.
     /// </summary>
     [JsonStringEnumMemberName("refused")]
     Refused,

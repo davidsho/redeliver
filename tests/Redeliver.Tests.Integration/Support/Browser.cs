@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.Mvc.Testing;
+
 using Xunit;
 
 namespace Redeliver.Tests.Integration.Support;
@@ -20,7 +22,13 @@ public sealed class Browser : IDisposable
     public Browser(RedeliverApp app, string? address = null)
     {
         Address = address ?? NextAddress();
-        _client = app.CreateClient();
+        // Asks the app for its address only once it has started. It doesn't follow redirects, because some lead elsewhere.
+        _ = app.Server;
+        _client = app.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = app.ClientOptions.BaseAddress,
+            AllowAutoRedirect = false
+        });
         _client.DefaultRequestHeaders.Add(CallerAddress.Header, Address);
     }
 
@@ -40,6 +48,13 @@ public sealed class Browser : IDisposable
 
     /// <summary>Asks who is signed in, which counts as using the session.</summary>
     public Task<Answer> ReadSessionAsync() => SendAsync(HttpMethod.Get, "/api/session");
+
+    /// <summary>Presses the button of single sign-on. The answer says where the browser goes.</summary>
+    public Task<Answer> StartSingleSignOnAsync(string returnTo = "/") =>
+        SendAsync(HttpMethod.Get, $"/api/single-sign-on?returnTo={Uri.EscapeDataString(returnTo)}");
+
+    /// <summary>Opens an address of the app that another website sent the browser to.</summary>
+    public Task<Answer> OpenAsync(Uri address) => SendAsync(HttpMethod.Get, address.PathAndQuery);
 
     public Task<Answer> SignOutAsync() => SendAsync(HttpMethod.Delete, "/api/session");
 
@@ -76,12 +91,17 @@ public sealed class Browser : IDisposable
         return new Answer(
             response.StatusCode,
             await response.Content.ReadAsStringAsync(abandoned),
-            response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies.Single() : null,
+            response.Headers.TryGetValues("Set-Cookie", out var cookies)
+                ? cookies.SingleOrDefault(cookie => cookie.StartsWith("redeliver-session=", StringComparison.Ordinal))
+                : null,
+            response.Headers.Location,
             response.Content.Headers);
     }
 }
 
-public sealed record Answer(HttpStatusCode Status, string Body, string? SetCookie, HttpContentHeaders ContentHeaders)
+/// <summary>Of the cookies that an answer sets, this holds only the session's.</summary>
+public sealed record Answer(
+    HttpStatusCode Status, string Body, string? SetCookie, Uri? Location, HttpContentHeaders ContentHeaders)
 {
     /// <summary>What the page shows the user when a request is refused.</summary>
     public string? Detail => Read("detail");
