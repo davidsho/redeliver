@@ -23,6 +23,10 @@ public sealed class RealBrowser
     private static readonly Lazy<Task<IBrowser>> Chromium = new(StartChromiumAsync);
 
     private readonly ConcurrentQueue<string> _errors = new();
+
+    /// <summary>Why requests failed. Kept apart from the errors, because the page may have given up on them.</summary>
+    private readonly ConcurrentQueue<string> _failedRequests = new();
+
     private readonly Uri _app;
 
     private RealBrowser(Uri app, IPage page)
@@ -53,8 +57,8 @@ public sealed class RealBrowser
                 ViewportSize = new ViewportSize { Width = width, Height = height }
             });
         context.SetDefaultTimeout(MillisecondsToAppear);
-        await context.RouteAsync("**", AnswerAsync);
         var browser = new RealBrowser(app, await context.NewPageAsync());
+        await context.RouteAsync("**", browser.AnswerAsync);
         try
         {
             await test(browser);
@@ -109,7 +113,7 @@ public sealed class RealBrowser
     /// the machine's network changes, which Docker does whenever another test starts or stops a container.
     /// </summary>
     /// <remarks>These requests have an Origin header, as Chromium's do, but no Sec-Fetch-Site.</remarks>
-    private static async Task AnswerAsync(IRoute route)
+    private async Task AnswerAsync(IRoute route)
     {
         try
         {
@@ -117,9 +121,10 @@ public sealed class RealBrowser
             var answer = await route.FetchAsync(new RouteFetchOptions { Timeout = 0, MaxRedirects = 0 });
             await route.FulfillAsync(new RouteFulfillOptions { Response = answer });
         }
-        catch (PlaywrightException)
+        catch (PlaywrightException problem)
         {
-            // The page then can't load it, and Chromium reports that as an error.
+            // The page then can't load it. Chromium reports that as an error, but not why.
+            _failedRequests.Enqueue($"{route.Request.Url}: {problem.Message}");
             await route.AbortAsync();
         }
     }
@@ -140,6 +145,7 @@ public sealed class RealBrowser
         var path = Path.Combine(AppContext.BaseDirectory, "screenshots", $"{name}.png");
         var output = TestContext.Current.TestOutputHelper!;
         output.WriteLine($"The browser's console: {string.Join('\n', _errors)}");
+        output.WriteLine($"Failed requests: {string.Join('\n', _failedRequests)}");
         try
         {
             await Page.ScreenshotAsync(new PageScreenshotOptions { Path = path });
