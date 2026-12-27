@@ -4,8 +4,8 @@
 #   check-image.sh                      Builds the image from source, as compose.yaml says, and checks it.
 #   check-image.sh <image> <version>    Checks a local image, and that it says it is that version.
 #
-# Starts Redeliver next to NATS and PostgreSQL, and passes if it connects to both and Docker shows its health correctly.
-# Needs port 8080.
+# Starts Redeliver next to NATS and PostgreSQL, and passes if it connects to both without logging a problem,
+# and Docker shows its health correctly. Needs port 8080.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 image=${1:-}
@@ -71,6 +71,14 @@ for _ in {1..10}; do
   sleep 1
 done
 if [ "$(health)" != "healthy 0" ]; then fail_health "Not healthy although it is connected"; fi
+
+echo "==> The first start logged no problems"
+# "error" also finds what .NET's own libraries print, which has no level.
+log=$(compose logs --no-log-prefix redeliver)
+if grep -iE '^(warn|fail|crit):|^ +at |error' <<< "$log"; then
+  echo "::error::The first start logged the problems above"
+  exit 1
+fi
 
 echo "==> It stays healthy without NATS and PostgreSQL"
 compose stop nats postgres

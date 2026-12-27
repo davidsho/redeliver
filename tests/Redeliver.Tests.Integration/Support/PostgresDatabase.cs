@@ -53,6 +53,14 @@ public sealed class PostgresDatabase(PostgresServer server, string name)
         await QueryAsync(
             "SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND datname = current_database()") != "0";
 
+    /// <summary>Makes what is sleeping fail. Returns how many there were.</summary>
+    public Task<string> CancelSleepAsync() =>
+        QueryAsync(
+            """
+            SELECT count(pg_cancel_backend(pid)) FROM pg_stat_activity
+            WHERE wait_event = 'PgSleep' AND datname = current_database()
+            """);
+
     /// <summary>Everything stored, as text.</summary>
     public Task<string> DumpAsync() => server.DumpAsync(name);
 

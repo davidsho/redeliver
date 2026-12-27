@@ -11,8 +11,8 @@ namespace Redeliver;
 /// Asks PostgreSQL whether it answers and holds a database this version can use. Callers that ask at the same time
 /// share one check, and so one connection, however many pages are open.
 /// </summary>
-public sealed partial class DatabaseCheck(
-    IDbContextFactory<RedeliverDbContext> contexts, ILogger<DatabaseCheck> logger)
+public sealed class DatabaseCheck(
+    IDbContextFactory<RedeliverDbContext> contexts, TimeProvider clock, ILogger<DatabaseCheck> logger)
 {
     private const int OldestSupportedVersion = 16;
 
@@ -25,7 +25,7 @@ public sealed partial class DatabaseCheck(
     private static readonly TimeSpan TimeToAskAgain = TimeSpan.FromSeconds(5);
 
     private readonly Lock _lock = new();
-    private readonly LatestProblem _latestProblem = new();
+    private readonly ServerLog _log = new("PostgreSQL", clock, logger);
 
     private Task<DatabaseStatus>? _check;
 
@@ -72,7 +72,7 @@ public sealed partial class DatabaseCheck(
             status = new DatabaseStatus(DatabaseState.NotAvailable, ServerVersion: null);
         }
 
-        LogIfChanged(problem, status);
+        Report(problem, status);
         return status;
     }
 
@@ -118,16 +118,19 @@ public sealed partial class DatabaseCheck(
         return state;
     }
 
-    private void LogIfChanged(Exception? problem, DatabaseStatus status)
+    private void Report(Exception? problem, DatabaseStatus status)
     {
-        var usable = status.State is DatabaseState.Connected or DatabaseState.Preparing;
-        var description = usable ? null : $"{status}: {problem?.Message}";
-        if (_latestProblem.IsNew(description))
+        if (status.State is DatabaseState.Connected or DatabaseState.Preparing)
         {
-            LogProblem(problem, status.State, status.ServerVersion);
+            _log.ReportUsable();
+        }
+        else
+        {
+            var isAvailable = status.State != DatabaseState.NotAvailable;
+            _log.ReportProblem(
+                isAvailable ? $"{status.State} (its version is {status.ServerVersion})" : status.State.ToString(),
+                problem,
+                mayBeStarting: !isAvailable);
         }
     }
-
-    [LoggerMessage(LogLevel.Warning, "Redeliver can't use its database: {State} (PostgreSQL version: {ServerVersion})")]
-    private partial void LogProblem(Exception? problem, DatabaseState state, string? serverVersion);
 }

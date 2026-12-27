@@ -11,7 +11,8 @@ namespace Redeliver.Streams;
 /// Reads the account's streams and their messages, by sequence and without a consumer, so that nothing in the stream
 /// changes. Leaves out Redeliver's own streams.
 /// </summary>
-public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<AccountStreams> logger)
+public sealed partial class AccountStreams(
+    NatsJSContext jetStream, ConnectionCheck natsCheck, ILogger<AccountStreams> logger)
 {
     private const int PageSize = 50;
     private const string AnySubject = ">";
@@ -157,6 +158,7 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
     private async Task<T> AskAsync<T>(
         LatestProblem latestProblem, Func<CancellationToken, Task<T>> ask, CancellationToken cancellationToken)
     {
+        var period = natsCheck.Period;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeToAnswer);
         try
@@ -168,7 +170,9 @@ public sealed partial class AccountStreams(NatsJSContext jetStream, ILogger<Acco
         catch (Exception problem) when (
             problem is NatsException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            if (latestProblem.IsNew(problem.Message))
+            // Otherwise ConnectionCheck logs why NATS doesn't answer.
+            var isWorthLogging = await natsCheck.IsStillInAsync(period, cancellationToken);
+            if (latestProblem.IsNew(isWorthLogging ? problem.Message : null))
             {
                 LogProblem(problem);
             }

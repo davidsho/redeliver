@@ -153,8 +153,25 @@ public sealed class FailureStreamTests : CopyTest
             asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
         }
 
-        // Once for each kind of request, because every open page asks again every few seconds.
-        App!.Log.Count(entry => entry.Category == "Redeliver.Streams.AccountStreams").ShouldBe(2);
+        App!.Log.ShouldContain(entry => entry.Category == "Redeliver.ConnectionCheck" && entry.Exception != null);
+        App.Log.ShouldNotContain(entry => entry.Category == "Redeliver.Streams.AccountStreams");
+    }
+
+    /// <summary>Once for each kind of request, because every open page asks again every few seconds.</summary>
+    [Fact]
+    public async Task The_log_says_once_why_streams_cannot_be_read_when_NATS_answers()
+    {
+        await StartAppAsync();
+        await Nats.RestartAsync(NatsServer.WithoutJetStream);
+        (await App!.WaitForConnectionStateAsync("jetStreamNotAvailable")).State.ShouldBe("jetStreamNotAvailable");
+
+        foreach (var path in new[] { "", "/ORDERS/messages", "", "/ORDERS/messages" })
+        {
+            (await new StreamBrowser(Browser!).AskAsync($"/api/streams{path}")).Status
+                .ShouldBe(HttpStatusCode.ServiceUnavailable);
+        }
+
+        App.Log.Count(entry => entry.Category == "Redeliver.Streams.AccountStreams").ShouldBe(2);
     }
 
     /// <summary>The subjects in the README's table row, quoted for the server's configuration.</summary>

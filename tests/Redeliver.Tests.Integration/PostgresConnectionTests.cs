@@ -183,6 +183,9 @@ public sealed class PostgresConnectionTests
 
         (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State.ShouldBe("notAvailable");
 
+        app.Clock.Advance(RedeliverApp.TimeForServersToStart);
+        (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State.ShouldBe("notAvailable");
+
         app.Log.ShouldContain(entry => entry.Category == "Redeliver.DatabaseCheck" && entry.Exception != null);
         app.Log.ShouldNotContain(entry => $"{entry.Message} {entry.Exception}".Contains(wrongPassword));
     }
@@ -191,7 +194,9 @@ public sealed class PostgresConnectionTests
     public async Task The_log_says_once_that_PostgreSQL_cannot_be_reached()
     {
         await using var app = await RedeliverApp.StartNewAsync(PostgresServer.Unreachable);
+        (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State.ShouldBe("notAvailable");
 
+        app.Clock.Advance(RedeliverApp.TimeForServersToStart);
         for (var asked = 0; asked < 20; asked++)
         {
             (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State

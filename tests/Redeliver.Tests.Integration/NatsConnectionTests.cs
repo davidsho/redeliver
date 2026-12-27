@@ -1,5 +1,7 @@
 using System.Diagnostics;
 
+using Microsoft.Extensions.Logging;
+
 using NATS.Jwt;
 using NATS.NKeys;
 
@@ -52,11 +54,13 @@ public sealed class NatsConnectionTests
     {
         using var credentialsFile = new TemporaryFile("not a credentials file");
         await using var app = new RedeliverApp(await NatsServer.StartNewAsync(), credentialsFile.Path);
+        (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
 
+        app.Clock.Advance(RedeliverApp.TimeForServersToStart);
         (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
         (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
 
-        app.Log.Where(entry => entry.Category == "Redeliver.ConnectionCheck")
+        app.Log.Where(entry => entry.Category == "Redeliver.ConnectionCheck" && entry.Level >= LogLevel.Warning)
             .ShouldHaveSingleItem().Exception.ShouldNotBeNull();
     }
 
@@ -68,6 +72,11 @@ public sealed class NatsConnectionTests
 
         (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Nats.State.ShouldBe("notConnected");
         (await app.Nats.CountRefusalsAsync()).ShouldBeGreaterThan(0, "NATS should have been reached, and refused the app");
+        app.Clock.Advance(RedeliverApp.TimeForServersToStart);
+        await app.WaitForLogAsync("Redeliver.ConnectionCheck", entry =>
+            entry.Exception?.ToString().Contains("Authorization Violation", StringComparison.OrdinalIgnoreCase) == true);
+        app.Log.ShouldNotContain(entry =>
+            entry.Level >= LogLevel.Warning && entry.Category!.StartsWith("NATS", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ public sealed partial class CopyUpkeep(
     StreamCopies copies,
     CopyRemoval removal,
     CopySettings settings,
+    ConnectionCheck natsCheck,
     TimeProvider clock,
     ILogger<CopyUpkeep> logger) : BackgroundService
 {
@@ -28,6 +29,9 @@ public sealed partial class CopyUpkeep(
 
     private readonly LatestProblem _latestSearchProblem = new();
 
+    /// <summary>The <see cref="ConnectionCheck.Period"/> in which this round of checks began.</summary>
+    private int _period;
+
     private volatile IReadOnlyList<CopyStatus> _statuses = [.. settings.Streams.Select(stream => new CopyStatus(stream))];
 
     /// <summary>The streams in the settings, in that order, and then any others whose copy is being deleted.</summary>
@@ -40,6 +44,7 @@ public sealed partial class CopyUpkeep(
         var searchedAt = DateTimeOffset.MinValue;
         do
         {
+            _period = natsCheck.Period;
             // Never stops looking, because during an update the old Redeliver can still make a copy after this one
             // has deleted it.
             if (unconfigured is not { Count: 0 } || clock.GetUtcNow() - searchedAt >= TimeBetweenSearches)
@@ -86,10 +91,7 @@ public sealed partial class CopyUpkeep(
                 + $"and keeps trying. {FindReason(problem)}";
         }
 
-        if (_latestSearchProblem.IsNew(description))
-        {
-            LogProblem(description!);
-        }
+        await LogIfNewAsync(_latestSearchProblem, description, cancellationToken);
 
         return unconfigured;
     }
@@ -114,7 +116,7 @@ public sealed partial class CopyUpkeep(
                 stream, $"Redeliver couldn't check or change its copy of {stream}. {FindReason(problem)}");
         }
 
-        LogIfChanged(status);
+        await LogIfChangedAsync(status, cancellationToken);
         return status;
     }
 
@@ -211,7 +213,7 @@ public sealed partial class CopyUpkeep(
                 : $"Redeliver is removing its copy of {stream}, because COPY_STREAMS doesn't name it any more.");
     }
 
-    private void LogIfChanged(CopyStatus status)
+    private async Task LogIfChangedAsync(CopyStatus status, CancellationToken cancellationToken)
     {
         if (!_latestProblems.TryGetValue(status.Stream, out var latest))
         {
@@ -219,9 +221,17 @@ public sealed partial class CopyUpkeep(
             _latestProblems.Add(status.Stream, latest);
         }
 
-        if (latest.IsNew(status.Problem))
+        await LogIfNewAsync(latest, status.Problem, cancellationToken);
+    }
+
+    private async Task LogIfNewAsync(LatestProblem latest, string? problem, CancellationToken cancellationToken)
+    {
+        // Otherwise ConnectionCheck logs why NATS doesn't answer.
+        var isWorthLogging = problem is not null
+            && await natsCheck.IsStillInAsync(_period, cancellationToken);
+        if (latest.IsNew(isWorthLogging ? problem : null))
         {
-            LogProblem(status.Problem!);
+            LogProblem(problem!);
         }
     }
 

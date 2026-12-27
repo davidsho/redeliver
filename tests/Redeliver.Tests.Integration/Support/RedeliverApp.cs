@@ -36,6 +36,9 @@ public sealed class RedeliverApp(
     /// <summary>How long the page waits for each answer before it says it can't reach Redeliver.</summary>
     public static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long Redeliver waits for the servers when it starts, before it logs that as a problem.</summary>
+    public static readonly TimeSpan TimeForServersToStart = TimeSpan.FromSeconds(30);
+
     public NatsServer Nats { get; } = nats;
 
     /// <summary>Moves on only what Redeliver keeps in memory. PostgreSQL has a clock of its own.</summary>

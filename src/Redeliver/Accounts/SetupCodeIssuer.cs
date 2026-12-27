@@ -62,6 +62,6 @@ public sealed partial class SetupCodeIssuer(UsableDatabase database, ILogger<Set
     [LoggerMessage(LogLevel.Information, "Redeliver has an Admin")]
     private partial void LogHasAdmin();
 
-    [LoggerMessage(LogLevel.Warning, "There is no Admin yet. Open Redeliver and create one with this one-time setup code: {Code}")]
+    [LoggerMessage(LogLevel.Information, "There is no Admin yet. Open Redeliver and create one with this one-time setup code: {Code}")]
     private partial void LogCode(string code);
 }

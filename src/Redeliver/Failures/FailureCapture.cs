@@ -13,6 +13,8 @@ public sealed partial class FailureCapture(
     PendingAnnouncements announcements,
     OriginalMessages originals,
     UsableDatabase database,
+    ConnectionCheck natsCheck,
+    DatabaseCheck databaseCheck,
     ILogger<FailureCapture> logger) : BackgroundService
 {
     private const int BatchSize = 100;
@@ -35,15 +37,26 @@ public sealed partial class FailureCapture(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            var period = natsCheck.Period;
+            Exception? problem;
             try
             {
-                await CaptureBatchAsync(stoppingToken);
+                problem = await CaptureBatchAsync(stoppingToken);
             }
-            catch (Exception problem) when (IsExpected(problem) && !stoppingToken.IsCancellationRequested)
+            catch (Exception caught) when (IsExpected(caught) && !stoppingToken.IsCancellationRequested)
             {
-                Report(problem);
+                problem = caught;
+            }
+
+            SetStatus(problem);
+            if (problem is not null)
+            {
+                // Also gives a server that is stopping the time to stop, because it can still answer the checks. That is
+                // why it waits after a single message that couldn't be read too, at most once for each batch.
                 await Task.Delay(TimeBetweenTries, stoppingToken);
             }
+
+            await LogIfNewAsync(problem, period, stoppingToken);
         }
     }
 
@@ -51,7 +64,8 @@ public sealed partial class FailureCapture(
         problem is BlockedByStreamException or RefusedException || JetStreamErrors.IsFromNats(problem)
         || DatabaseCheck.IsFromPostgres(problem);
 
-    private async Task CaptureBatchAsync(CancellationToken cancellationToken)
+    /// <summary>Returns what went wrong if a message couldn't be read.</summary>
+    private async Task<Exception?> CaptureBatchAsync(CancellationToken cancellationToken)
     {
         var consumer = await announcements.PrepareAsync(cancellationToken);
         await using var context = await database.OpenAsync(cancellationToken);
@@ -63,7 +77,7 @@ public sealed partial class FailureCapture(
             problem = await TryCaptureAsync(context, message, cancellationToken) ?? problem;
         }
 
-        Report(problem);
+        return problem;
     }
 
     /// <summary>
@@ -128,20 +142,29 @@ public sealed partial class FailureCapture(
     /// <summary>PostgreSQL can't store this character in text, and a service can put it in a reason.</summary>
     private static string? WithoutNulls(string? text) => text?.Replace('\0', '\uFFFD');
 
-    private void Report(Exception? problem)
-    {
+    private void SetStatus(Exception? problem) =>
         _status = problem switch
         {
             null => new CaptureStatus(CaptureState.Running),
             BlockedByStreamException blocked => new CaptureStatus(CaptureState.BlockedByStream, blocked.Stream),
             _ => new CaptureStatus(CaptureState.NotRunning)
         };
-        // DatabaseCheck has logged why the database can't be used.
-        if (_latestProblem.IsNew(problem is RefusedException ? null : problem?.Message))
+
+    private async Task LogIfNewAsync(Exception? problem, int period, CancellationToken cancellationToken)
+    {
+        var isWorthLogging = problem is not null && !await IsLoggedByCheckAsync(problem, period, cancellationToken);
+        if (_latestProblem.IsNew(isWorthLogging ? problem!.Message : null))
         {
             LogProblem(problem!);
         }
     }
+
+    /// <summary>The checks log why NATS doesn't answer or the database can't be used.</summary>
+    private async Task<bool> IsLoggedByCheckAsync(Exception problem, int period, CancellationToken cancellationToken) =>
+        problem is RefusedException
+        || !await natsCheck.IsStillInAsync(period, cancellationToken)
+        || (DatabaseCheck.IsFromPostgres(problem)
+            && (await databaseCheck.RunAsync(cancellationToken)).State == DatabaseState.NotAvailable);
 
     [LoggerMessage(LogLevel.Warning, "Redeliver can't capture failures at the moment, and keeps trying")]
     private partial void LogProblem(Exception problem);
