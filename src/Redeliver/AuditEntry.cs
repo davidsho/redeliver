@@ -29,7 +29,7 @@ public sealed class AuditEntry
     public long? FailureId { get; init; }
 
     /// <summary>
-    /// The bulk replay that was started or cancelled, or that a replay belongs to. It is deleted before this entry is.
+    /// The bulk replay that was started, cancelled or resumed, or that a replay belongs to. It is deleted before this entry is.
     /// </summary>
     public long? BulkReplayId { get; init; }
 
@@ -99,7 +99,10 @@ public enum AuditAction
     StartBulkReplay,
 
     [JsonStringEnumMemberName("cancelBulkReplay")]
-    CancelBulkReplay
+    CancelBulkReplay,
+
+    [JsonStringEnumMemberName("resumeBulkReplay")]
+    ResumeBulkReplay
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AuditResult>))]
