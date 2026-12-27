@@ -148,8 +148,11 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 
 | Variable | Needed | Value |
 |---|---|---|
-| `NATS_URL` | Yes | The server's address, such as `nats://nats.example.com:4222` |
-| `NATS_CREDS_FILE` | If your server uses credentials files | The path to the `.creds` file. In a container, mount the file and make sure the app's user (id 1654) can read it |
+| `NATS_URL` | Yes | The server's address, such as `nats://nats.example.com:4222`. It can hold a [username and password, or a token](#sign-in-to-nats) |
+| `NATS_CREDS_FILE` | If your server uses credentials files | The path to the `.creds` file |
+| `NATS_NKEY_FILE` | If your server uses NKeys | The path to a file with the user's seed, which starts with `SU`. It can't be set together with `NATS_CREDS_FILE` |
+| `NATS_CA_FILE` | If a private authority signed your server's certificate | The path to that authority's certificate |
+| `NATS_CERT_FILE`, `NATS_KEY_FILE` | If your server asks for a client certificate | The paths to the certificate and its private key. Set both or neither |
 | `POSTGRES_CONNECTION_STRING` | Yes | Your database, such as `Host=db.example.com;Database=redeliver;Username=redeliver;Password=...` |
 | `FAILURE_RETENTION_DAYS` | No | How many days failures and bulk replays are kept, 30 if not set |
 | `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
@@ -158,6 +161,22 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `COPY_STREAMS` | No | The work-queue and interest streams to [keep a copy](#keep-a-copy-of-a-stream) of, separated by commas, such as `ORDERS,PAYMENTS`. None if not set |
 | `COPY_RETENTION_HOURS` | No | How many hours after a message was published its copy is kept, 24 if not set |
 | `COPY_MAX_MB` | No | The most space each copy may use, in megabytes, 1024 if not set |
+
+### Sign in to NATS
+
+Use what your NATS server asks for: a username and password or a token in `NATS_URL`, or one or more of the files above.
+
+| In `NATS_URL` | Write |
+|---|---|
+| A username and password | `nats://redeliver:s3cret@nats.example.com:4222` |
+| A token | `nats://t0ken@nats.example.com:4222` |
+
+- **Encode special characters** in a username, password or token, or Redeliver can't tell where it ends: `%40` for `@`, `%3A` for `:`, `%2F` for `/`, `%23` for `#`, `%3F` for `?`, `%2C` for `,` and `%25` for `%`. Neither the log nor the page ever shows what you put there.
+- **If you name several servers**, separated by commas, put the username and password or the token in the first. Redeliver uses them for all, and doesn't start if a later one has different ones.
+- **To send a password or token only over an encrypted connection**, start the address with `tls://`. With `nats://`, the connection is encrypted only if the server offers it.
+- **With `NATS_CA_FILE`, or a client certificate, the connection is always encrypted**, and Redeliver refuses a server that doesn't support that. With `NATS_CA_FILE`, it trusts only certificates signed by that authority, for the name in `NATS_URL`.
+- **Certificates and their keys must be in PEM format**, and the key can't have a password.
+- **In a container**, mount the files and make sure the app's user (id 1654) can read them. After you change one, restart Redeliver.
 
 ### Which failures it captures
 

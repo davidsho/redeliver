@@ -1,3 +1,5 @@
+using System.Net.Sockets;
+
 using NATS.Client.Core;
 
 namespace Redeliver;
@@ -5,7 +7,8 @@ namespace Redeliver;
 /// <summary>
 /// Gives the NATS client a log. The client logs an error each time it can't connect, about once a second, and tells
 /// nobody else why. So this keeps the reason for <see cref="ConnectionCheck"/> to log once, and passes on each
-/// attempt only at the Debug level.
+/// attempt only at the Debug level. It does the same when the client can't send because the connection broke, as
+/// happens on each attempt while a server refuses Redeliver's certificate.
 /// </summary>
 public sealed class NatsClientLog(ILoggerFactory loggers) : ILoggerFactory
 {
@@ -42,6 +45,7 @@ public sealed class NatsClientLog(ILoggerFactory loggers) : ILoggerFactory
             var isAboutConnecting = eventId == NatsLogEvents.Connection || eventId == NatsLogEvents.Security;
             // The client repeats a refusal, and what it logs about security, as the reason why it couldn't connect.
             var isAttempt = eventId == NatsLogEvents.Security
+                || (eventId == NatsLogEvents.Buffer && exception is IOException or SocketException)
                 || (isAboutConnecting && (exception is not null || logLevel <= LogLevel.Information))
                 || formatter(state, exception).Contains(Refusal, StringComparison.OrdinalIgnoreCase);
             if (isAboutConnecting && exception is not null)

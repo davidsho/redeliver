@@ -24,7 +24,8 @@ public sealed class RedeliverApp(
     CopyVariables? copies = null,
     string allowedSubjects = "",
     string? natsUrl = null,
-    int? metricsPort = null)
+    int? metricsPort = null,
+    NatsFiles? natsFiles = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -124,6 +125,10 @@ public sealed class RedeliverApp(
     {
         builder.UseSetting("NATS_URL", natsUrl ?? Nats.Url);
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
+        builder.UseSetting("NATS_NKEY_FILE", natsFiles?.NKey);
+        builder.UseSetting("NATS_CA_FILE", natsFiles?.Authority);
+        builder.UseSetting("NATS_CERT_FILE", natsFiles?.Certificate);
+        builder.UseSetting("NATS_KEY_FILE", natsFiles?.Key);
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);
         builder.UseSetting("AUDIT_RETENTION_DAYS", auditRetentionDays);
@@ -167,6 +172,10 @@ public sealed class RedeliverApp(
 
 /// <summary>The settings that turn on "keep a copy", as an administrator writes them.</summary>
 public sealed record CopyVariables(string Streams, string RetentionHours = "", string MaxMegabytes = "");
+
+/// <summary>The paths of the files, other than a credentials file, that the app signs in to NATS with.</summary>
+public sealed record NatsFiles(
+    string? NKey = null, string? Authority = null, string? Certificate = null, string? Key = null);
 
 /// <summary>What the app tells the page about its connections, read from the raw JSON.</summary>
 public sealed record ReportedConnections(ReportedConnection Nats, ReportedConnection Database);

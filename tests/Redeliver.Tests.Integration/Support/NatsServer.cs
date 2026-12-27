@@ -28,9 +28,12 @@ public sealed class NatsServer : IAsyncDisposable
 
     private readonly IContainer _container;
 
-    private NatsServer(string config) =>
-        _container = new ContainerBuilder($"nats:{Version}-alpine")
-            .WithResourceMapping(Encoding.UTF8.GetBytes(config), FilePath.Of(ConfigPath))
+    private NatsServer(string config, (string Path, string Text)[] files) =>
+        _container = files.Append((Path: ConfigPath, Text: config))
+            .Aggregate(
+                new ContainerBuilder($"nats:{Version}-alpine"),
+                (builder, file) =>
+                    builder.WithResourceMapping(Encoding.UTF8.GetBytes(file.Text), FilePath.Of(file.Path)))
             .WithEntrypoint("sh", "-c", RunWhileWanted)
             .WithPortBinding(Port, assignRandomHostPort: true)
             .Build();
@@ -42,8 +45,8 @@ public sealed class NatsServer : IAsyncDisposable
 
     public static Task<NatsServer> StartNewAsync() => StartNewAsync(WithJetStream, config: "");
 
-    public static Task<NatsServer> StartNewWithConfigAsync(string config) =>
-        StartNewAsync(WithConfig, config);
+    public static Task<NatsServer> StartNewWithConfigAsync(string config, params (string Path, string Text)[] files) =>
+        StartNewAsync(WithConfig, config, files);
 
     /// <summary>
     /// Moves the arguments into place, because a file that is written there is empty at first, and NATS could start
@@ -92,9 +95,10 @@ public sealed class NatsServer : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
-    private static async Task<NatsServer> StartNewAsync(string arguments, string config)
+    private static async Task<NatsServer> StartNewAsync(
+        string arguments, string config, params (string Path, string Text)[] files)
     {
-        var server = new NatsServer(config);
+        var server = new NatsServer(config, files);
         await server._container.StartAsync();
         await server.StartAsync(arguments);
         return server;
