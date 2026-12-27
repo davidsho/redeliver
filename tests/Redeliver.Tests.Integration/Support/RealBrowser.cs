@@ -23,6 +23,10 @@ public sealed class RealBrowser
     private static readonly Lazy<Task<IBrowser>> Chromium = new(StartChromiumAsync);
 
     private readonly ConcurrentQueue<string> _errors = new();
+
+    /// <summary>Why requests failed. Kept apart from the errors, because the page may have given up on them.</summary>
+    private readonly ConcurrentQueue<string> _failedRequests = new();
+
     private readonly Uri _app;
 
     private RealBrowser(Uri app, IPage page)
@@ -54,6 +58,7 @@ public sealed class RealBrowser
             });
         context.SetDefaultTimeout(MillisecondsToAppear);
         var browser = new RealBrowser(app, await context.NewPageAsync());
+        await context.RouteAsync("**", browser.AnswerAsync);
         try
         {
             await test(browser);
@@ -63,6 +68,12 @@ public sealed class RealBrowser
         {
             await browser.SaveEvidenceAsync();
             throw;
+        }
+        finally
+        {
+            // The page may still be waiting for an answer.
+            await context.UnrouteAllAsync(
+                new BrowserContextUnrouteAllOptions { Behavior = UnrouteBehavior.IgnoreErrors });
         }
     }
 
@@ -97,6 +108,27 @@ public sealed class RealBrowser
     /// <summary>The open failure's subject.</summary>
     public ILocator Subject => Page.Locator("#message h3");
 
+    /// <summary>
+    /// Has Playwright send the page's request instead of Chromium. Chromium drops the requests it is about to send when
+    /// the machine's network changes, which Docker does whenever another test starts or stops a container.
+    /// </summary>
+    /// <remarks>These requests have an Origin header, as Chromium's do, but no Sec-Fetch-Site.</remarks>
+    private async Task AnswerAsync(IRoute route)
+    {
+        try
+        {
+            // The page itself decides how long to wait and which redirects to follow.
+            var answer = await route.FetchAsync(new RouteFetchOptions { Timeout = 0, MaxRedirects = 0 });
+            await route.FulfillAsync(new RouteFulfillOptions { Response = answer });
+        }
+        catch (PlaywrightException problem)
+        {
+            // The page then can't load it. Chromium reports that as an error, but not why.
+            _failedRequests.Enqueue($"{route.Request.Url}: {problem.Message}");
+            await route.AbortAsync();
+        }
+    }
+
     private static async Task<IBrowser> StartChromiumAsync()
     {
         // Does nothing if it is there already.
@@ -113,6 +145,7 @@ public sealed class RealBrowser
         var path = Path.Combine(AppContext.BaseDirectory, "screenshots", $"{name}.png");
         var output = TestContext.Current.TestOutputHelper!;
         output.WriteLine($"The browser's console: {string.Join('\n', _errors)}");
+        output.WriteLine($"Failed requests: {string.Join('\n', _failedRequests)}");
         try
         {
             await Page.ScreenshotAsync(new PageScreenshotOptions { Path = path });

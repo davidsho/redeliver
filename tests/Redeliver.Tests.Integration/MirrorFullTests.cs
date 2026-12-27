@@ -14,6 +14,9 @@ public sealed class MirrorFullTests : MirrorTest
     private const int StreamIsFull = 10077;
     private const int StorageIsFull = 10023;
 
+    /// <summary>NATS stores 45 bytes for each message here.</summary>
+    private const int BytesForOne = 60;
+
     [Theory]
     [InlineData(StreamConfigRetention.Workqueue)]
     [InlineData(StreamConfigRetention.Interest)]
@@ -54,16 +57,19 @@ public sealed class MirrorFullTests : MirrorTest
         held.ShouldBeGreaterThanOrEqualTo(count - MostHeldWhenHealthy);
     }
 
-    /// <summary>A mirror releases messages after a quiet moment or many messages, not after each one.</summary>
+    /// <summary>
+    /// A mirror releases messages after a second without a new one, or after many messages, not after each one. There
+    /// is room for only one message, so that a slow machine is very unlikely to hide this: two messages within a second
+    /// are enough.
+    /// </summary>
     [Theory]
-    [InlineData(StreamConfigRetention.Workqueue, 200, -1)]
-    [InlineData(StreamConfigRetention.Workqueue, -1, 10_000)]
-    [InlineData(StreamConfigRetention.Interest, 200, -1)]
-    [InlineData(StreamConfigRetention.Interest, -1, 10_000)]
+    [InlineData(StreamConfigRetention.Workqueue, 1, -1)]
+    [InlineData(StreamConfigRetention.Workqueue, -1, BytesForOne)]
+    [InlineData(StreamConfigRetention.Interest, 1, -1)]
+    [InlineData(StreamConfigRetention.Interest, -1, BytesForOne)]
     public async Task Steady_traffic_fills_a_small_stream_that_refuses_new_messages_even_if_the_mirror_is_healthy(
         StreamConfigRetention retention, long mostMessages, long mostBytes)
     {
-        // Over either limit, because NATS stores more than 25 bytes for each message.
         const int moreThanFits = 400;
         await CreateStreamAsync(retention, stream =>
         {
