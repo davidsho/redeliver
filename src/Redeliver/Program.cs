@@ -14,6 +14,7 @@ using Redeliver.Copies;
 using Redeliver.Editing;
 using Redeliver.Failures;
 using Redeliver.Health;
+using Redeliver.Metrics;
 using Redeliver.Receivers;
 using Redeliver.Streams;
 
@@ -39,6 +40,7 @@ try
     builder.Services.AddSingleton(CopySettings.Read(builder.Configuration));
     builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(AllowedSubjects.Read(builder.Configuration));
+    builder.Services.AddSingleton(MetricsSettings.Read(builder.Configuration));
     builder.Services.AddSingleton<NatsClientLog>();
     builder.Services.AddSingleton(services =>
         natsSettings.CreateConnection(services.GetRequiredService<NatsClientLog>()));
@@ -75,6 +77,8 @@ try
     builder.Services.AddSingleton<BulkReplayRunner>();
     builder.Services.AddHostedService(services => services.GetRequiredService<BulkReplayRunner>());
     builder.Services.AddSingleton<BulkReplayManagement>();
+    builder.Services.AddSingleton<CapturedFailures>();
+    builder.Services.AddSingleton<MetricsReader>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
     builder.Services.AddHostedService<Expiry>();
@@ -106,8 +110,7 @@ try
 }
 catch (InvalidSettingException problem)
 {
-    await Console.Error.WriteLineAsync($"Redeliver {AppVersion.Current} can't start: {problem.Message}");
-    return 1;
+    return await ExplainAsync(problem);
 }
 
 app.Logger.LogVersion();
@@ -134,5 +137,26 @@ app.MapGet("/api/connection", Connections.ReadAsync).AllowAnonymous();
 app.MapHealth();
 app.MapPage();
 
-await app.RunAsync();
+await using (app)
+{
+    try
+    {
+        await app.StartAsync();
+        await using var metrics = await MetricsServer.StartAsync(app);
+        await app.WaitForShutdownAsync();
+    }
+    catch (InvalidSettingException problem)
+    {
+        // Otherwise the background work fails as the app is disposed, and its errors hide this one.
+        await app.StopAsync();
+        return await ExplainAsync(problem);
+    }
+}
+
 return 0;
+
+static async Task<int> ExplainAsync(InvalidSettingException problem)
+{
+    await Console.Error.WriteLineAsync($"Redeliver {AppVersion.Current} can't start: {problem.Message}");
+    return 1;
+}

@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Runtime.Versioning;
 
+using Microsoft.Extensions.Configuration;
+
+using Redeliver.Metrics;
 using Redeliver.Tests.Integration.Support;
 
 using Shouldly;
@@ -125,6 +128,50 @@ public sealed class SettingsTests
         exitCode.ShouldBe(1);
         error.ShouldContain("ALLOWED_SUBJECTS");
         error.ShouldContain($"\"{subject}\"");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("65536")]
+    [InlineData("9090.5")]
+    [InlineData("http")]
+    public async Task With_a_metrics_port_that_is_not_a_port_the_app_exits_with_an_error_naming_the_setting(string port)
+    {
+        var (exitCode, error) = await RunAppAsync(
+            "nats://localhost:4222", credentialsFile: "", other: ("METRICS_PORT", port));
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("METRICS_PORT");
+    }
+
+    /// <summary>The metrics need no sign-in, so nobody may get them without asking for them.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Without_a_metrics_port_there_are_no_metrics(string? port)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("METRICS_PORT", port)]).Build();
+
+        MetricsSettings.Read(configuration).Port.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task With_the_port_of_the_page_as_metrics_port_the_app_exits_with_an_error_naming_the_setting()
+    {
+        var port = $"{FreePort.Find()}";
+        var (exitCode, error) = await AppProcess.RunAsync(
+            [],
+            ("NATS_URL", "nats://localhost:4222"),
+            ("POSTGRES_CONNECTION_STRING", PostgresServer.Unreachable),
+            ("ASPNETCORE_HTTP_PORTS", port),
+            ("METRICS_PORT", port));
+
+        exitCode.ShouldBe(1);
+        error.ShouldStartWith("Redeliver ");
+        error.ShouldContain("METRICS_PORT");
     }
 
     private static Task<(int ExitCode, string Error)> RunAppAsync(
