@@ -53,6 +53,7 @@ public sealed class RealBrowser
                 ViewportSize = new ViewportSize { Width = width, Height = height }
             });
         context.SetDefaultTimeout(MillisecondsToAppear);
+        await context.RouteAsync("**", AnswerAsync);
         var browser = new RealBrowser(app, await context.NewPageAsync());
         try
         {
@@ -63,6 +64,12 @@ public sealed class RealBrowser
         {
             await browser.SaveEvidenceAsync();
             throw;
+        }
+        finally
+        {
+            // The page may still be waiting for an answer.
+            await context.UnrouteAllAsync(
+                new BrowserContextUnrouteAllOptions { Behavior = UnrouteBehavior.IgnoreErrors });
         }
     }
 
@@ -96,6 +103,26 @@ public sealed class RealBrowser
 
     /// <summary>The open failure's subject.</summary>
     public ILocator Subject => Page.Locator("#message h3");
+
+    /// <summary>
+    /// Has Playwright send the page's request instead of Chromium. Chromium drops the requests it is about to send when
+    /// the machine's network changes, which Docker does whenever another test starts or stops a container.
+    /// </summary>
+    /// <remarks>These requests have an Origin header, as Chromium's do, but no Sec-Fetch-Site.</remarks>
+    private static async Task AnswerAsync(IRoute route)
+    {
+        try
+        {
+            // The page itself decides how long to wait and which redirects to follow.
+            var answer = await route.FetchAsync(new RouteFetchOptions { Timeout = 0, MaxRedirects = 0 });
+            await route.FulfillAsync(new RouteFulfillOptions { Response = answer });
+        }
+        catch (PlaywrightException)
+        {
+            // The page then can't load it, and Chromium reports that as an error.
+            await route.AbortAsync();
+        }
+    }
 
     private static async Task<IBrowser> StartChromiumAsync()
     {
