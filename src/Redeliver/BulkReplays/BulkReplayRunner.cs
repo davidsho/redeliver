@@ -51,16 +51,19 @@ public sealed partial class BulkReplayRunner(
         await using var context = await database.OpenAsync(stoppingToken);
         var job = await context.BulkReplays.AsNoTracking()
             .SingleOrDefaultAsync(found => found.State == BulkReplayState.Running, stoppingToken);
-        if (_ready.Task.IsCompleted)
+        if (!_ready.Task.IsCompleted)
         {
-            await (job is null ? Task.CompletedTask : RunAsync(job, stoppingToken));
-        }
-        else
-        {
-            await (job is null
-                ? Task.CompletedTask
-                : InterruptAsync(context, job.Id, "Redeliver stopped while this was running.", stoppingToken));
+            await SettleAsync(context, stoppingToken);
+            if (job is not null)
+            {
+                await EndAsync(context, job.Id, "Redeliver stopped while this was running.", stoppingToken);
+            }
+
             _ready.SetResult();
+        }
+        else if (job is not null)
+        {
+            await RunAsync(job, stoppingToken);
         }
     }
 
@@ -87,9 +90,11 @@ public sealed partial class BulkReplayRunner(
 
         // If the app is stopping, the job stays as it is, and is interrupted when the app starts again.
         await SaveAsync(
-            context => problem is null
-                ? EndAsync(context, job.Id, null, stoppingToken)
-                : InterruptAsync(context, job.Id, problem, stoppingToken),
+            async context =>
+            {
+                await SettleAsync(context, stoppingToken);
+                await EndAsync(context, job.Id, problem, stoppingToken);
+            },
             stoppingToken);
     }
 
@@ -211,24 +216,23 @@ public sealed partial class BulkReplayRunner(
                 cancellationToken);
 
     /// <summary>
-    /// A message can have been on its way when the job stopped, and only the audit log then knows of it.
+    /// A message can have been on its way when a job stopped, also one that was cancelled, and only the audit log then
+    /// knows of it. Used only while nothing is being sent.
     /// </summary>
-    private static async Task InterruptAsync(
-        RedeliverDbContext context, long id, string problem, CancellationToken cancellationToken)
+    private static async Task SettleAsync(RedeliverDbContext context, CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        var next = await NextOf(context, id).FirstOrDefaultAsync(cancellationToken);
-        var attempt = next is null
-            ? null
-            : await context.AuditEntries.AsNoTracking().FirstOrDefaultAsync(
-                entry => entry.BulkReplayId == id && entry.FailureId == next.FailureId, cancellationToken);
-        if (attempt is not null)
+        var attempts = await context.BulkReplayItems.AsNoTracking()
+            .Where(item => item.Outcome == BulkReplayOutcome.Waiting)
+            .Join(
+                context.AuditEntries.AsNoTracking(),
+                item => new { Job = (long?)item.BulkReplayId, Failure = (long?)item.FailureId },
+                entry => new { Job = entry.BulkReplayId, Failure = entry.FailureId },
+                (item, entry) => new { Item = item, Entry = entry })
+            .ToListAsync(cancellationToken);
+        foreach (var attempt in attempts)
         {
-            await SaveOutcomeAsync(context, next!, Describe(attempt), cancellationToken);
+            await SaveOutcomeAsync(context, attempt.Item, Describe(attempt.Entry), cancellationToken);
         }
-
-        await EndAsync(context, id, problem, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>Changes nothing if someone has cancelled the job.</summary>

@@ -25,6 +25,12 @@
           because no stream stores their subject, or NATS uses it itself.
         </p>
       }
+      @if (preview.maybeStored > 0) {
+        <p>
+          <strong>{{ preview.maybeStored.toLocaleString() }}</strong> of those to be sent may
+          already have been stored by an earlier attempt. Sending them again can store them twice.
+        </p>
+      }
     </div>
     @if (preview.count > 0) {
       @if (preview.receivers.length > 0) {
@@ -35,17 +41,18 @@
           that failed.
         </p>
       }
-      <form (submit)="start($event, preview, rate.valueAsNumber)">
+      <form (submit)="start($event, preview)">
         <label for="rate">Messages a second, at most</label>
         <input
-          #rate
+          #rateField
           id="rate"
           type="number"
           min="1"
           [max]="highestRate"
           step="1"
           required
-          [value]="usualRate"
+          [value]="rate()"
+          (change)="rate.set(rateField.valueAsNumber)"
           aria-describedby="rate-hint"
         />
         <button class="main" [disabled]="isStarting() || preview.receivers.length === 0">

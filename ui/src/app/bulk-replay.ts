@@ -29,7 +29,7 @@ interface Job {
   rate: number;
   filter: Choice;
   state: State;
-  /** Why it was interrupted. */
+  /** Why it was interrupted, also if it was cancelled after that. */
   problem: string | null;
   total: number;
   sent: number;
@@ -90,12 +90,15 @@ export class BulkReplay {
           return this.reloads.pipe(
             startWith(undefined),
             // Also once it has ended, because a message can still have been on its way.
-            switchMap(() => timer(0, MILLISECONDS_BETWEEN_CHECKS)),
-            exhaustMap((checks) =>
-              this.requests.get<Job>(`/api/bulk-replays/${id}`, this.problem, {
-                params: after ? { after } : {},
-                isAutomatic: checks > 0,
-              }),
+            switchMap(() =>
+              timer(0, MILLISECONDS_BETWEEN_CHECKS).pipe(
+                exhaustMap((checks) =>
+                  this.requests.get<Job>(`/api/bulk-replays/${id}`, this.problem, {
+                    params: after ? { after } : {},
+                    isAutomatic: checks > 0,
+                  }),
+                ),
+              ),
             ),
           );
         }),

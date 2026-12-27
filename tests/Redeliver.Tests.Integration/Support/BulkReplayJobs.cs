@@ -29,7 +29,7 @@ public sealed class BulkReplayJobs(Browser browser)
 
     /// <summary>Asks to replay what the preview showed.</summary>
     public Task<Answer> AskToStartAsync(string filter, ReportedPreview seen, int rate) =>
-        browser.SendAsync(HttpMethod.Post, $"/api/bulk-replays{filter}", new { rate, seen.LastId, seen.Count });
+        browser.SendAsync(HttpMethod.Post, $"/api/bulk-replays{filter}", new { rate, seen.LastId, seen.LastAuditId });
 
     /// <summary>Starts replaying what matches now, and returns the job's ID.</summary>
     public async Task<long> StartAsync(string filter, int rate = 50)
@@ -48,11 +48,11 @@ public sealed class BulkReplayJobs(Browser browser)
         return JsonSerializer.Deserialize<ReportedJob>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
-    public async Task<IReadOnlyList<ReportedListedJob>> ListAsync()
+    public async Task<ReportedJobPage> ListAsync(string query = "")
     {
-        var answer = await browser.SendAsync(HttpMethod.Get, "/api/bulk-replays");
+        var answer = await browser.SendAsync(HttpMethod.Get, $"/api/bulk-replays{query}");
         answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
-        return JsonSerializer.Deserialize<IReadOnlyList<ReportedListedJob>>(answer.Body, JsonSerializerOptions.Web)!;
+        return JsonSerializer.Deserialize<ReportedJobPage>(answer.Body, JsonSerializerOptions.Web)!;
     }
 
     public Task<Answer> CancelAsync(long id) => browser.SendAsync(HttpMethod.Post, $"/api/bulk-replays/{id}/cancel");
@@ -81,7 +81,15 @@ public sealed class BulkReplayJobs(Browser browser)
 }
 
 public sealed record ReportedPreview(
-    int Count, int Unavailable, int WillFail, long LastId, IReadOnlyList<ReportedReceiver> Receivers);
+    int Count,
+    int Unavailable,
+    int WillFail,
+    int MaybeStored,
+    long LastId,
+    long LastAuditId,
+    IReadOnlyList<ReportedReceiver> Receivers);
+
+public sealed record ReportedJobPage(IReadOnlyList<ReportedListedJob> BulkReplays, bool HasOlder);
 
 public sealed record ReportedListedJob(long Id, string Username, DateTimeOffset StartedAt, string State, int Total);
 

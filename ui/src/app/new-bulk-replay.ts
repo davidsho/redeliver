@@ -11,10 +11,13 @@ interface Preview {
   /** How many would be sent, of which `willFail` have a subject that can't be sent to. */
   count: number;
   willFail: number;
+  /** How many of them were sent before, without Redeliver learning whether they were stored. */
+  maybeStored: number;
   /** How many more match, but have no message to send. */
   unavailable: number;
-  /** Sent back, so that nothing starts that the user hasn't seen. */
+  /** Both are sent back, so that nothing starts that the user hasn't seen. */
   lastId: number;
+  lastAuditId: number;
   receivers: Receiver[];
 }
 
@@ -39,7 +42,8 @@ export class NewBulkReplay {
   private readonly failedWith = signal<number | undefined>(undefined);
 
   protected readonly highestRate = 50;
-  protected readonly usualRate = 10;
+  /** Kept while the preview is loaded again. */
+  protected readonly rate = signal(10);
   protected readonly canReplay = inject(SignedInUser).canReplayAndDiscard;
   protected readonly filter = computed<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(this.params()).filter(([name]) => FILTERS.includes(name))),
@@ -79,7 +83,7 @@ export class NewBulkReplay {
     this.reloads.next();
   }
 
-  protected start(event: Event, { count, lastId }: Preview, rate: number): void {
+  protected start(event: Event, { lastId, lastAuditId }: Preview): void {
     event.preventDefault();
     this.isStarting.set(true);
     this.startProblem.set(undefined);
@@ -87,7 +91,7 @@ export class NewBulkReplay {
     this.requests
       .post<{ id: number }>(
         `/api/bulk-replays?${new URLSearchParams(this.filter())}`,
-        { rate, count, lastId },
+        { rate: this.rate(), lastId, lastAuditId },
         this.startProblem,
         { noAnswer: NO_ANSWER, failedWith: this.failedWith },
       )

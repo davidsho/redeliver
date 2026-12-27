@@ -59,7 +59,7 @@ public sealed class BulkReplayTests(AppWithAdmin fixture) : IClassFixture<AppWit
 
         var preview = await Jobs.PreviewAsync("?stream=SEEN&status=open");
 
-        (preview.Count, preview.Unavailable, preview.WillFail, preview.LastId).ShouldBe((6, 1, 2, lastId));
+        (preview.Count, preview.Unavailable, preview.WillFail, preview.MaybeStored, preview.LastId).ShouldBe((6, 1, 2, 0, lastId));
         preview.Receivers.Select(receiver => receiver.ToString())
             .ShouldBe(["SEEN: all, only-b", "SEEN_TOO: "], ignoreOrder: true);
     }
@@ -117,6 +117,25 @@ public sealed class BulkReplayTests(AppWithAdmin fixture) : IClassFixture<AppWit
         job.Counts.ShouldBe((2, 0, 0, 0));
         (await List.ReadAsync("?stream=FIXED&status=open")).Failures.Select(failure => failure.Id)
             .ShouldBe([afterLooking, afterStarting], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Nothing_starts_if_a_failure_that_matches_was_changed_after_the_preview()
+    {
+        await _services.CreateStreamAsync("SWAPPED");
+        var failures = await AddAsync("SWAPPED", 3);
+        await List.DiscardAsync(failures[0]);
+        var seen = await Jobs.PreviewAsync("?stream=SWAPPED");
+
+        // As many match as before, but not the same ones.
+        await List.ReopenAsync(failures[0]);
+        await List.DiscardAsync(failures[1]);
+        await AssertRefusedAsync("?stream=SWAPPED", seen, 1, HttpStatusCode.PreconditionFailed);
+
+        seen = await Jobs.PreviewAsync("?stream=SWAPPED");
+        await List.DiscardAsync(failures[2]);
+        var job = await Jobs.WaitUntilEndedAsync(await StartSeenAsync("?stream=SWAPPED", seen));
+        job.Counts.ShouldBe((1, 0, 0, 0), "One that no longer matches doesn't prevent the start");
     }
 
     [Fact]
@@ -257,8 +276,9 @@ public sealed class BulkReplayTests(AppWithAdmin fixture) : IClassFixture<AppWit
         await AssertRefusedAsync("?stream=REFUSED&status=discarded", seen, 1, HttpStatusCode.BadRequest);
         await List.ReopenAsync(id);
         await AssertRefusedAsync("?stream=REFUSED", seen, 1, HttpStatusCode.PreconditionFailed);
-        await AssertRefusedAsync("?stream=REFUSED", seen with { Count = 1 }, 0, HttpStatusCode.BadRequest);
-        await AssertRefusedAsync("?stream=REFUSED", seen with { Count = 1 }, 51, HttpStatusCode.BadRequest);
+        seen = await Jobs.PreviewAsync("?stream=REFUSED");
+        await AssertRefusedAsync("?stream=REFUSED", seen, 0, HttpStatusCode.BadRequest);
+        await AssertRefusedAsync("?stream=REFUSED", seen, 51, HttpStatusCode.BadRequest);
 
         (await _services.ReadAllAsync("REFUSED")).ShouldBeEmpty();
     }
@@ -279,9 +299,26 @@ public sealed class BulkReplayTests(AppWithAdmin fixture) : IClassFixture<AppWit
         (await watched.CancelAsync(id)).Status.ShouldBe(HttpStatusCode.Forbidden);
 
         (await watched.WaitUntilEndedAsync(id)).Counts.ShouldBe((1, 0, 0, 0));
-        var listed = (await watched.ListAsync())[0];
+        var listed = (await watched.ListAsync()).BulkReplays[0];
         (listed.Id, listed.Username, listed.State, listed.Total).ShouldBe((id, Operator, "finished", 1));
         (await watched.AskAsync(id + 1)).Status.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task The_list_shows_the_newest_100_and_then_older_ones()
+    {
+        await fixture.Postgres.QueryAsync(
+            """
+            INSERT INTO "BulkReplays" ("Username", "StartedAt", "EndedAt", "Rate", "State", "Total")
+            SELECT 'olivia', now(), now(), 1, 'Finished', 1 FROM generate_series(1, 101)
+            """);
+
+        var newest = await Jobs.ListAsync();
+        var older = await Jobs.ListAsync($"?before={newest.BulkReplays[^1].Id}");
+
+        (newest.BulkReplays.Count, newest.HasOlder, older.HasOlder).ShouldBe((100, true, false));
+        newest.BulkReplays.Concat(older.BulkReplays).Select(job => job.Id).ShouldBeInOrder(SortDirection.Descending);
+        older.BulkReplays[0].Id.ShouldBe(newest.BulkReplays[^1].Id - 1);
     }
 
     [Fact]

@@ -194,15 +194,15 @@ An Operator, Publisher or Admin can choose **Replay** above a failure's message.
 
 ### Replay many failures at once
 
-After an outage, an Operator, Publisher or Admin can send every failure that matches again in one go. Filter the list of open failures, and choose **Replay all** above it. The page shows how many will be sent, how many can't be because their message is no longer available, and every stream and consumer that would receive any of them. Nothing is sent until you choose **Replay … now**.
+After an outage, an Operator, Publisher or Admin can send every failure that matches again in one go. Filter the list of open failures, and choose **Replay all** above it. The page shows how many will be sent, how many can't be because their message is no longer available, how many may already have been stored by an earlier attempt, and every stream and consumer that would receive any of them. Nothing is sent until you choose **Replay … now**.
 
 - **You choose the rate**, from 1 to 50 messages a second, 10 unless you change it. It can be slower than that, but never faster.
 - **The oldest failure is sent first**, and each one under the same rules as [a single replay](#replay-a-failed-message). One that fails stays open, and the rest carry on.
-- **What is sent is fixed when you start.** Failures that match later aren't sent. One is skipped if, by its turn, someone has replayed, discarded or otherwise changed it, or it has expired.
-- **It runs in the background**, also when the page is closed. Its own page counts what was sent, failed, was skipped and remains, and lists what wasn't confirmed, with the reason. **Bulk replays**, at the top of the page, lists all of them, for Viewers too.
+- **What is sent is fixed when you start.** Failures that match later aren't sent. If someone has replayed or reopened one that matches since the page counted them, nothing starts and the page counts again. One is skipped if, by its turn, someone has replayed, discarded or otherwise changed it, or it has expired.
+- **It runs in the background**, also when the page is closed. Its own page counts what was sent, failed, was skipped and remains, and lists what needs a look, with the reason. **Bulk replays**, at the top of the page, lists all of them, newest first, for Viewers too.
 - **Any Operator can cancel it.** Nothing more is sent after that, except a message that was already on its way, which is counted.
 - **Only one runs at a time**, of at most 10,000 failures. If more match, narrow the filter.
-- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself, and can't be resumed yet. What remains is still open, so you can start another.
+- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself, and can't be resumed yet. What remains is still open, so you can start another. That one also sends those that failed again.
 - **Starting and cancelling are recorded** in the database with who, when and the filter, and so is each replay, under the name of whoever started it. If the start can't be recorded, nothing is sent.
 - **Bulk replays are kept for as long as failures.**
 

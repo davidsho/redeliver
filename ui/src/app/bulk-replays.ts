@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
-import { exhaustMap, timer } from 'rxjs';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { exhaustMap, switchMap, timer } from 'rxjs';
 import { State, STATES } from './bulk-replay-job';
 import { MILLISECONDS_BETWEEN_CHECKS } from './loaded-failures';
 import { Requests } from './requests';
@@ -16,7 +16,12 @@ interface ListedJob {
   total: number;
 }
 
-/** The newest bulk replays, so that anyone can find one after its page was closed. */
+interface JobPage {
+  bulkReplays: ListedJob[];
+  hasOlder: boolean;
+}
+
+/** Every bulk replay that is still kept, newest first, so that anyone can find one after its page was closed. */
 @Component({
   selector: 'app-bulk-replays',
   imports: [DatePipe, RouterLink],
@@ -24,23 +29,36 @@ interface ListedJob {
   templateUrl: './bulk-replays.html',
 })
 export class BulkReplays {
+  private readonly params = toSignal(inject(ActivatedRoute).queryParams, { requireSync: true });
+
   protected readonly states = STATES;
   protected readonly timeFormat = FULL_TIME_FORMAT;
-  protected readonly jobs = signal<ListedJob[] | undefined>(undefined);
+  protected readonly before = computed<string | undefined>(() => this.params()['before']);
+  /** Undefined until the first answer for this address. */
+  protected readonly page = signal<JobPage | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
 
   constructor() {
     const requests = inject(Requests);
-    timer(0, MILLISECONDS_BETWEEN_CHECKS)
+    toObservable(this.before)
       .pipe(
-        exhaustMap((checks) =>
-          requests.get<ListedJob[]>('/api/bulk-replays', this.problem, { isAutomatic: checks > 0 }),
-        ),
+        switchMap((before) => {
+          this.page.set(undefined);
+          this.problem.set(undefined);
+          return timer(0, MILLISECONDS_BETWEEN_CHECKS).pipe(
+            exhaustMap((checks) =>
+              requests.get<JobPage>('/api/bulk-replays', this.problem, {
+                params: before ? { before } : {},
+                isAutomatic: checks > 0,
+              }),
+            ),
+          );
+        }),
         takeUntilDestroyed(),
       )
-      .subscribe((jobs) => {
+      .subscribe((page) => {
         this.problem.set(undefined);
-        this.jobs.set(jobs);
+        this.page.set(page);
       });
   }
 }

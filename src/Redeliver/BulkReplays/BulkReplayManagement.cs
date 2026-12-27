@@ -23,16 +23,25 @@ public sealed class BulkReplayManagement(
     public async Task<BulkReplayPreview> PreviewAsync(FailureFilter filter, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
+        // Read before the failures, so a change meanwhile counts as one that the user hasn't seen.
+        var lastAuditId = await context.AuditEntries.MaxAsync(entry => (long?)entry.Id, cancellationToken) ?? 0;
         var lastId = await context.Failures.MaxAsync(failure => (long?)failure.Id, cancellationToken) ?? 0;
         var matching = FindOpen(context, filter, lastId);
+        var sendable = matching.Where(failure => failure.Subject != null);
+        var count = await sendable.CountAsync(cancellationToken);
+        ValidateNotTooMany(count);
+
         var unavailable = await matching.CountAsync(failure => failure.Subject == null, cancellationToken);
-        var subjects = await matching.Where(failure => failure.Subject != null)
+        var maybeStored = await sendable.CountAsync(
+            failure => context.AuditEntries.Any(
+                entry => entry.FailureId == failure.Id
+                    && (entry.Result == AuditResult.Unconfirmed || entry.Result == AuditResult.Unknown)),
+            cancellationToken);
+        var subjects = await sendable
             .GroupBy(failure => failure.Subject!)
             .Select(same => new { Subject = same.Key, Count = same.Count() })
             .OrderBy(same => same.Subject)
             .ToListAsync(cancellationToken);
-        var count = subjects.Sum(same => same.Count);
-        ValidateNotTooMany(count);
 
         var allowed = subjects.Select(same => same.Subject).Where(subject => !MessageSender.IsReserved(subject)).ToList();
         var found = allowed.Count == 0
@@ -40,7 +49,7 @@ public sealed class BulkReplayManagement(
             : await receivers.FindForAllAsync(allowed, cancellationToken);
         var stored = allowed.Except(found.UnstoredSubjects).ToHashSet();
         var willFail = subjects.Where(same => !stored.Contains(same.Subject)).Sum(same => same.Count);
-        return new BulkReplayPreview(count, unavailable, willFail, lastId, found.Receivers);
+        return new BulkReplayPreview(count, unavailable, willFail, maybeStored, lastId, lastAuditId, found.Receivers);
     }
 
     /// <summary>Returns the job's ID. Saves the job together with its audit entry, so neither exists without the other.</summary>
@@ -54,15 +63,15 @@ public sealed class BulkReplayManagement(
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.WaitForTurnAsync(Turn, cancellationToken);
         await ValidateNoneRunsAsync(context, cancellationToken);
-        var chosen = await FindOpen(context, filter, request.LastId)
-            .Where(failure => failure.Subject != null)
+        var sendable = FindOpen(context, filter, request.LastId).Where(failure => failure.Subject != null);
+        var chosen = await sendable
             .OrderBy(failure => failure.AnnouncedAt).ThenBy(failure => failure.Id)
             .Take(MostFailures + 1)
             .Select(failure => new { failure.Id, failure.Version })
             .ToListAsync(cancellationToken);
         ValidateNotTooMany(chosen.Count);
         ValidateAny(chosen.Count);
-        ValidateNotMoreThanSeen(chosen.Count, request.Count);
+        await ValidateUnchangedAsync(context, sendable, request.LastAuditId, cancellationToken);
 
         var job = new BulkReplay
         {
@@ -94,7 +103,7 @@ public sealed class BulkReplayManagement(
 
     /// <summary>
     /// The runner reads the state before each message, so once this is saved it starts no other. One that it has already
-    /// started is still counted.
+    /// started is still counted. If it was interrupted, it had already ended then.
     /// </summary>
     public async Task CancelAsync(long id, string username, CancellationToken cancellationToken)
     {
@@ -107,7 +116,7 @@ public sealed class BulkReplayManagement(
             .ExecuteUpdateAsync(
                 set => set
                     .SetProperty(job => job.State, BulkReplayState.Cancelled)
-                    .SetProperty(job => job.EndedAt, DateTimeOffset.UtcNow),
+                    .SetProperty(job => job.EndedAt, job => job.EndedAt ?? DateTimeOffset.UtcNow),
                 cancellationToken);
         var job = await context.BulkReplays.AsNoTracking().SingleOrDefaultAsync(found => found.Id == id, cancellationToken)
             ?? throw NotFound();
@@ -181,14 +190,22 @@ public sealed class BulkReplayManagement(
         }
     }
 
-    /// <summary>A failure that was reopened meanwhile can match again. The user hasn't agreed to send that one.</summary>
-    private static void ValidateNotMoreThanSeen(int count, int seen)
+    /// <summary>
+    /// One that was reopened since the user looked can match again, and one that was replayed may have been stored. The
+    /// user hasn't agreed to send those. Every change to a failure is in the audit log. One that no longer matches isn't
+    /// sent, so it doesn't matter.
+    /// </summary>
+    private static async Task ValidateUnchangedAsync(
+        RedeliverDbContext context, IQueryable<Failure> sendable, long lastAuditId, CancellationToken cancellationToken)
     {
-        if (count > seen)
+        var isChanged = await context.AuditEntries.AnyAsync(
+            entry => entry.Id > lastAuditId && sendable.Any(failure => failure.Id == entry.FailureId), cancellationToken);
+        if (isChanged)
         {
             throw new RefusedException(
                 StatusCodes.Status412PreconditionFailed,
-                "More failures match than when you looked, so nothing was started. Check again what would be sent.");
+                "Someone has replayed or reopened a failure that matches since you looked, so nothing was started. Check "
+                + "again what would be sent.");
         }
     }
 
@@ -216,11 +233,18 @@ public sealed class BulkReplayManagement(
 
 /// <summary>
 /// What a bulk replay would do. Count is how many it would send, of which WillFail have a subject that no stream stores
-/// or that NATS uses itself. Unavailable is how many more match, but have no message to send. LastId is the last failure
-/// saved before this was read, whether or not it matches.
+/// or that NATS uses itself, and MaybeStored were sent before without Redeliver learning whether they were stored.
+/// Unavailable is how many more match, but have no message to send. LastId and LastAuditId are the last failure and
+/// audit entry saved before this was read, whether or not they match.
 /// </summary>
 public sealed record BulkReplayPreview(
-    int Count, int Unavailable, int WillFail, long LastId, IReadOnlyList<Receiver> Receivers);
+    int Count,
+    int Unavailable,
+    int WillFail,
+    int MaybeStored,
+    long LastId,
+    long LastAuditId,
+    IReadOnlyList<Receiver> Receivers);
 
-/// <summary>LastId and Count are those of the preview that the user saw.</summary>
-public sealed record StartBulkReplayRequest(int Rate, long LastId, int Count);
+/// <summary>LastId and LastAuditId are those of the preview that the user saw.</summary>
+public sealed record StartBulkReplayRequest(int Rate, long LastId, long LastAuditId);

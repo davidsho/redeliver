@@ -6,7 +6,9 @@ const PREVIEW = {
   count: 1200,
   willFail: 0,
   unavailable: 0,
+  maybeStored: 0,
   lastId: 99,
+  lastAuditId: 40,
   receivers: [{ stream: 'ORDERS', consumers: ['billing', 'shipping'] }],
 };
 const ADDRESS = '/bulk-replays/new?stream=ORDERS&subject=orders.*';
@@ -44,6 +46,12 @@ describe('NewBulkReplay', () => {
     return page.http.expectOne((sent) => sent.method === 'POST');
   }
 
+  async function chooseRate(rate: string): Promise<void> {
+    page.field('rate').value = rate;
+    page.field('rate').dispatchEvent(new Event('change'));
+    await page.wait();
+  }
+
   async function refuse(request: TestRequest, status: number, detail: string): Promise<void> {
     request.flush({ detail }, { status, statusText: 'Refused' });
     await page.wait();
@@ -57,13 +65,14 @@ describe('NewBulkReplay', () => {
       'stream=ORDERS',
       'subject=orders.*',
     ]);
-    request.flush({ ...PREVIEW, unavailable: 7, willFail: 5 });
+    request.flush({ ...PREVIEW, unavailable: 7, willFail: 5, maybeStored: 3 });
     await page.wait();
 
     expect(page.text).toContain('Open failures with stream ORDERS, subject orders.*');
     expect(page.text).toContain('1,200 will be sent, oldest first');
     expect(page.text).toContain("7 can't be sent, because the message is no longer available");
     expect(page.text).toContain('5 of those to be sent will fail');
+    expect(page.text).toContain('3 of those to be sent may already have been stored');
     expect(page.text).toContain('billing');
     expect(page.text).toContain('shipping');
   });
@@ -75,7 +84,7 @@ describe('NewBulkReplay', () => {
     const request = await submit();
 
     expect(request.request.url).toBe('/api/bulk-replays?stream=ORDERS&subject=orders.*');
-    expect(request.request.body).toEqual({ rate: 10, count: 1200, lastId: 99 });
+    expect(request.request.body).toEqual({ rate: 10, lastId: 99, lastAuditId: 40 });
     expect((page.control('Starting') as HTMLButtonElement).disabled).toBe(true);
     request.flush({ id: 3 });
     await page.wait();
@@ -85,9 +94,9 @@ describe('NewBulkReplay', () => {
   it('starts at another rate', async () => {
     await open();
     await answerPreview();
-    page.field('rate').value = '50';
+    await chooseRate('50');
 
-    expect((await submit()).request.body).toEqual({ rate: 50, count: 1200, lastId: 99 });
+    expect((await submit()).request.body).toEqual({ rate: 50, lastId: 99, lastAuditId: 40 });
   });
 
   it('says who started the job that is running', async () => {
@@ -99,14 +108,27 @@ describe('NewBulkReplay', () => {
     expect(page.has('Replay 1,200 now')).toBe(true);
   });
 
-  it('shows the preview again when more would be sent than it said', async () => {
+  it('shows the preview again when something changed since', async () => {
     await open();
     await answerPreview();
-    await refuse(await submit(), 412, 'More failures match than when you looked.');
+    await refuse(await submit(), 412, 'Someone has reopened a failure.');
     await answerPreview({ ...PREVIEW, count: 1201 });
 
-    expect(page.text).toContain('More failures match than when you looked.');
+    expect(page.text).toContain('Someone has reopened a failure.');
     expect(page.has('Replay 1,201 now')).toBe(true);
+  });
+
+  it('keeps the chosen rate when it shows the preview again', async () => {
+    await open();
+    await answerPreview();
+    await chooseRate('2');
+    await refuse(await submit(), 412, 'A failure was changed.');
+    await answerPreview();
+    expect(page.field('rate').value).toBe('2');
+
+    await page.click('Check again');
+    await answerPreview();
+    expect((await submit()).request.body).toMatchObject({ rate: 2 });
   });
 
   it('cannot start with nothing to send', async () => {

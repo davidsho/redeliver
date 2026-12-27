@@ -74,7 +74,7 @@ describe('BulkReplay', () => {
     expect(request().request.headers.has('Redeliver-Automatic')).toBe(true);
   });
 
-  it('lists what was not confirmed, with the reason and a link while the failure exists', async () => {
+  it('lists what needs a look, with the reason and a link while the failure exists', async () => {
     await open('viewer');
     await answer({
       items: [
@@ -131,6 +131,27 @@ describe('BulkReplay', () => {
     expect(page.has('Cancel this bulk replay')).toBe(false);
   });
 
+  it('shows at once that it was cancelled, even if an earlier check has no answer yet', async () => {
+    await open();
+    await answer({});
+    await page.wait(3000);
+    const earlier = request();
+    await page.click('Cancel this bulk replay');
+    page.http.expectOne('/api/bulk-replays/3/cancel').flush(null);
+    await page.wait();
+
+    expect(earlier.cancelled).toBe(true);
+    await answer({ state: 'cancelled' });
+    expect(page.text).toContain('Cancelled');
+  });
+
+  it('says that one was interrupted before it was cancelled', async () => {
+    await open();
+    await answer({ state: 'cancelled', problem: "NATS didn't answer." });
+
+    expect(page.text).toContain("Cancelled. It was interrupted before that: NATS didn't answer.");
+  });
+
   it('says why it could not be cancelled', async () => {
     await open();
     await answer({});
@@ -169,10 +190,10 @@ describe('BulkReplay', () => {
     expect(counts()[0]).toBe('Sent1,200');
   });
 
-  it('lists all of them for anyone', async () => {
+  it('lists them for anyone, a page at a time', async () => {
     await open('viewer', '/bulk-replays');
     const list = page.http.expectOne('/api/bulk-replays');
-    list.flush([JOB, { ...JOB, id: 2, state: 'interrupted' }]);
+    list.flush({ bulkReplays: [JOB, { ...JOB, id: 2, state: 'interrupted' }], hasOlder: true });
     await page.wait();
 
     expect(page.control('Bulk replay 3').getAttribute('href')).toBe('/bulk-replays/3');
@@ -180,5 +201,16 @@ describe('BulkReplay', () => {
     expect(rows[0]).toContain('olivia');
     expect(rows[0]).toContain('2,000');
     expect(rows[1]).toContain('Interrupted');
+
+    await page.click('Older');
+    expect(page.address).toBe('/bulk-replays?before=2');
+    const older = page.http.expectOne((sent) => sent.url === '/api/bulk-replays');
+    expect(older.request.params.get('before')).toBe('2');
+    older.flush({ bulkReplays: [{ ...JOB, id: 1 }], hasOlder: false });
+    await page.wait();
+    expect(page.has('Bulk replay 1')).toBe(true);
+    expect(page.has('Older')).toBe(false);
+    await page.click('Newest');
+    expect(page.address).toBe('/bulk-replays');
   });
 });

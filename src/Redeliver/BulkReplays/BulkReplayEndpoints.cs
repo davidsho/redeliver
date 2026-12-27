@@ -35,16 +35,19 @@ public static class BulkReplayEndpoints
         }).RequireRole(Role.Operator);
     }
 
-    /// <summary>Returns the newest.</summary>
-    private static async Task<List<ListedBulkReplay>> ListAsync(
-        UsableDatabase database, CancellationToken cancellationToken)
+    /// <summary>Returns the newest, or the newest that are older than the one with the given ID.</summary>
+    private static async Task<BulkReplayPage> ListAsync(
+        long? before, UsableDatabase database, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
-        return await context.BulkReplays
+        // One more than a page, to know whether there are older ones.
+        var found = await context.BulkReplays
+            .Where(job => before == null || job.Id < before)
             .OrderByDescending(job => job.Id)
-            .Take(PageSize)
+            .Take(PageSize + 1)
             .Select(job => new ListedBulkReplay(job.Id, job.Username, job.StartedAt, job.State, job.Total))
             .ToListAsync(cancellationToken);
+        return new BulkReplayPage(found.Take(PageSize), found.Count > PageSize);
     }
 
     /// <summary>
@@ -97,6 +100,8 @@ public static class BulkReplayEndpoints
 }
 
 public sealed record StartedBulkReplay(long Id);
+
+public sealed record BulkReplayPage(IEnumerable<ListedBulkReplay> BulkReplays, bool HasOlder);
 
 public sealed record ListedBulkReplay(
     long Id, string Username, DateTimeOffset StartedAt, BulkReplayState State, int Total);

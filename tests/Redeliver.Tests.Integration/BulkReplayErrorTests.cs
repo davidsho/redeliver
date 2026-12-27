@@ -59,7 +59,8 @@ public sealed class BulkReplayErrorTests : IAsyncLifetime
         await _services.WaitForStreamAsync("ORDERS");
         var next = await Jobs.StartAsync("");
         (await Jobs.CancelAsync(id)).Status.ShouldBe(HttpStatusCode.NoContent);
-        (await Jobs.ReadAsync(id)).State.ShouldBe("cancelled");
+        var cancelled = await Jobs.ReadAsync(id);
+        (cancelled.State, cancelled.Problem, cancelled.EndedAt).ShouldBe(("cancelled", job.Problem, job.EndedAt));
         (await Jobs.WaitUntilEndedAsync(next)).State.ShouldBe("finished");
     }
 
@@ -87,7 +88,7 @@ public sealed class BulkReplayErrorTests : IAsyncLifetime
 
         (await Jobs.AskToStartAsync("", seen, rate: 50)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
 
-        (await Jobs.ListAsync()).ShouldBeEmpty();
+        (await Jobs.ListAsync()).BulkReplays.ShouldBeEmpty();
         (await _services.ReadAllAsync("ORDERS")).ShouldBeEmpty();
     }
 
@@ -119,6 +120,9 @@ public sealed class BulkReplayErrorTests : IAsyncLifetime
 
         job.Counts.ShouldBe((1, 0, 0, 0));
         job.Items.ShouldHaveSingleItem().Detail.ShouldNotBeNull().ShouldContain("Don't replay it again");
+        // The failure is still open, so another would send it again.
+        var preview = await Jobs.PreviewAsync("");
+        (preview.Count, preview.MaybeStored).ShouldBe((1, 1));
     }
 
     private async Task AddAsync(int count)
