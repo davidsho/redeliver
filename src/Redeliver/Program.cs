@@ -68,7 +68,7 @@ try
     builder.Services.AddSingleton<MessageSender>();
     builder.Services.AddSingleton<RecordedSends>();
     builder.Services.AddSingleton<Replays>();
-    builder.Services.AddSingleton<EditedCopies>();
+    builder.Services.AddSingleton<EditedMessages>();
     builder.Services.AddSingleton<Discards>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());

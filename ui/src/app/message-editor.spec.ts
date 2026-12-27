@@ -18,7 +18,7 @@ const RECEIVERS = [{ stream: 'ORDERS', consumers: ['billing'] }];
 const FAILURE_URL = '/api/failures/7';
 const MESSAGE_URL = '/api/streams/ORDERS/messages/42';
 
-describe('EditCopy', () => {
+describe('MessageEditor', () => {
   let page: SignedInPage;
 
   beforeEach(() => {
@@ -99,7 +99,7 @@ describe('EditCopy', () => {
     await openFailure();
     await edit();
 
-    expect(document.activeElement!.textContent).toBe('Edit a copy of this message');
+    expect(document.activeElement!.textContent.trim()).toBe('Edit a copy of this message');
     expect(page.field('edit-subject').value).toBe('orders.eu.paid');
     expect(headerField('Name of header 2').value).toBe('Original-Nats-Msg-Id');
     expect(headerField('Value of header 2').value).toBe('7');

@@ -3,9 +3,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CurrentView } from './current-view';
 import { Discard } from './discard';
-import { EditCopy } from './edit-copy';
 import { describeCause } from './failure';
 import { MessageContent } from './message-content';
+import { MessageEditor } from './message-editor';
 import { OpenedFailure } from './opened-failure';
 import { OpenedMessage } from './opened-message';
 import { Replay } from './replay';
@@ -22,8 +22,8 @@ const MILLISECONDS_TO_SAY_COPIED = 1500;
   imports: [
     DatePipe,
     Discard,
-    EditCopy,
     MessageContent,
+    MessageEditor,
     Replay,
     RouterLink,
     SectionPanel,

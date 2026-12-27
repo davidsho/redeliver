@@ -26,6 +26,12 @@
   }
   @case ('signIn') {
     <h2>Sign in</h2>
+    @if (unsentMessage.newMessage(); as kept) {
+      <p>
+        The message that {{ kept.username }} was writing is kept until this page is closed or
+        someone else signs in.
+      </p>
+    }
     <form (submit)="signIn($event, username.value, password.value)">
       <label for="username">Username</label>
       <input #username id="username" autocomplete="username" maxlength="100" required />

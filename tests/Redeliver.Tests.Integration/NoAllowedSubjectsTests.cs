@@ -12,7 +12,7 @@ namespace Redeliver.Tests.Integration;
 public sealed class NoAllowedSubjectsTests(AppWithAdmin fixture) : IClassFixture<AppWithAdmin>
 {
     [Fact]
-    public async Task No_edited_copy_can_be_sent_but_replays_can()
+    public async Task No_edited_copy_or_new_message_can_be_sent_but_replays_can()
     {
         await using var services = new Services(fixture.App.Nats);
         await services.CreateStreamAsync("ORDERS");
@@ -26,6 +26,9 @@ public sealed class NoAllowedSubjectsTests(AppWithAdmin fixture) : IClassFixture
 
         answer.Status.ShouldBe(HttpStatusCode.Forbidden);
         answer.Detail.ShouldNotBeNull().ShouldContain("An administrator must first set ALLOWED_SUBJECTS");
+        (await form.StartAsync(EditForm.OfNewMessage)).AllowedSubjects.ShouldBeEmpty();
+        (await form.SendNewAsync(new { subject = "ORDERS.a", headers = Array.Empty<object>() })).Status
+            .ShouldBe(HttpStatusCode.Forbidden);
         (await services.ReadAllAsync("ORDERS")).ShouldBeEmpty();
         (await new FailureList(browser).ReplayAsync(id)).Status.ShouldBe(HttpStatusCode.OK);
     }

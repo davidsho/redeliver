@@ -71,7 +71,7 @@
           @if (answer.message) {
             <app-replay [failure]="details" />
             @if (canEditAndSend()) {
-              <app-edit-copy [url]="'/api/failures/' + details.id" [failure]="details" />
+              <app-message-editor [url]="'/api/failures/' + details.id" [failure]="details" />
             }
           }
           <app-discard [failure]="details" />
@@ -102,7 +102,7 @@
       </dl>
       @if (canEditAndSend()) {
         <div class="changes">
-          <app-edit-copy [url]="message.url()!" [storedAt]="answer.message.storedAt" />
+          <app-message-editor [url]="message.url()!" [storedAt]="answer.message.storedAt" />
         </div>
       }
       <app-message-content [content]="answer.content" [bodyUrl]="message.url() + '/body'" />

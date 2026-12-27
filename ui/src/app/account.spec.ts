@@ -2,8 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AccountPanel } from './account';
+import { SessionEnded } from './session-ended';
 import { SignedInUser } from './signed-in-user';
-import { UnsentCopy } from './unsent-copy';
+import { UnsentMessage } from './unsent-message';
 
 const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 const DAVID = { username: 'david', role: 'admin' };
@@ -106,10 +107,10 @@ describe('AccountPanel', () => {
     expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
-  it('asks before signing out loses an edited copy', () => {
+  it('asks before signing out loses a message that was not sent', () => {
     const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
     http.expectOne('/api/session').flush(DAVID);
-    TestBed.inject(UnsentCopy).state.set('changed');
+    TestBed.inject(UnsentMessage).state.set('changed');
 
     fixture.componentInstance.signOut(new Event('submit'));
     http.expectNone('/api/session');
@@ -119,6 +120,36 @@ describe('AccountPanel', () => {
     fixture.componentInstance.signOut(new Event('submit'));
     http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
     expect(fixture.componentInstance.user()).toBeUndefined();
+  });
+
+  it('says on the sign-in form that a message is kept, and keeps it if signing out fails', () => {
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    const unsent = TestBed.inject(UnsentMessage);
+    http.expectOne('/api/session').flush(DAVID);
+    page();
+    unsent.newMessage.set({ username: 'david', subject: 'a', headers: [], body: '' });
+
+    fixture.componentInstance.signOut(new Event('submit'));
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).error(new ProgressEvent('error'));
+    expect(unsent.newMessage()).toBeDefined();
+
+    TestBed.inject(SessionEnded).next();
+    startSignedOut(false);
+    expect(page().textContent).toContain('The message that david was writing is kept');
+  });
+
+  it('forgets a message once its writer has signed out', () => {
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    const unsent = TestBed.inject(UnsentMessage);
+    http.expectOne('/api/session').flush(DAVID);
+    page();
+    unsent.newMessage.set({ username: 'david', subject: 'a', headers: [], body: '' });
+
+    fixture.componentInstance.signOut(new Event('submit'));
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+
+    expect(page().textContent).not.toContain('is kept');
+    expect(unsent.newMessage()).toBeUndefined();
   });
 
   it('makes a user change a temporary password before showing anything else', () => {

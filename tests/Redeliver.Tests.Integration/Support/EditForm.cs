@@ -5,9 +5,11 @@ using Shouldly;
 
 namespace Redeliver.Tests.Integration.Support;
 
-/// <summary>Edits a message and sends the copy as the page does.</summary>
+/// <summary>Edits a message or writes a new one, and sends it as the page does.</summary>
 public sealed class EditForm(Browser browser)
 {
+    public const string OfNewMessage = "/api/new-message";
+
     public static string OfFailure(long id) => $"/api/failures/{id}";
 
     public static string OfMessage(string stream, long sequence) => $"/api/streams/{stream}/messages/{sequence}";
@@ -32,6 +34,8 @@ public sealed class EditForm(Browser browser)
 
     public Task<Answer> SendFromStreamAsync(string stream, long sequence, DateTimeOffset storedAt, object message) =>
         browser.SendAsync(HttpMethod.Post, $"{OfMessage(stream, sequence)}/edited-copy", new { storedAt, message });
+
+    public Task<Answer> SendNewAsync(object message) => browser.SendAsync(HttpMethod.Post, OfNewMessage, message);
 
     public Task<Answer> FindReceiversAsync(string subject) =>
         browser.SendAsync(HttpMethod.Get, $"/api/receivers?subject={Uri.EscapeDataString(subject)}");

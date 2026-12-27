@@ -74,6 +74,13 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
             failure.Id, new { subject, headers = Array.Empty<object>(), body }, failure.Version);
     }
 
+    public async Task SendNewMessageAsPublisherAsync(string body, string subject)
+    {
+        await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Publisher' """);
+        var answer = await new EditForm(_browser).SendNewAsync(new { subject, headers = Array.Empty<object>(), body });
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+    }
+
     /// <summary>Checks the reason too, because someone without the role gets the same status.</summary>
     public void AssertCopyRefused()
     {

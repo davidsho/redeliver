@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
@@ -6,7 +8,7 @@ using Redeliver.Streams;
 
 namespace Redeliver.Failures;
 
-/// <summary>Sends a replay or an edited copy, and finds out whether JetStream stored it.</summary>
+/// <summary>Sends a replay, an edited copy or a new message, and finds out whether JetStream stored it.</summary>
 public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<MessageSender> logger)
 {
     private static readonly TimeSpan TimeToFindStreams = TimeSpan.FromSeconds(3);
@@ -113,7 +115,9 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
         catch (NatsPayloadTooLargeException)
         {
             // The client checks this before it sends anything.
-            throw NotStored("The message is too large for NATS, counting its headers, so nothing was sent.");
+            var limit = jetStream.Connection.ServerInfo!.MaxPayload.ToString("N0", CultureInfo.InvariantCulture);
+            throw NotStored(
+                $"The message is too large. This NATS server allows {limit} bytes, counting the headers. Nothing was sent.");
         }
         catch (Exception problem) when (JetStreamErrors.IsFromNats(problem))
         {
