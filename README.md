@@ -89,7 +89,9 @@ Redeliver uses only the last address in `X-Forwarded-For`. If there are several 
 
 ### Let people sign in with their work account
 
-With single sign-on, people sign in through your company's identity provider, such as Microsoft Entra ID, and their role comes from there. It works with any provider that supports OpenID Connect. The page offers it beside the password, once [the first Admin](#create-the-first-admin) has been created.
+With single sign-on, people sign in through your company's identity provider, such as Microsoft Entra ID, and their role comes from there. It works with any provider that supports OpenID Connect. The page offers it beside the password, once [the first Admin](#create-the-first-admin) has been created. While it is on, only Admins can use a password, so everyone else's access is controlled at the provider.
+
+**Before you turn it on, make sure that at least one Admin has a password, and store it safely**, such as in your company's password manager. If the provider is down or set up wrongly, that is the only way in.
 
 To set it up with Entra, in the [Microsoft Entra admin center](https://entra.microsoft.com):
 
@@ -120,7 +122,9 @@ With another provider, register the same redirect address. Redeliver uses the au
 - **The role is read again at each sign-in**, and a session ends after 8 hours even if it is in use. So a change at the provider, or someone leaving, takes at most 8 hours to have an effect. To stop someone at once, [disable them](#manage-users).
 - **People get a user of their own the first time they sign in**, named after their account. If that name is taken, a number is added, such as `david-2`. Nobody ever gets an existing password user's account.
 - **Don't change `OIDC_AUTHORITY` or `OIDC_CLIENT_ID` without need.** People are recognised by the provider's address and its ID for them, and Entra gives each person another ID for each application. So everyone would become a new user.
-- **If the provider is down**, Redeliver still starts, and passwords still work. Keep an Admin who has one.
+- **Turning it on ends the sessions of password users who aren't Admins** when Redeliver starts. They can't sign in with their password any more, and get a new user when they use single sign-on. The old one stays in the list of users.
+- **Turning it off lets every enabled password user sign in again**, with the password and role they had. People who came through the provider can't, and their sessions end when Redeliver starts. To turn it off, remove `OIDC_AUTHORITY`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, and restart Redeliver.
+- **If the provider is down**, Redeliver still starts, and Admins can still sign in with a password.
 - **Signing out of Redeliver doesn't sign you out of the provider.**
 - **If single sign-on fails**, Redeliver's log says why.
 
@@ -375,6 +379,7 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 
 - **You choose a temporary password** when you add a user or reset a password. Redeliver doesn't send it, so pass it on yourself. The user must change it before they can do anything else.
 - **A new role applies at once**, even while the user is signed in.
+- **While single sign-on is on, you can add only Admins**, because only they can use a password. An Admin with a password who is given another role is signed out at once and can't sign in again. The page warns you first.
 - **Disabling a user or resetting their password signs them out everywhere.** Users can't be deleted, so that the record of what they did still makes sense.
 - **There is always an Admin.** The last one who has a password and isn't disabled can't be disabled or given another role. Admins who use single sign-on don't count, because the provider can take their role away.
 - **Users who sign in through [single sign-on](#let-people-sign-in-with-their-work-account)** appear after their first sign-in, and are marked. You can disable them, but their role and password are managed at the provider.
