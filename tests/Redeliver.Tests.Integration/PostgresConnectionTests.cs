@@ -240,9 +240,9 @@ public sealed class PostgresConnectionTests
                 connection.LingerState = new LingerOption(enable: true, seconds: 0);
             }
         }
-        catch (Exception stopped) when (stopped is SocketException or ObjectDisposedException)
+        catch (Exception stopped) when (stopped is SocketException or InvalidOperationException)
         {
-            // The test has finished with the listener.
+            // The test has finished with the listener. Which one it is depends on whether this was waiting then.
         }
     }
 
