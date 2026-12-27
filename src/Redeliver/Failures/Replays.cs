@@ -21,7 +21,7 @@ public sealed class Replays(
         };
         return await sends.SendForFailureAsync(attempt, version, SendAsync, cancellationToken);
 
-        async Task<StoredPlace> SendAsync() =>
+        async Task<StoredPlace?> SendAsync() =>
             await sender.SendAsync(
                 subject, SentHeaders.Build(SentHeaders.Read(failure.Headers)), failure.Body ?? []);
     }

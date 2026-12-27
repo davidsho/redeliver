@@ -21,7 +21,8 @@ public sealed class RedeliverApp(
     string auditRetentionDays = "",
     bool isBehindProxy = false,
     CopyVariables? copies = null,
-    string allowedSubjects = "")
+    string allowedSubjects = "",
+    string? natsUrl = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -115,7 +116,7 @@ public sealed class RedeliverApp(
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("NATS_URL", Nats.Url);
+        builder.UseSetting("NATS_URL", natsUrl ?? Nats.Url);
         builder.UseSetting("NATS_CREDS_FILE", credentialsFile);
         builder.UseSetting("POSTGRES_CONNECTION_STRING", postgres);
         builder.UseSetting("FAILURE_RETENTION_DAYS", retentionDays);

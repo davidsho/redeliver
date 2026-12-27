@@ -71,6 +71,13 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.unconfirmed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
 .actions {
   display: flex;
   gap: 8px;

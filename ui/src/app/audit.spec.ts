@@ -127,6 +127,8 @@ describe('Audit', () => {
     ['failed', 'Failed'],
     ['refused', 'Refused'],
     ['unconfirmed', 'Not confirmed'],
+    ['sent', 'Sent without confirmation'],
+    ['nobodyListening', 'Nobody was listening'],
   ])('shows the result %s as "%s"', async (result, shown) => {
     await open();
     await answer([{ ...SIGN_IN, result }]);

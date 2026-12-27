@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, WritableSignal } from '@angular/core';
-import { catchError, EMPTY, MonoTypeOperatorFunction, Observable } from 'rxjs';
+import { catchError, EMPTY, MonoTypeOperatorFunction, Observable, tap } from 'rxjs';
 import { SessionEnded } from './session-ended';
 
 /** Longer than the server takes to notice that its database doesn't answer. */
@@ -36,14 +36,26 @@ export class Requests {
       .pipe(this.explain(problem, "Redeliver didn't answer as expected.", isRefused));
   }
 
-  /** Does the same for a change. If the server gives no reason, the problem is `noAnswer`. */
+  /**
+   * Does the same for a change. If the server gives no reason, the problem is `noAnswer`. Sets `failedWith` to the
+   * answer's status, or to 0 if there was none.
+   */
   post<T>(
     url: string,
     body: object,
     problem: WritableSignal<string | undefined>,
-    { timeout = MILLISECONDS_TO_ANSWER, noAnswer }: { timeout?: number; noAnswer: string },
+    {
+      timeout = MILLISECONDS_TO_ANSWER,
+      noAnswer,
+      failedWith,
+    }: { timeout?: number; noAnswer: string; failedWith?: WritableSignal<number | undefined> },
   ): Observable<T> {
-    return this.http.post<T>(url, body, { timeout }).pipe(this.explain(problem, noAnswer));
+    return this.http.post<T>(url, body, { timeout }).pipe(
+      tap({
+        error: (error) => failedWith?.set(error instanceof HttpErrorResponse ? error.status : 0),
+      }),
+      this.explain(problem, noAnswer),
+    );
   }
 
   private explain<T>(

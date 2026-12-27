@@ -1,6 +1,11 @@
 <div role="status">
   @if (stored(); as stored) {
-    <p class="good">Stored in {{ stored.stream }} at sequence {{ stored.sequence }}</p>
+    @if (stored.stream) {
+      <p class="good">Stored in {{ stored.stream }} at sequence {{ stored.sequence }}</p>
+    } @else {
+      <p class="good">Sent, but not confirmed</p>
+      <p>Somebody was listening. Redeliver can't tell whether they processed the message.</p>
+    }
     @if (!stored.isRecorded) {
       <p>{{ notRecorded() }}</p>
     }
@@ -8,5 +13,8 @@
   @if (problem()) {
     <p class="bad">{{ problemTitle() }}</p>
     <p>{{ problem() }}</p>
+  }
+  @if (note()) {
+    <p>{{ note() }}</p>
   }
 </div>

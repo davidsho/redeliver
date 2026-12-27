@@ -36,7 +36,8 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
         return new EditedMessage(
             edit.Subject,
             [.. edit.Headers.Select(header => Apply(header, originals))],
-            edit.Body is null ? Body : ReadBody(edit.Body));
+            edit.Body is null ? Body : ReadBody(edit.Body),
+            edit.WithoutStream);
     }
 
     private static HeaderToSend Apply(HeaderEdit edit, IReadOnlyList<HeaderToSend> originals)
@@ -97,8 +98,9 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
     private static string EncodeUtf8(string typed) => SentHeaders.Encoding.GetString(Encoding.UTF8.GetBytes(typed));
 }
 
-/// <summary>A message with the user's changes, ready to send.</summary>
-public sealed record EditedMessage(string Subject, IReadOnlyList<HeaderToSend> Headers, byte[] Body)
+/// <summary>A message with the user's changes, ready to send. WithoutStream is as in <see cref="MessageEdit"/>.</summary>
+public sealed record EditedMessage(
+    string Subject, IReadOnlyList<HeaderToSend> Headers, byte[] Body, bool WithoutStream)
 {
     public NatsHeaders? BuildHeaders() => SentHeaders.Build(Headers);
 }
@@ -112,8 +114,12 @@ public sealed record DraftHeader(string Name, string Value);
 /// <summary>The text is null if the body can't be edited.</summary>
 public sealed record DraftBody(long Size, string? Text);
 
-/// <summary>The message as the user left it. The body is null if they didn't change it.</summary>
-public sealed record MessageEdit(string Subject, IReadOnlyList<HeaderEdit> Headers, string? Body = null);
+/// <summary>
+/// The message as the user left it. The body is null if they didn't change it. WithoutStream is true if they saw that no
+/// stream stores the subject, and chose to send the message although nothing can confirm it.
+/// </summary>
+public sealed record MessageEdit(
+    string Subject, IReadOnlyList<HeaderEdit> Headers, string? Body = null, bool WithoutStream = false);
 
 /// <summary>
 /// One header to send. Original is its place in the draft, unless it is new. The name and value are null if the user

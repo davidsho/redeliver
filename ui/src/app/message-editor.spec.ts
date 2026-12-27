@@ -145,6 +145,7 @@ describe('MessageEditor', () => {
           { original: undefined, name: 'New', value: '' },
         ],
         body: '{"a": 2}',
+        withoutStream: false,
       },
     });
     request.flush({ stream: 'ORDERS', sequence: 43, isRecorded: true });
@@ -349,7 +350,7 @@ describe('MessageEditor', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('cannot send to a subject that is refused or that no stream stores', async () => {
+  it('cannot send to a subject that is refused', async () => {
     await openFailure();
     await edit();
     await page.click('Review');
@@ -361,13 +362,161 @@ describe('MessageEditor', () => {
     expect(text()).toContain("ALLOWED_SUBJECTS doesn't allow it.");
     expect(text()).not.toContain('every consumer of this subject');
     expect(page.control('Send now')).toHaveProperty('disabled', true);
+  });
 
-    await page.click('Back to editing');
-    await page.click('Review');
-    page.http.expectOne('/api/receivers?subject=orders.eu.paid').flush([]);
-    await page.wait();
-    expect(text()).toContain('No stream stores this subject');
-    expect(page.control('Send now')).toHaveProperty('disabled', true);
+  describe('when no stream stores the subject', () => {
+    const RECEIVERS_URL = '/api/receivers?subject=orders.eu.paid';
+
+    async function reviewWithoutStream(): Promise<void> {
+      await page.click('Review');
+      page.http.expectOne(RECEIVERS_URL).flush([]);
+      await page.wait();
+    }
+
+    async function accept(): Promise<void> {
+      page.field('accept-unconfirmed').click();
+      await page.wait();
+    }
+
+    async function sendWithoutStream(url = FAILURE_URL): Promise<TestRequest> {
+      await reviewWithoutStream();
+      await accept();
+      return send(url);
+    }
+
+    it('warns that nothing can confirm it, and needs a separate confirmation each time', async () => {
+      await openFailure();
+      await edit();
+      await reviewWithoutStream();
+
+      expect(text()).toContain('No stream stores this subject');
+      expect(text()).toContain('Nothing can confirm that the copy arrives');
+      expect(text()).toContain('This failure stays open');
+      expect(text()).not.toContain('every consumer of this subject');
+      expect(page.control('Send now')).toHaveProperty('disabled', true);
+
+      await accept();
+      expect(page.control('Send now')).toHaveProperty('disabled', false);
+
+      await page.click('Back to editing');
+      await reviewWithoutStream();
+      expect(page.control('Send now')).toHaveProperty('disabled', true);
+    });
+
+    it('says that it was sent but not confirmed, and that the failure is still open', async () => {
+      await openFailure();
+      await edit();
+      const request = await sendWithoutStream();
+      expect(request.request.body).toMatchObject({ message: { withoutStream: true } });
+      request.flush({ stream: null, sequence: null, isRecorded: true });
+      await page.wait();
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+
+      expect(text()).toContain('Sent, but not confirmed');
+      expect(text()).toContain("can't tell whether they processed the message");
+      expect(text()).toContain('This failure is still open, because nothing confirmed the copy.');
+      expect(text()).not.toContain('Stored in');
+    });
+
+    it('stops saying that the failure is still open once someone has dealt with it', async () => {
+      await openFailure();
+      await edit();
+      (await sendWithoutStream()).flush({ stream: null, sequence: null, isRecorded: true });
+      await page.wait();
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+      await page.click('Discard');
+      await page.click('Discard now');
+      page.http
+        .expectOne(`${FAILURE_URL}/discard`)
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await page.wait();
+      await page.answerFailure({ ...FAILURE, status: 'discarded', version: 2 }, CONTENT);
+
+      expect(text()).toContain('Sent, but not confirmed');
+      expect(text()).not.toContain('This failure is still');
+    });
+
+    it('says that nobody received it, keeps what was typed, and that the failure is still open', async () => {
+      await openFailure();
+      await edit();
+      await type('edit-body', '{"a": 2}');
+      await fail(await sendWithoutStream(), 422, 'Nobody is listening.');
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+
+      expect(text()).toContain('Nobody is listening.');
+      expect(text()).toContain('This failure is still open, because nothing confirmed the copy.');
+      expect(page.field('edit-body').value).toBe('{"a": 2}');
+    });
+
+    it('says that it may have been sent when Redeliver does not answer', async () => {
+      await openFailure();
+      await edit();
+      (await sendWithoutStream()).error(new ProgressEvent('error'));
+      await page.wait();
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+
+      expect(text()).toContain('may or may not have been sent');
+      expect(text()).not.toContain('its stream');
+      expect(text()).toContain('This failure is still open');
+    });
+
+    it('says nothing about a failure when the message is not from one', async () => {
+      await openMessage();
+      await edit(DRAFT, MESSAGE_URL);
+      const request = await sendWithoutStream(MESSAGE_URL);
+      expect(text()).not.toContain('failure stays');
+      request.flush({ stream: null, sequence: null, isRecorded: false });
+      await page.wait();
+
+      expect(text()).toContain('Sent, but not confirmed');
+      expect(text()).toContain('the audit log shows the result as unknown');
+      expect(text()).not.toContain('This failure');
+    });
+
+    it('does not say why the failure is still as it was when someone else changed it', async () => {
+      await openFailure();
+      await edit();
+      await fail(await sendWithoutStream(), 409, 'Someone has replayed it.');
+      await page.answerFailure({ ...FAILURE, status: 'replayed', version: 2 }, CONTENT);
+
+      expect(text()).toContain('Someone has replayed it.');
+      expect(text()).not.toContain('This failure is still');
+    });
+
+    it('shows the new receivers when a stream has started to store the subject', async () => {
+      await openFailure();
+      await edit();
+      await fail(await sendWithoutStream(), 412, 'The stream ORDERS has this subject now.');
+      page.http.expectOne(RECEIVERS_URL).flush(RECEIVERS);
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+
+      expect(text()).toContain("The copy wasn't sent");
+      expect(text()).toContain('The stream ORDERS has this subject now.');
+      expect(text()).toContain('Send this copy to orders.eu.paid?');
+      expect(text()).toContain('billing');
+      expect(text()).not.toContain('This failure is still');
+      expect((await send()).request.body).toMatchObject({
+        version: 1,
+        message: { withoutStream: false },
+      });
+    });
+
+    it('asks for the confirmation when the stream has stopped storing the subject', async () => {
+      await openFailure();
+      await edit();
+      await review();
+      await fail(await send(), 412, 'No stream stores this subject now.');
+      page.http.expectOne(RECEIVERS_URL).flush([]);
+      await page.answerFailure({ ...FAILURE, version: 1 }, CONTENT);
+
+      expect(text()).toContain('Nothing can confirm that the copy arrives');
+      expect(page.control('Send now')).toHaveProperty('disabled', true);
+      await accept();
+      expect((await send()).request.body).toMatchObject({
+        version: 1,
+        message: { withoutStream: true },
+      });
+    });
   });
 
   it('can send when the receivers cannot be worked out, after saying so', async () => {

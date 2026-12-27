@@ -1,3 +1,4 @@
+using Redeliver.Tests.Integration.Scenarios.Drivers;
 using Redeliver.Tests.Integration.Support;
 
 using Reqnroll;
@@ -12,7 +13,7 @@ namespace Redeliver.Tests.Integration.Scenarios.Support;
 public static class Hooks
 {
     /// <summary>What an administrator has set for every feature.</summary>
-    private const string AllowedSubjects = "ORDERS.>";
+    private const string AllowedSubjects = "ORDERS.>,NOTICES.>";
 
     [BeforeFeature]
     public static async Task StartTheAppAsync(FeatureContext feature)
@@ -23,6 +24,10 @@ public static class Hooks
         feature.FeatureContainer.RegisterInstanceAs(await RedeliverApp.StartNewAsync(
             postgres.ConnectionString, allowedSubjects: AllowedSubjects));
     }
+
+    /// <summary>Reqnroll disposes only what it can without waiting, which leaves this one out.</summary>
+    [AfterScenario]
+    public static async Task StopTheServicesAsync(ServiceDriver services) => await services.DisposeAsync();
 
     [AfterFeature]
     public static async Task StopTheAppAsync(FeatureContext feature)

@@ -118,6 +118,7 @@ describe('NewMessage', () => {
       subject: 'orders.missed',
       headers: [{ name: 'Tag', value: ' é ' }],
       body: ' {"a": 1.0}\n',
+      withoutStream: false,
     });
     request.flush({ stream: 'ORDERS', sequence: 43, isRecorded: true });
     await page.wait();

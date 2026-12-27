@@ -19,6 +19,10 @@ public sealed class EditedMessageErrorTests : IAsyncLifetime
     /// <summary>What the page sends for a copy with another subject, or for a new message.</summary>
     private static readonly object Message = new { subject = "ORDERS.b", headers = Array.Empty<object>() };
 
+    /// <summary>What it sends once the user has accepted that no stream stores the subject.</summary>
+    private static readonly object MessageWithoutStream =
+        new { subject = "ORDERS.b", headers = Array.Empty<object>(), withoutStream = true };
+
     private readonly AppThatAllowsSending _servers = new();
 
     private Browser _browser = null!;
@@ -110,6 +114,62 @@ public sealed class EditedMessageErrorTests : IAsyncLifetime
         answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout, answer.Body);
         answer.Detail.ShouldNotBeNull().ShouldContain("may or may not have been stored");
         (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendNewMessage admin Unconfirmed");
+    }
+
+    [Fact]
+    public Task Without_a_stream_it_says_that_the_message_may_have_been_sent_when_NATS_stops_answering() =>
+        AssertMaybeSentAsync(network => network.LosesDataAfter = "PUB ORDERS.b ");
+
+    /// <summary>
+    /// The connection closes just before the message is sent. The client opens another and asks over that one, whose
+    /// answer says nothing about a message that was lost with the first.
+    /// </summary>
+    [Fact]
+    public Task Without_a_stream_it_says_that_the_message_may_have_been_sent_when_the_connection_was_replaced() =>
+        AssertMaybeSentAsync(network => network.ClosesAfter = "stream_names_response");
+
+    /// <summary>NATS drops the message, and says so only in an error that names the subject.</summary>
+    [Fact]
+    public async Task Without_a_stream_it_says_that_nothing_was_sent_when_NATS_does_not_permit_the_subject()
+    {
+        await _servers.App.Nats.RestartWithConfigAsync(
+            """
+            jetstream { store_dir: /tmp/limited }
+            no_auth_user: redeliver
+            authorization {
+              users: [ { user: redeliver, password: redeliver, permissions: { publish: { deny: ["ORDERS.>"] } } } ]
+            }
+            """);
+        await using var services = new Services(_servers.App.Nats);
+        await using var listener = await services.JetStream.Connection.SubscribeCoreAsync<byte[]>(
+            "ORDERS.b", cancellationToken: Cancellation);
+        await services.JetStream.Connection.PingAsync(Cancellation);
+
+        var answer = await Form.SendNewAsync(MessageWithoutStream);
+
+        answer.Status.ShouldBe(HttpStatusCode.UnprocessableEntity, answer.Body);
+        answer.Detail.ShouldNotBeNull().ShouldContain("doesn't let Redeliver's user publish to ORDERS.b");
+        (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendNewMessage admin Failed");
+    }
+
+    private static async Task AssertMaybeSentAsync(Action<LossyNetwork> fail)
+    {
+        await using var nats = await NatsServer.StartNewAsync();
+        using var network = new LossyNetwork(new Uri(nats.Url).Port);
+        await using var app = new RedeliverApp(
+            nats, postgres: (await PostgresDatabase.CreateAsync()).ConnectionString, allowedSubjects: "ORDERS.>",
+            natsUrl: $"nats://127.0.0.1:{network.Port}");
+        using var browser = new Browser(app);
+        await browser.SetUpAsync(await app.ReadSetupCodeAsync(), AppWithAdmin.Admin, AppWithAdmin.Password);
+        await browser.SignInAsync(AppWithAdmin.Admin, AppWithAdmin.Password);
+
+        fail(network);
+        var answer = await new EditForm(browser).SendNewAsync(MessageWithoutStream);
+
+        answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout, answer.Body);
+        answer.Detail.ShouldBe("NATS didn't answer, so the message may or may not have been sent.");
+        (await new AuditLog(browser).ReadAsync("?action=sendNewMessage")).Entries
+            .ShouldHaveSingleItem().Result.ShouldBe("unconfirmed");
     }
 
     private async Task FailOnAsync(string statement) =>

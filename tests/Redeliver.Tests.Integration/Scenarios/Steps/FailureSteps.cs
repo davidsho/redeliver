@@ -49,6 +49,9 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [Given("an Operator has discarded the failure")]
     public Task GivenAnOperatorHasDiscardedTheFailureAsync() => failures.DiscardAsOperatorAsync();
 
+    [Given("a service listens to {string}, which no stream stores")]
+    public Task GivenAServiceListensAsync(string subject) => services.ListenAsync(subject);
+
     [Given("PostgreSQL is down")]
     public Task GivenPostgresIsDownAsync() => database.StopPostgresAsync();
 
@@ -82,6 +85,10 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [When("a Publisher changes the body to {string} and sends the copy to {string}")]
     public Task WhenAPublisherSendsAnEditedCopyAsync(string body, string subject) =>
         failures.SendEditedCopyAsPublisherAsync(body, subject);
+
+    [When("a Publisher accepts that nothing confirms it, and sends the copy {string} to {string}")]
+    public Task WhenAPublisherSendsACopyWithoutConfirmationAsync(string body, string subject) =>
+        failures.SendEditedCopyAsPublisherAsync(body, subject, withoutStream: true);
 
     [When("a Publisher writes the message {string} and sends it to {string}")]
     public Task WhenAPublisherSendsANewMessageAsync(string body, string subject) =>
@@ -130,6 +137,15 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
 
     [Then("{string} receives the message {string}")]
     public Task ThenReceivesTheMessageAsync(string consumer, string body) => services.AssertReceivesAsync(consumer, body);
+
+    [Then("Redeliver says that nobody received the copy")]
+    public void ThenRedeliverSaysThatNobodyReceivedTheCopy() => failures.AssertCopyNotReceived();
+
+    [Then("Redeliver says that the copy was sent, but not that it was stored")]
+    public void ThenRedeliverSaysThatTheCopyWasSent() => failures.AssertCopySentWithoutConfirmation();
+
+    [Then("the service receives the message {string}")]
+    public Task ThenTheServiceReceivesTheMessageAsync(string body) => services.AssertHeardAsync(body);
 
     [Then("Redeliver refuses to send the copy")]
     public void ThenRedeliverRefusesToSendTheCopy() => failures.AssertCopyRefused();
