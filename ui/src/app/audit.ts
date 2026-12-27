@@ -31,6 +31,8 @@ const RESULTS = {
   failed: 'Failed',
   refused: 'Refused',
   unconfirmed: 'Not confirmed',
+  sent: 'Sent without confirmation',
+  nobodyListening: 'Nobody was listening',
 };
 
 interface Entry {

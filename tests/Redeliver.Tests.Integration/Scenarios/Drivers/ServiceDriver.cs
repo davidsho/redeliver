@@ -1,5 +1,6 @@
 using System.Text;
 
+using NATS.Client.Core;
 using NATS.Client.JetStream.Models;
 
 using Redeliver.Tests.Integration.Support;
@@ -19,6 +20,7 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
     private string? _stream;
     private SentMessage? _lastMessage;
     private StreamPosition? _position;
+    private INatsSub<string>? _listener;
 
     public SentMessage LastMessage =>
         _lastMessage ?? throw new InvalidOperationException("No earlier step in the scenario sent a message.");
@@ -125,7 +127,32 @@ public sealed class ServiceDriver(RedeliverApp app) : IAsyncDisposable
     public async Task AssertStillStoredAsync(string stream) =>
         (await _services.ReadAllAsync(stream)).ShouldContain(message => (long)message.Seq == LastMessage.Sequence);
 
-    public ValueTask DisposeAsync() => _services.DisposeAsync();
+    /// <summary>Listens to a subject without a stream.</summary>
+    public async Task ListenAsync(string subject)
+    {
+        _listener = await _services.JetStream.Connection.SubscribeCoreAsync<string>(subject);
+        await _services.JetStream.Connection.PingAsync();
+    }
+
+    public async Task AssertHeardAsync(string body)
+    {
+        var listener = _listener ?? throw new InvalidOperationException("No earlier step in the scenario listens.");
+        await _services.JetStream.Connection.PingAsync();
+        listener.Msgs.TryRead(out var message).ShouldBeTrue("The service should have received the message");
+        message.Data.ShouldBe(body);
+    }
+
+    /// <summary>NATS has forgotten the listener once this returns, so that no later scenario finds it there.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_listener is not null)
+        {
+            await _listener.DisposeAsync();
+            await _services.JetStream.Connection.PingAsync();
+        }
+
+        await _services.DisposeAsync();
+    }
 }
 
 public sealed record SentMessage(string Stream, string Subject, long Sequence, string Body);

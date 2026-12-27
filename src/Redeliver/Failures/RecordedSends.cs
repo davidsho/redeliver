@@ -19,11 +19,11 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
     public bool IsSending(long failureId) => _sending.ContainsKey(failureId);
 
     /// <summary>
-    /// Sends a message for the attempt's failure, which becomes replayed, if nobody has changed the failure since it had
-    /// this version.
+    /// Sends a message for the attempt's failure, if nobody has changed the failure since it had this version. The
+    /// failure becomes replayed once the message is stored.
     /// </summary>
     public async Task<SendResult> SendForFailureAsync(
-        AuditEntry attempt, int version, Func<Task<StoredPlace>> send, CancellationToken cancellationToken)
+        AuditEntry attempt, int version, Func<Task<StoredPlace?>> send, CancellationToken cancellationToken)
     {
         var id = attempt.FailureId!.Value;
         if (!_sending.TryAdd(id, true))
@@ -45,7 +45,7 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
 
     /// <summary>Sends a message that isn't for a failure.</summary>
     public async Task<SendResult> SendAsync(
-        AuditEntry attempt, Func<Task<StoredPlace>> send, CancellationToken cancellationToken)
+        AuditEntry attempt, Func<Task<StoredPlace?>> send, CancellationToken cancellationToken)
     {
         await using var context = await database.OpenAsync(cancellationToken);
         context.Add(attempt);
@@ -77,14 +77,16 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
             "Someone has replayed or changed this failure since you opened it. Nothing was sent this time.");
 
     private async Task<SendResult> SendAsync(
-        RedeliverDbContext context, AuditEntry attempt, Func<Task<StoredPlace>> send)
+        RedeliverDbContext context, AuditEntry attempt, Func<Task<StoredPlace?>> send)
     {
         try
         {
             var stored = await send();
-            attempt.Result = AuditResult.Succeeded;
-            attempt.Detail = $"Stored in {stored.Stream} at sequence {stored.Sequence}";
-            return new SendResult(stored.Stream, stored.Sequence, await TrySaveResultAsync(context, attempt));
+            attempt.Result = stored is null ? AuditResult.Sent : AuditResult.Succeeded;
+            attempt.Detail = stored is null
+                ? "Somebody was listening, but nothing confirms that the message was processed"
+                : $"Stored in {stored.Stream} at sequence {stored.Sequence}";
+            return new SendResult(stored?.Stream, stored?.Sequence, await TrySaveResultAsync(context, attempt));
         }
         catch (SendProblemException problem)
         {
@@ -131,7 +133,8 @@ public sealed partial class RecordedSends(UsableDatabase database, ILogger<Recor
 }
 
 /// <summary>
-/// Where JetStream stored the message. IsRecorded is false if the database failed after that, so that neither the audit
-/// log nor the failure shows it.
+/// Where JetStream stored the message. The stream and sequence are null if no stream stores its subject, and it was sent
+/// to whoever was listening. IsRecorded is false if the database failed after that, so that neither the audit log nor
+/// the failure shows it.
 /// </summary>
-public sealed record SendResult(string Stream, long Sequence, bool IsRecorded);
+public sealed record SendResult(string? Stream, long? Sequence, bool IsRecorded);

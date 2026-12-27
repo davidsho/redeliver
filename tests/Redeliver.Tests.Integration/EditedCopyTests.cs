@@ -276,7 +276,7 @@ public sealed class EditedCopyTests(AppThatAllowsSending fixture) : IClassFixtur
     }
 
     [Fact]
-    public async Task Without_a_stream_for_the_subject_nothing_is_sent()
+    public async Task Without_a_stream_for_the_subject_nothing_is_sent_to_someone_who_did_not_accept_that()
     {
         var id = await fixture.AddFailureAsync("any", "unstored.a");
         await using var listener = await _services.JetStream.Connection.SubscribeCoreAsync<byte[]>(
@@ -285,7 +285,7 @@ public sealed class EditedCopyTests(AppThatAllowsSending fixture) : IClassFixtur
 
         var answer = await Form.SendFromFailureAsync(id, new { subject = "unstored.a", headers = NoHeaders });
 
-        answer.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        answer.Status.ShouldBe(HttpStatusCode.PreconditionFailed);
         answer.Detail.ShouldNotBeNull().ShouldContain("No stream stores");
         await _services.JetStream.Connection.PingAsync(Cancellation);
         listener.Msgs.TryRead(out _).ShouldBeFalse();

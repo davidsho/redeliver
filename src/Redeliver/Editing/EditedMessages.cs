@@ -92,10 +92,11 @@ public sealed class EditedMessages(
         }
     }
 
-    private async Task<StoredPlace> SendAsync(EditedMessage message)
+    private async Task<StoredPlace?> SendAsync(EditedMessage message)
     {
         allowed.ValidateAllowed(message.Subject);
-        return await sender.SendAsync(message.Subject, message.BuildHeaders(), message.Body);
+        return await sender.SendAsSeenAsync(
+            message.Subject, message.BuildHeaders(), message.Body, message.WithoutStream);
     }
 }
 

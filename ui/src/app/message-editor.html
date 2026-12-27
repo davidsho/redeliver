@@ -119,20 +119,43 @@
         <p class="bad">The body isn't valid JSON. You can still send it.</p>
       }
       <app-receivers #receivers [url]="receiversUrl()" />
-      @if (!receivers.willBeRefused()) {
+      @if (receivers.hasNoStream()) {
+        <p class="bad">Nothing can confirm that the {{ noun() }} arrives</p>
         <p>
-          This sends the {{ noun() }} to every consumer of this subject.
-          @if (!isNew()) {
-            The original message stays in its stream if it is still there.
+          Only services that are listening at that moment get it, and NATS doesn't keep it for the
+          others.
+          @if (failure()) {
+            This failure stays {{ status }}, even if somebody gets the copy.
           }
         </p>
+        <label class="unconfirmed">
+          <input
+            #accept
+            type="checkbox"
+            name="accept-unconfirmed"
+            [disabled]="isSending()"
+            [checked]="isUnconfirmedAccepted()"
+            (change)="isUnconfirmedAccepted.set(accept.checked)"
+          />
+          Send it without confirmation
+        </label>
+      } @else if (!receivers.isRefused()) {
+        <p>This sends the {{ noun() }} to every consumer of this subject.</p>
+      }
+      @if (!isNew() && !receivers.isRefused()) {
+        <p>The original message stays in its stream if it is still there.</p>
       }
       <div class="actions">
         <button
           type="button"
           class="main"
-          [disabled]="isSending() || !receivers.isAnswered() || receivers.willBeRefused()"
-          (click)="send()"
+          [disabled]="
+            isSending() ||
+            !receivers.isAnswered() ||
+            receivers.isRefused() ||
+            (receivers.hasNoStream() && !isUnconfirmedAccepted())
+          "
+          (click)="send(receivers.hasNoStream())"
         >
           {{ isSending() ? 'Sending…' : 'Send now' }}
         </button>
@@ -147,10 +170,11 @@
   [class.failed]="draftProblem() || problem()"
   [stored]="stored()"
   [notRecorded]="
-    failure()
+    failure() && stored()?.stream
       ? 'Redeliver couldn\'t save this, so the failure doesn\'t show it. Don\'t send it again.'
       : 'Redeliver couldn\'t save this, so the audit log shows the result as unknown. Don\'t send it again.'
   "
   [problem]="draftProblem() ?? problem()"
   [problemTitle]="problemTitle()"
+  [note]="unchangedFailure()"
 />
