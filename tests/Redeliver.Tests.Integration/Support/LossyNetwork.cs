@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 
 namespace Redeliver.Tests.Integration.Support;
 
@@ -20,6 +21,9 @@ public sealed class LossyNetwork : IDisposable
     }
 
     public bool LosesData { get; set; }
+
+    /// <summary>Starts to lose data once it has passed on something that contains this text.</summary>
+    public string? LosesDataAfter { get; set; }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -62,6 +66,8 @@ public sealed class LossyNetwork : IDisposable
             isDead |= LosesData;
             if (!isDead)
             {
+                LosesData |= LosesDataAfter is { } last
+                    && Encoding.UTF8.GetString(buffer, 0, count).Contains(last, StringComparison.Ordinal);
                 await to.WriteAsync(buffer.AsMemory(0, count));
             }
 

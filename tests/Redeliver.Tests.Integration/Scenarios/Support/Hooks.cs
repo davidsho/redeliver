@@ -12,7 +12,7 @@ namespace Redeliver.Tests.Integration.Scenarios.Support;
 public static class Hooks
 {
     /// <summary>What an administrator has set for every feature.</summary>
-    private const string AllowedSubjects = "ORDERS.>";
+    private const string AllowedSubjects = "ORDERS.>,NOTICES.>";
 
     [BeforeFeature]
     public static async Task StartTheAppAsync(FeatureContext feature)

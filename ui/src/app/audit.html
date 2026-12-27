@@ -117,7 +117,9 @@
                   }
                 </td>
                 <td>
-                  <div [class.bad]="entry.result !== 'succeeded'">{{ results[entry.result] }}</div>
+                  <div [class.bad]="entry.result !== 'succeeded' && entry.result !== 'sent'">
+                    {{ results[entry.result] }}
+                  </div>
                   @if (entry.detail) {
                     <div class="quiet">{{ entry.detail }}</div>
                   }

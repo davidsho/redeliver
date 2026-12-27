@@ -112,7 +112,15 @@ public enum AuditResult
     [JsonStringEnumMemberName("refused")]
     Refused,
 
-    /// <summary>A message was sent, but JetStream didn't say whether it was stored.</summary>
+    /// <summary>A message may have been sent, but NATS didn't confirm it.</summary>
     [JsonStringEnumMemberName("unconfirmed")]
-    Unconfirmed
+    Unconfirmed,
+
+    /// <summary>No stream stores the message's subject, but somebody was listening to it.</summary>
+    [JsonStringEnumMemberName("sent")]
+    Sent,
+
+    /// <summary>No stream stores the message's subject, and nobody was listening to it.</summary>
+    [JsonStringEnumMemberName("nobodyListening")]
+    NobodyListening
 }

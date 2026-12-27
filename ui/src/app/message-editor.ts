@@ -46,6 +46,14 @@ const NO_ANSWER =
   "Redeliver didn't say what happened, so the message may or may not have been stored. Look for " +
   'it in its stream before you send it again.';
 
+const NO_ANSWER_WITHOUT_STREAM =
+  "Redeliver didn't say what happened, so the message may or may not have been sent.";
+
+/** What the server answers if a stream has started or stopped storing the subject since the user saw the receivers. */
+const RECEIVERS_CHANGED = 412;
+/** What it answers if someone else has changed the failure. */
+const FAILURE_CHANGED = 409;
+
 /** Lets the user change a copy of a message, or write a new one, and send it after showing who would receive it. */
 @Component({
   selector: 'app-message-editor',
@@ -62,6 +70,7 @@ export class MessageEditor implements OnInit {
   private readonly unsent = inject(UnsentMessage);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly start = viewChild<ElementRef<HTMLElement>>('start');
+  private readonly receivers = viewChild(Receivers);
   private keys = 0;
   private readonly username = inject(SignedInUser).user()!.username;
 
@@ -83,6 +92,10 @@ export class MessageEditor implements OnInit {
   protected readonly stored = signal<Stored | undefined>(undefined);
   protected readonly draftProblem = signal<string | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
+  private readonly failedWith = signal<number | undefined>(undefined);
+  /** Whether the user has confirmed that nothing can confirm the message. */
+  protected readonly isUnconfirmedAccepted = signal(false);
+  private readonly wasSentWithoutStream = signal(false);
 
   protected readonly isNew = computed(() => this.url() === undefined);
   protected readonly noun = computed(() => (this.isNew() ? 'message' : 'copy'));
@@ -95,7 +108,17 @@ export class MessageEditor implements OnInit {
     const noDraft = this.isNew()
       ? "A message can't be written now"
       : "This message can't be edited";
-    return this.draftProblem() ? noDraft : `The ${this.noun()} wasn't confirmed`;
+    const notSent = `The ${this.noun()} wasn't ${this.haveReceiversChanged() ? 'sent' : 'confirmed'}`;
+    return this.draftProblem() ? noDraft : notSent;
+  });
+  private readonly haveReceiversChanged = computed(() => this.failedWith() === RECEIVERS_CHANGED);
+  /** Says that a failure is as it was after a send that nothing could confirm. */
+  protected readonly unchangedFailure = computed(() => {
+    const wasTried = this.stored() ?? this.problem();
+    const wasRefused = this.haveReceiversChanged() || this.failedWith() === FAILURE_CHANGED;
+    return this.failure() && this.wasSentWithoutStream() && wasTried && !wasRefused
+      ? `This failure is still ${this.failure()!.status}, because nothing confirmed the copy.`
+      : undefined;
   });
   protected readonly receiversUrl = computed(
     () => `/api/receivers?subject=${encodeURIComponent(this.subject())}`,
@@ -190,6 +213,7 @@ export class MessageEditor implements OnInit {
 
   protected goTo(step: 'closed' | 'editing' | 'confirming'): void {
     this.step.set(step);
+    this.isUnconfirmedAccepted.set(false);
     this.keepFocus();
   }
 
@@ -214,7 +238,7 @@ export class MessageEditor implements OnInit {
     this.keepFocus();
   }
 
-  protected send(): void {
+  protected send(withoutStream: boolean): void {
     // The button is disabled only once the page is drawn again, which a double click can be faster than.
     if (this.isSending()) {
       return;
@@ -222,22 +246,28 @@ export class MessageEditor implements OnInit {
 
     const failure = this.failure();
     const seen = failure ? { version: failure.version } : { storedAt: this.storedAt() };
-    const message = this.describeMessage();
+    const message = { ...this.describeMessage(), withoutStream };
+    this.problem.set(undefined);
+    this.failedWith.set(undefined);
+    this.wasSentWithoutStream.set(withoutStream);
     this.isSending.set(true);
     this.requests
       .post<Stored>(
         this.isNew() ? NEW_MESSAGE_URL : `${this.url()}/edited-copy`,
         this.isNew() ? message : { ...seen, message },
         this.problem,
-        { timeout: MILLISECONDS_TO_SEND, noAnswer: NO_ANSWER },
+        {
+          timeout: MILLISECONDS_TO_SEND,
+          noAnswer: withoutStream ? NO_ANSWER_WITHOUT_STREAM : NO_ANSWER,
+          failedWith: this.failedWith,
+        },
       )
       .pipe(
         finalize(() => {
           this.isSending.set(false);
           // Another message can have been opened meanwhile.
           if (!this.destroyRef.destroyed) {
-            // After a problem the form stays, so that what was typed isn't lost.
-            this.goTo(this.stored() ? 'closed' : 'editing');
+            this.showResult();
           }
           if (failure) {
             // Also after a problem, because the failure's version has changed, or someone else changed it.
@@ -246,6 +276,16 @@ export class MessageEditor implements OnInit {
         }),
       )
       .subscribe((stored) => this.stored.set(stored));
+  }
+
+  private showResult(): void {
+    if (this.haveReceiversChanged()) {
+      this.goTo('confirming');
+      this.receivers()?.reload();
+    } else {
+      // After a problem the form stays, so that what was typed isn't lost.
+      this.goTo(this.stored() ? 'closed' : 'editing');
+    }
   }
 
   /** Puts back what this user had typed when their session ended, if anything. */

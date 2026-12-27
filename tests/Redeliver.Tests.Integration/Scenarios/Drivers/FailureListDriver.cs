@@ -14,6 +14,9 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
     private ReportedFailures? _filtered;
     private Answer? _copy;
 
+    private Answer Copy =>
+        _copy ?? throw new InvalidOperationException("No earlier step in the scenario sent an edited copy.");
+
     private FailureList List => new(_browser);
 
     /// <summary>Signs in, creating the account the first time, and removes failures left by earlier scenarios.</summary>
@@ -66,12 +69,12 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
         answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
     }
 
-    public async Task SendEditedCopyAsPublisherAsync(string body, string subject)
+    public async Task SendEditedCopyAsPublisherAsync(string body, string subject, bool withoutStream = false)
     {
         await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Publisher' """);
         var failure = (await List.ReadAsync()).Failures.ShouldHaveSingleItem();
         _copy = await new EditForm(_browser).SendFromFailureAsync(
-            failure.Id, new { subject, headers = Array.Empty<object>(), body }, failure.Version);
+            failure.Id, new { subject, headers = Array.Empty<object>(), body, withoutStream }, failure.Version);
     }
 
     public async Task SendNewMessageAsPublisherAsync(string body, string subject)
@@ -84,9 +87,20 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
     /// <summary>Checks the reason too, because someone without the role gets the same status.</summary>
     public void AssertCopyRefused()
     {
-        var copy = _copy ?? throw new InvalidOperationException("No earlier step in the scenario sent an edited copy.");
-        copy.Status.ShouldBe(HttpStatusCode.Forbidden, copy.Body);
-        copy.Detail.ShouldNotBeNull().ShouldContain("ALLOWED_SUBJECTS");
+        Copy.Status.ShouldBe(HttpStatusCode.Forbidden, Copy.Body);
+        Copy.Detail.ShouldNotBeNull().ShouldContain("ALLOWED_SUBJECTS");
+    }
+
+    public void AssertCopyNotReceived()
+    {
+        Copy.Status.ShouldBe(HttpStatusCode.UnprocessableEntity, Copy.Body);
+        Copy.Detail.ShouldNotBeNull().ShouldContain("nobody received the message");
+    }
+
+    public void AssertCopySentWithoutConfirmation()
+    {
+        Copy.Status.ShouldBe(HttpStatusCode.OK, Copy.Body);
+        Copy.Read("stream").ShouldBeNullOrEmpty();
     }
 
     public async Task DiscardAsOperatorAsync(string? reason = null)

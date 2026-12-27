@@ -187,12 +187,12 @@ An Operator, Publisher or Admin can choose **Replay** above a failure's message.
 A Publisher or Admin can choose **Edit and send** above a failure's message, or above any message they [browse](#browse-the-messages-in-a-stream), to correct its subject, headers or body. **Review** shows who would receive the copy, and nothing is sent until you choose **Send now**.
 
 - **An administrator must first allow subjects**, with `ALLOWED_SUBJECTS`. Until then, nothing can be sent. The page shows the list, but only the configuration can change it.
-- **Some subjects are always refused**, even if the list allows them: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own streams. If no stream stores the subject, nothing is sent either.
+- **Some subjects are always refused**, even if the list allows them: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own streams.
 - **What you don't change is sent byte for byte.** A body that isn't UTF-8 text, holds control characters or is over 1 MB can't be edited, but you can send it with another subject or other headers.
 - **Headers that start with `Nats-`** get an `Original-` prefix, as in a replay. You can't add one that starts with `Nats-`, because NATS would act on it.
 - **The page warns you** if the message was JSON and your version isn't valid JSON. You can still send it.
-- **Success means JetStream confirmed it**, and the page shows the new stream and sequence. Otherwise it says why, and keeps what you typed.
-- **If it came from a failure**, the failure becomes **Replayed**. If someone else changed the failure first, nothing is sent.
+- **Success means JetStream confirmed it**, and the page shows the new stream and sequence. Otherwise it says why, and keeps what you typed. If no stream stores the subject, [nothing can confirm it](#send-to-a-subject-that-no-stream-stores).
+- **If it came from a failure**, the failure becomes **Replayed** once JetStream has confirmed the copy. If someone else changed the failure first, nothing is sent.
 - **The original isn't touched.** If it is still in its stream, it stays there.
 - **Each copy is recorded** in the database with who, when, the subject, the failure or the original's stream and sequence, and the result, but never the body. If it can't be recorded, nothing is sent.
 
@@ -200,13 +200,29 @@ A Publisher or Admin can choose **Edit and send** above a failure's message, or 
 
 A Publisher or Admin can choose **New message** at the top of the page to send a message that never existed, such as one that a service should have published but didn't. Enter a subject, headers if it needs any, and a body. **Review** shows who would receive it, and nothing is sent until you choose **Send now**.
 
-- **It can go only where an edited copy can**: to the subjects in `ALLOWED_SUBJECTS`, except those that are always refused, and only if a stream stores the subject.
+- **It can go only where an edited copy can**: to the subjects in `ALLOWED_SUBJECTS`, except those that are always refused.
 - **The body is sent as UTF-8, exactly as you typed it.** It can be empty. Line ends are sent as line feeds.
 - **A message that is too large for your NATS server is refused**, and the page shows the limit. The headers count too.
 - **A header that NATS can't carry is refused**, such as one with a space in its name. So is one that starts with `Nats-`, because NATS would act on it.
-- **Success means JetStream confirmed it**, and the page shows the stream and sequence. Otherwise it says why, and keeps what you typed.
+- **Success means JetStream confirmed it**, and the page shows the stream and sequence. Otherwise it says why, and keeps what you typed. If no stream stores the subject, [nothing can confirm it](#send-to-a-subject-that-no-stream-stores).
 - **The page asks before you leave it** with something typed. If your session ends, what you typed is there again once you sign in, unless you close or reload the page. Redeliver doesn't save drafts.
 - **Each new message is recorded** in the database with who, when, the subject and the result, but never the body. If it can't be recorded, nothing is sent.
+
+### Send to a subject that no stream stores
+
+Some services listen to a plain NATS subject, without a stream. An edited copy or a new message can go there too, but nothing can confirm that it was handled. **Review** warns you, and you have to tick **Send it without confirmation** before you can choose **Send now**.
+
+| The page says | What happened |
+|---|---|
+| Nobody received the message | Nobody was listening, and NATS doesn't keep the message for later |
+| Sent, but not confirmed | Somebody was listening. Redeliver can't tell whether they processed it |
+| It may or may not have been sent | NATS didn't answer in time |
+
+- **A failure stays open**, whatever the result, because nothing confirmed the copy. [Discard](#discard-a-failure) it if you know that it was handled.
+- **If a stream starts or stops storing the subject** after you saw who would receive the message, nothing is sent, and the page shows the receivers again.
+- **The message carries a reply address**, because that is how NATS tells Redeliver that nobody is listening. A service that answers requests may answer it. Redeliver ignores the answer.
+- **The audit log tells these results apart.**
+- **A replay to such a subject is refused.** To send the message anyway, edit a copy, and leave it as it is if nothing has to change.
 
 ### Discard a failure
 
@@ -269,7 +285,7 @@ If you limit what Redeliver's NATS user may do, allow at least:
 |---|---|
 | Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.LIST`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.LIST.*`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
 | Publish, to copy ORDERS | `$JS.API.STREAM.CREATE.REDELIVER_COPY_ORDERS`, `$JS.API.STREAM.UPDATE.REDELIVER_COPY_ORDERS`, `$JS.API.STREAM.DELETE.REDELIVER_COPY_ORDERS`. The same for each other stream in `COPY_STREAMS`. Keep them until Redeliver has deleted the copy |
-| Publish, to replay or to send edited copies and new messages | The subjects of the messages you want to replay, and those in `ALLOWED_SUBJECTS`, such as `orders.>`. Without this, NATS drops the message, and Redeliver can only say that it wasn't confirmed |
+| Publish, to replay or to send edited copies and new messages | The subjects of the messages you want to replay, and those in `ALLOWED_SUBJECTS`, such as `orders.>`. Without this, NATS drops the message, and Redeliver can only say that it wasn't confirmed. If no stream stores the subject, it says that its user may not publish there |
 | Subscribe | `_INBOX.>` |
 
 ### The database

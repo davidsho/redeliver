@@ -96,6 +96,24 @@ Feature: Failures
             When a Publisher writes the message "a missing order" and sends it to "ORDERS.created"
             Then "billing" receives the message "a missing order"
 
+    Rule: A Publisher can send to a subject that no stream stores, but nothing confirms it, so the failure stays open
+
+        Scenario: Nobody is listening
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When a Publisher accepts that nothing confirms it, and sends the copy "a late notice" to "NOTICES.created"
+            Then Redeliver says that nobody received the copy
+            And the failure is still open
+
+        Scenario: A service is listening
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            And a service listens to "NOTICES.created", which no stream stores
+            When a Publisher accepts that nothing confirms it, and sends the copy "a late notice" to "NOTICES.created"
+            Then the service receives the message "a late notice"
+            And Redeliver says that the copy was sent, but not that it was stored
+            And the failure is still open
+
     Rule: An Operator can discard a failure that doesn't need fixing, and change their mind
 
         Scenario: A failure is discarded

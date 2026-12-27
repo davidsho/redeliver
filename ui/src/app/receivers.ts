@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { switchMap } from 'rxjs';
+import { map, startWith, Subject, switchMap } from 'rxjs';
 import { Requests } from './requests';
 
 /** A stream that would store the message, and those of its consumers that would receive it. */
@@ -25,13 +25,21 @@ export class Receivers {
   /** Whether it shows them, or why it can't. */
   readonly isAnswered = computed(() => (this.receivers() ?? this.problem()) !== undefined);
 
-  private readonly isRefused = signal(false);
-  /** Whether Redeliver would refuse to send the message, or no stream would store it. */
-  readonly willBeRefused = computed(() => this.isRefused() || this.receivers()?.length === 0);
+  private readonly reloads = new Subject<void>();
+  /** Whether Redeliver would refuse to send the message to this subject. */
+  readonly isRefused = signal(false);
+  /** Whether nobody would receive the message but those who are listening when it is sent. */
+  readonly hasNoStream = computed(() => this.receivers()?.length === 0);
 
   constructor() {
     toObservable(this.url)
       .pipe(
+        switchMap((url) =>
+          this.reloads.pipe(
+            startWith(undefined),
+            map(() => url),
+          ),
+        ),
         switchMap((url) => {
           this.receivers.set(undefined);
           this.problem.set(undefined);
@@ -41,5 +49,10 @@ export class Receivers {
         takeUntilDestroyed(),
       )
       .subscribe((receivers) => this.receivers.set(receivers));
+  }
+
+  /** Asks again, because the streams have changed. */
+  reload(): void {
+    this.reloads.next();
   }
 }
