@@ -27,6 +27,11 @@ export class Users {
   protected readonly roles = ROLES;
   protected readonly isAdmin = this.signedIn.isAdmin;
   protected readonly me = computed(() => this.signedIn.user()?.username);
+  /** Undefined until Redeliver has said so. */
+  private readonly isSingleSignOnOn = signal<boolean | undefined>(undefined);
+  /** While single sign-on is on, only Admins can use a password. The server checks this too. */
+  protected readonly addsOnlyAdmins = computed(() => this.isSingleSignOnOn() === true);
+  protected readonly rolesToAdd = computed(() => (this.addsOnlyAdmins() ? ['admin'] : ROLES));
   protected readonly users = signal<ListedUser[] | undefined>(undefined);
   /** Roles that were chosen in the list, by the user's ID. They may not be saved yet. */
   protected readonly chosenRoles = signal<Record<string, string>>({});
@@ -38,7 +43,12 @@ export class Users {
   constructor() {
     effect(() => {
       if (this.isAdmin()) {
-        untracked(() => this.load());
+        untracked(() => {
+          this.load();
+          this.requests
+            .get<{ offersSingleSignOn: boolean }>('/api/setup', this.problem)
+            .subscribe(({ offersSingleSignOn }) => this.isSingleSignOnOn.set(offersSingleSignOn));
+        });
       }
     });
   }
@@ -65,6 +75,24 @@ export class Users {
       // The button that had the focus goes away.
       select.focus(),
     );
+  }
+
+  /** Whether saving the chosen role would stop someone who can use their password now from doing so. */
+  protected wouldLockOut(user: ListedUser): boolean {
+    const role = this.chosenRoles()[user.id] ?? user.role;
+    return this.isSingleSignOnOn() === true && user.role === 'admin' && role !== 'admin';
+  }
+
+  /** Why the user can't sign in although they aren't disabled, if so. */
+  protected lockOut(user: ListedUser): string | undefined {
+    const isOn = this.isSingleSignOnOn();
+    let reason: string | undefined;
+    if (isOn === true && !user.usesSingleSignOn && user.role !== 'admin') {
+      reason = "Can't sign in while single sign-on is on";
+    } else if (isOn === false && user.usesSingleSignOn) {
+      reason = "Can't sign in while single sign-on is off";
+    }
+    return reason;
   }
 
   protected toggleReset(user: ListedUser): void {
