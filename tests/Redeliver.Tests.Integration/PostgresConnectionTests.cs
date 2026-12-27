@@ -160,7 +160,8 @@ public sealed class PostgresConnectionTests
     {
         using var listener = new TcpListener(IPAddress.Loopback, port: 0);
         listener.Start();
-        var dropping = DropConnectionsAsync(listener);
+        using var stop = new CancellationTokenSource();
+        var dropping = DropConnectionsAsync(listener, stop.Token);
         await using var app = await RedeliverApp.StartNewAsync(
             $"Host=127.0.0.1;Port={((IPEndPoint)listener.LocalEndpoint).Port};Username=redeliver");
 
@@ -168,9 +169,10 @@ public sealed class PostgresConnectionTests
         {
             (await app.ReadConnectionsAsync(TestContext.Current.CancellationToken)).Database.State
                 .ShouldBe("notAvailable");
+            dropping.IsCompleted.ShouldBeFalse("connections are no longer dropped");
         }
 
-        listener.Stop();
+        await stop.CancelAsync();
         await dropping;
     }
 
@@ -230,19 +232,19 @@ public sealed class PostgresConnectionTests
             entry.Exception?.Message.Contains("permission denied", StringComparison.Ordinal) == true);
     }
 
-    private static async Task DropConnectionsAsync(TcpListener listener)
+    private static async Task DropConnectionsAsync(TcpListener listener, CancellationToken stop)
     {
         try
         {
             while (true)
             {
-                using var connection = await listener.AcceptSocketAsync();
+                using var connection = await listener.AcceptSocketAsync(stop);
                 connection.LingerState = new LingerOption(enable: true, seconds: 0);
             }
         }
-        catch (Exception stopped) when (stopped is SocketException or InvalidOperationException)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            // The test has finished with the listener. Which one it is depends on whether this was waiting then.
+            // The test has finished with the listener.
         }
     }
 
