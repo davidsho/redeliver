@@ -15,6 +15,7 @@ public sealed partial class FailureCapture(
     UsableDatabase database,
     ConnectionCheck natsCheck,
     DatabaseCheck databaseCheck,
+    CapturedFailures captured,
     ILogger<FailureCapture> logger) : BackgroundService
 {
     private const int BatchSize = 100;
@@ -119,6 +120,7 @@ public sealed partial class FailureCapture(
             var original = await originals.FindAsync(announcement, cancellationToken);
             context.Add(CreateFailure(announcement, original));
             await context.SaveChangesAsync(cancellationToken);
+            captured.Add(announcement.Stream, announcement.Consumer);
             // Otherwise the context keeps every message of the batch in memory.
             context.ChangeTracker.Clear();
         }

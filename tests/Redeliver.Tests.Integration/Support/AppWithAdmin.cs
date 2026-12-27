@@ -23,10 +23,14 @@ public class AppWithAdmin : IAsyncLifetime
     /// <summary>What ALLOWED_SUBJECTS is set to.</summary>
     protected virtual string AllowedSubjects => "";
 
+    /// <summary>What METRICS_PORT is set to, if anything.</summary>
+    protected virtual int? MetricsPort => null;
+
     public async ValueTask InitializeAsync()
     {
         Postgres = await PostgresDatabase.CreateAsync();
-        App = await RedeliverApp.StartNewAsync(Postgres.ConnectionString, allowedSubjects: AllowedSubjects);
+        App = await RedeliverApp.StartNewAsync(
+            Postgres.ConnectionString, allowedSubjects: AllowedSubjects, metricsPort: MetricsPort);
         Prepare(App);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status

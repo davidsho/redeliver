@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -22,7 +23,8 @@ public sealed class RedeliverApp(
     bool isBehindProxy = false,
     CopyVariables? copies = null,
     string allowedSubjects = "",
-    string? natsUrl = null)
+    string? natsUrl = null,
+    int? metricsPort = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>
@@ -58,10 +60,11 @@ public sealed class RedeliverApp(
     }
 
     public static async Task<RedeliverApp> StartNewAsync(
-        string postgres = PostgresServer.Unreachable, bool isBehindProxy = false, string allowedSubjects = "") =>
+        string postgres = PostgresServer.Unreachable, bool isBehindProxy = false, string allowedSubjects = "",
+        int? metricsPort = null) =>
         new(
             await NatsServer.StartNewAsync(), postgres: postgres, isBehindProxy: isBehindProxy,
-            allowedSubjects: allowedSubjects);
+            allowedSubjects: allowedSubjects, metricsPort: metricsPort);
 
     public async Task<ReportedConnections> ReadConnectionsAsync(CancellationToken cancellationToken = default)
     {
@@ -128,6 +131,7 @@ public sealed class RedeliverApp(
         builder.UseSetting("COPY_RETENTION_HOURS", copies?.RetentionHours);
         builder.UseSetting("COPY_MAX_MB", copies?.MaxMegabytes);
         builder.UseSetting("ALLOWED_SUBJECTS", allowedSubjects);
+        builder.UseSetting("METRICS_PORT", metricsPort?.ToString(CultureInfo.InvariantCulture));
         // What ASPNETCORE_FORWARDEDHEADERS_ENABLED sets.
         builder.UseSetting("FORWARDEDHEADERS_ENABLED", isBehindProxy.ToString());
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
