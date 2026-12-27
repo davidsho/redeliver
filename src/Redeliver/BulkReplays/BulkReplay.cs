@@ -11,10 +11,21 @@ public sealed class BulkReplay
 {
     public long Id { get; init; }
 
-    /// <summary>Who started it. Each of its replays is recorded under this name.</summary>
+    /// <summary>Who started it.</summary>
     public required string Username { get; init; }
 
     public DateTimeOffset StartedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Who resumed it last, if anyone.</summary>
+    public string? ResumedBy { get; init; }
+
+    public DateTimeOffset? ResumedAt { get; init; }
+
+    /// <summary>Who started it, or resumed it last. Each replay is recorded under the name that this has at the time.</summary>
+    public string Sender => ResumedBy ?? Username;
+
+    /// <summary>What the sender did.</summary>
+    public string SenderAction => ResumedBy is null ? "started" : "resumed";
 
     /// <summary>Null while it runs.</summary>
     public DateTimeOffset? EndedAt { get; init; }

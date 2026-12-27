@@ -18,9 +18,9 @@
   </p>
   @if (job.state === 'interrupted' && job.remaining > 0) {
     <p>
-      It doesn't carry on by itself. The remaining failures are still open, so you can start another
-      bulk replay for them. That one also tries those that failed here again, and says first how
-      many may already have been stored.
+      It doesn't carry on by itself. An Operator can resume it, which sends only what remains, at
+      the same rate and in their name. It doesn't try again those that failed here. They are still
+      open, so another bulk replay can include them.
     </p>
   }
   <dl class="counts">
@@ -45,16 +45,28 @@
   <p class="quiet">
     Started by {{ job.username }} on
     <time [attr.datetime]="job.startedAt">{{ job.startedAt | date: timeFormat }}</time>.
+    @if (job.resumedAt) {
+      Last resumed by {{ job.resumedBy }} on
+      <time [attr.datetime]="job.resumedAt">{{ job.resumedAt | date: timeFormat }}</time>.
+    }
     @if (job.endedAt) {
       Ended on <time [attr.datetime]="job.endedAt">{{ job.endedAt | date: timeFormat }}</time>.
     }
   </p>
-  <p class="bad" role="alert">{{ cancelProblem() }}</p>
-  @if (canCancel()) {
-    <button type="button" [disabled]="isCancelling()" (click)="cancel()">
-      {{ isCancelling() ? 'Cancelling…' : 'Cancel this bulk replay' }}
-    </button>
-  }
+  <p class="bad" role="alert">{{ changeProblem() }}</p>
+  <div class="line">
+    <!-- First, so that it doesn't move to where Resume was, under a second click. -->
+    @if (canCancel()) {
+      <button type="button" [disabled]="!!changing()" (click)="cancel()">
+        {{ changing() === 'cancel' ? 'Cancelling…' : 'Cancel this bulk replay' }}
+      </button>
+    }
+    @if (canResume()) {
+      <button type="button" class="main" [disabled]="!!changing()" (click)="resume()">
+        {{ changing() === 'resume' ? 'Resuming…' : 'Resume this bulk replay' }}
+      </button>
+    }
+  </div>
   @if (job.items.length > 0) {
     <h3>Needs a look</h3>
     <div class="scroller">

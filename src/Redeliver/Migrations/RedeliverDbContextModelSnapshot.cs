@@ -156,6 +156,12 @@ namespace Redeliver.Migrations
                     b.Property<int>("Rate")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("ResumedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResumedBy")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 

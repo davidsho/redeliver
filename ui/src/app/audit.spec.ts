@@ -118,6 +118,7 @@ describe('Audit', () => {
       { ...REPLAY, bulkReplayId: 3, isBulkReplayKept: true },
       { ...SIGN_IN, id: 3, action: 'startBulkReplay', bulkReplayId: 2 },
       { ...SIGN_IN, id: 4, action: 'cancelBulkReplay', bulkReplayId: 2 },
+      { ...SIGN_IN, id: 5, action: 'resumeBulkReplay', bulkReplayId: 2 },
     ]);
 
     expect(page.control('Bulk replay 3').getAttribute('href')).toBe('/bulk-replays/3');
@@ -125,6 +126,7 @@ describe('Audit', () => {
     expect(page.has('Bulk replay 2')).toBe(false);
     expect(rows()[1]).toContain('Start bulk replay Bulk replay 2 (deleted)');
     expect(rows()[2]).toContain('Cancel bulk replay');
+    expect(rows()[3]).toContain('Resume bulk replay');
   });
 
   it('links an edited copy to the message it came from', async () => {

@@ -40,6 +40,7 @@ public sealed class RoleTests(AppWithAdmin fixture) : IClassFixture<AppWithAdmin
         ["GET /api/bulk-replays/preview"] = Role.Operator,
         ["POST /api/bulk-replays"] = Role.Operator,
         ["POST /api/bulk-replays/{id:long}/cancel"] = Role.Operator,
+        ["POST /api/bulk-replays/{id:long}/resume"] = Role.Operator,
         ["GET /api/failures/{id:long}/draft"] = Role.Publisher,
         ["POST /api/failures/{id:long}/edited-copy"] = Role.Publisher,
         ["GET /api/streams/{stream}/messages/{sequence:long}/draft"] = Role.Publisher,

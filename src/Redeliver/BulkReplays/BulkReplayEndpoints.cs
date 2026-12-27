@@ -33,6 +33,12 @@ public static class BulkReplayEndpoints
             await jobs.CancelAsync(id, user.Identity!.Name!, cancellationToken);
             return TypedResults.NoContent();
         }).RequireRole(Role.Operator);
+        app.MapPost("/api/bulk-replays/{id:long}/resume", async (
+            long id, ClaimsPrincipal user, BulkReplayManagement jobs, CancellationToken cancellationToken) =>
+        {
+            await jobs.ResumeAsync(id, user.Identity!.Name!, cancellationToken);
+            return TypedResults.NoContent();
+        }).RequireRole(Role.Operator);
     }
 
     /// <summary>Returns the newest, or the newest that are older than the one with the given ID.</summary>
@@ -84,6 +90,8 @@ public static class BulkReplayEndpoints
             job.Id,
             job.Username,
             job.StartedAt,
+            job.ResumedBy,
+            job.ResumedAt,
             job.EndedAt,
             job.Rate,
             new ChosenFailures(job.Stream, job.Consumer, job.Subject, job.From, job.Until),
@@ -111,6 +119,8 @@ public sealed record OpenedBulkReplay(
     long Id,
     string Username,
     DateTimeOffset StartedAt,
+    string? ResumedBy,
+    DateTimeOffset? ResumedAt,
     DateTimeOffset? EndedAt,
     int Rate,
     ChosenFailures Filter,

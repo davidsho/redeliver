@@ -25,6 +25,9 @@ interface Job {
   id: number;
   username: string;
   startedAt: string;
+  /** Who resumed it last, if anyone. */
+  resumedBy: string | null;
+  resumedAt: string | null;
   endedAt: string | null;
   rate: number;
   filter: Choice;
@@ -41,8 +44,13 @@ interface Job {
 }
 
 const OUTCOMES = { sent: 'Sent', failed: 'Failed', skipped: 'Skipped' };
-const NO_ANSWER =
-  "Redeliver didn't say whether it cancelled this. If it still runs, try again shortly.";
+const NO_ANSWER = {
+  cancel: "Redeliver didn't say whether it cancelled this. If it still runs, try again shortly.",
+  resume:
+    "Redeliver didn't say whether it resumed this. If it is still interrupted, try again shortly.",
+};
+
+type Change = keyof typeof NO_ANSWER;
 
 /** How far a bulk replay is, and what it couldn't send. */
 @Component({
@@ -67,13 +75,19 @@ export class BulkReplay {
   /** Undefined until the first answer for this address. */
   protected readonly job = signal<Job | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
-  protected readonly cancelProblem = signal<string | undefined>(undefined);
-  protected readonly isCancelling = signal(false);
+  /** Why it couldn't be cancelled or resumed. */
+  protected readonly changeProblem = signal<string | undefined>(undefined);
+  /** What Redeliver has been asked to do and hasn't answered yet. */
+  protected readonly changing = signal<Change | undefined>(undefined);
   protected readonly choice = computed(() => describeChoice(this.job()?.filter ?? {}));
   protected readonly canCancel = computed(
-    () => this.mayCancel() && ['running', 'interrupted'].includes(this.job()?.state ?? ''),
+    () => this.mayChange() && ['running', 'interrupted'].includes(this.job()?.state ?? ''),
   );
-  private readonly mayCancel = inject(SignedInUser).canReplayAndDiscard;
+  protected readonly canResume = computed(() => {
+    const job = this.job();
+    return this.mayChange() && job?.state === 'interrupted' && job.remaining > 0;
+  });
+  private readonly mayChange = inject(SignedInUser).canReplayAndDiscard;
 
   constructor() {
     const title = inject(Title);
@@ -86,7 +100,7 @@ export class BulkReplay {
         switchMap(({ id, after }) => {
           this.job.set(undefined);
           this.problem.set(undefined);
-          this.cancelProblem.set(undefined);
+          this.changeProblem.set(undefined);
           return this.reloads.pipe(
             startWith(undefined),
             // Also once it has ended, because a message can still have been on its way.
@@ -111,16 +125,24 @@ export class BulkReplay {
   }
 
   protected cancel(): void {
-    this.isCancelling.set(true);
-    this.cancelProblem.set(undefined);
+    this.change('cancel');
+  }
+
+  protected resume(): void {
+    this.change('resume');
+  }
+
+  private change(change: Change): void {
+    this.changing.set(change);
+    this.changeProblem.set(undefined);
     this.requests
-      .post(`/api/bulk-replays/${this.id()}/cancel`, {}, this.cancelProblem, {
-        noAnswer: NO_ANSWER,
+      .post(`/api/bulk-replays/${this.id()}/${change}`, {}, this.changeProblem, {
+        noAnswer: NO_ANSWER[change],
       })
       .pipe(
         finalize(() => {
-          this.isCancelling.set(false);
-          // Also after a problem, because it may have ended by itself.
+          this.changing.set(undefined);
+          // Also after a problem, because it may have ended by itself, or someone else may have changed it.
           this.reloads.next();
         }),
       )

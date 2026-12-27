@@ -8,6 +8,8 @@ const JOB = {
   id: 3,
   username: 'olivia',
   startedAt: '2026-12-24T08:00:00Z',
+  resumedBy: null as string | null,
+  resumedAt: null as string | null,
   endedAt: null as string | null,
   rate: 10,
   filter: { stream: 'ORDERS', consumer: null, subject: null, from: null, until: null },
@@ -116,6 +118,51 @@ describe('BulkReplay', () => {
     expect(page.text).toContain("Interrupted: NATS didn't answer.");
     expect(page.text).toContain("It doesn't carry on by itself.");
     expect(page.has('Cancel this bulk replay')).toBe(true);
+  });
+
+  it('is resumed by any Operator, and shows that at once', async () => {
+    await open();
+    await answer({ state: 'interrupted', problem: "NATS didn't answer." });
+    await page.click('Resume this bulk replay');
+    page.http.expectOne('/api/bulk-replays/3/resume').flush(null);
+    await page.wait();
+    await answer({ resumedBy: 'oscar', resumedAt: '2026-12-24T08:05:00Z' });
+
+    expect(page.text).toContain('Running');
+    expect(page.text).toContain('Started by olivia');
+    expect(page.text).toContain('Last resumed by oscar on');
+    expect(page.has('Resume this bulk replay')).toBe(false);
+  });
+
+  it('says why it could not be resumed', async () => {
+    await open();
+    await answer({ state: 'interrupted' });
+    await page.click('Resume this bulk replay');
+    page.http
+      .expectOne('/api/bulk-replays/3/resume')
+      .flush(
+        { detail: 'oscar has started bulk replay 4, which is still running.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await page.wait();
+    await answer({ state: 'interrupted' });
+
+    expect(page.text).toContain('oscar has started bulk replay 4');
+    expect(page.has('Resume this bulk replay')).toBe(true);
+  });
+
+  it.each([
+    ['running', 'operator', {}],
+    ['cancelled', 'operator', { state: 'cancelled' }],
+    ['finished', 'operator', { state: 'finished', remaining: 0 }],
+    ['interrupted with nothing left', 'operator', { state: 'interrupted', remaining: 0 }],
+    ['interrupted', 'viewer', { state: 'interrupted' }],
+  ] as const)('offers no button to resume one that is %s, to the role %s', async (_, role, job) => {
+    await open(role);
+    await answer(job);
+
+    expect(page.text).toContain('Started by olivia');
+    expect(page.has('Resume this bulk replay')).toBe(false);
   });
 
   it('is cancelled by any Operator, and shows that at once', async () => {

@@ -93,6 +93,22 @@ public sealed class BulkReplayErrorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task If_resuming_cannot_be_recorded_it_stays_interrupted_and_nothing_is_sent()
+    {
+        await AddAsync(3);
+        await FailOnAsync("INSERT", "AuditEntries", "NEW.\"Action\" IN ('Replay', 'ResumeBulkReplay')");
+        var id = await Jobs.StartAsync("");
+        var interrupted = await Jobs.WaitUntilEndedAsync(id);
+        interrupted.State.ShouldBe("interrupted");
+
+        (await Jobs.ResumeAsync(id)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+
+        var job = await Jobs.ReadAsync(id);
+        (job.State, job.Problem, job.EndedAt, job.ResumedBy).ShouldBe(("interrupted", interrupted.Problem, interrupted.EndedAt, null));
+        (await _services.ReadAllAsync("ORDERS")).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_result_that_cannot_be_saved_at_first_is_saved_later_and_nothing_is_sent_twice()
     {
         await AddAsync(2);
