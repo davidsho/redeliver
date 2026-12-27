@@ -80,7 +80,7 @@ public sealed class Browser : IDisposable
         CancellationToken abandoned)
     {
         using var request = new HttpRequestMessage(method, path);
-        request.Content = body is null ? null : JsonContent.Create(body);
+        request.Content = body is null ? null : body as HttpContent ?? JsonContent.Create(body);
         foreach (var (name, value) in headers)
         {
             request.Headers.Add(name, value);

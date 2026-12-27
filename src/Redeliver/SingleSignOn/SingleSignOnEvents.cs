@@ -21,6 +21,12 @@ public sealed partial class SingleSignOnEvents(
     /// <summary>Long enough to find a phone for a second factor.</summary>
     private static readonly TimeSpan TimeToSignIn = TimeSpan.FromMinutes(15);
 
+    /// <summary>
+    /// Whether this request got as far as asking the provider about its code. Until then, whoever sent the request chose
+    /// any error in it.
+    /// </summary>
+    private bool _hasAskedProvider;
+
     /// <summary>ASP.NET Core leaves this to the browser, which deletes its cookies in time if it is an honest one.</summary>
     public override Task AuthorizationCodeReceived(AuthorizationCodeReceivedContext context)
     {
@@ -28,6 +34,8 @@ public sealed partial class SingleSignOnEvents(
         {
             context.Fail("The sign-in took too long.");
         }
+
+        _hasAskedProvider = context.Result is null;
 
         return Task.CompletedTask;
     }
@@ -63,7 +71,7 @@ public sealed partial class SingleSignOnEvents(
     {
         var problem = SignInProblem.ProviderUnavailable;
         if (IdentityProviderCheck.IsFromProvider(context.Failure, context.HttpContext.RequestAborted)
-            || IdentityProviderCheck.IsRefusalOfRedeliver(context.Failure, context.Request.Query))
+            || (_hasAskedProvider && IdentityProviderCheck.IsRefusalOfRedeliver(context.Failure)))
         {
             // Not a failed attempt, because that could stop people from signing in with a password meanwhile.
             check.ReportProblem(context.Failure!);

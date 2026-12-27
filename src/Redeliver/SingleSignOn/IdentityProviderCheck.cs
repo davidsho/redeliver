@@ -63,14 +63,11 @@ public sealed class IdentityProviderCheck(
         || (problem is OperationCanceledException && !abandoned.IsCancellationRequested);
 
     /// <summary>
-    /// Whether the provider refused Redeliver itself, such as because its client secret has expired. It doesn't matter then
-    /// what the browser sent. The more specific exceptions, an error in the browser's own request and one without a
-    /// code can come from whoever sent it.
+    /// Whether the provider, once Redeliver has asked it about a code, refused Redeliver itself, such as because its client
+    /// secret has expired. The other errors, and the more specific exceptions, can come from what the browser sent.
     /// </summary>
-    public static bool IsRefusalOfRedeliver(Exception? problem, IQueryCollection sent) =>
+    public static bool IsRefusalOfRedeliver(Exception? problem) =>
         problem?.GetType() == typeof(OpenIdConnectProtocolException)
-        && sent.ContainsKey(OpenIdConnectParameterNames.Code)
-        && !sent.ContainsKey(OpenIdConnectParameterNames.Error)
         && FindError(problem) is not ("invalid_grant" or "invalid_request");
 
     /// <summary>The code that the provider gave for the error, if it gave one. The handler keeps it here.</summary>

@@ -3,7 +3,7 @@ namespace Redeliver.SingleSignOn;
 /// <summary>Why single sign-on didn't work. The page has a text for each, by the name in <see cref="SignInProblems"/>.</summary>
 public enum SignInProblem
 {
-    /// <summary>The provider can't be reached, or doesn't answer as one does.</summary>
+    /// <summary>The provider can't be reached, or refuses Redeliver, such as when its client secret has expired.</summary>
     ProviderUnavailable,
 
     /// <summary>The answer was changed, used before or too old, or the provider said no.</summary>

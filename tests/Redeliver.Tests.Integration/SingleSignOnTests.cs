@@ -366,6 +366,38 @@ public sealed class SingleSignOnTests(AppWithSingleSignOn fixture) : IClassFixtu
         (await ReadAuditAsync("limited")).ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// The provider answers in the address, but the handler also reads a form. An error in it can hold any text, which
+    /// must be neither taken for the provider's nor kept.
+    /// </summary>
+    [Theory]
+    [InlineData("?code=a", "error")]
+    [InlineData("?code=", "code")]
+    public async Task An_answer_that_never_reaches_the_provider_counts_as_refused(string query, string field)
+    {
+        using var stranger = new Browser(fixture.App);
+        var start = await stranger.StartSingleSignOnAsync();
+        var state = HttpUtility.ParseQueryString(start.Location!.Query)["state"]!;
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            (await SendFormAsync($"{attempt}")).ShouldBe("/#sign-in-problem=AnswerRefused");
+        }
+
+        (await SendFormAsync("21")).ShouldBe("/#sign-in-problem=TooManyAttempts");
+
+        async Task<string> SendFormAsync(string text)
+        {
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["state"] = state,
+                [field] = field == "error" ? $"made-up-{text}" : ""
+            });
+            return (await stranger.SendAsync(HttpMethod.Post, $"/api/single-sign-on/callback{query}", form))
+                .Location!.OriginalString;
+        }
+    }
+
     [Fact]
     public async Task Behind_a_proxy_the_provider_answers_to_the_address_that_people_use()
     {
