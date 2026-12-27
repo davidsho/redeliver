@@ -19,7 +19,7 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
     /// <summary>The client also has a limit, but it doesn't count the time it waits for a connection.</summary>
     private static readonly TimeSpan TimeToConfirm = TimeSpan.FromSeconds(6);
 
-    /// <summary>The client reports a refusal in the background, so it can come after the answer to a later request.</summary>
+    /// <summary>A refusal is reported in the background, so it can come after the answer to a later request.</summary>
     private static readonly TimeSpan TimeToReportRefusal = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -189,19 +189,19 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
     /// </summary>
     private async Task PassOnAsync(string subject, NatsHeaders? headers, byte[] body)
     {
-        var nats = jetStream.Connection;
-        var refusal = new TaskCompletionSource();
-        nats.ServerError += NoteRefusalAsync;
         using var timeout = new CancellationTokenSource(TimeToConfirm);
         try
         {
+            var nats = jetStream.Connection;
+            using var refusal = new PublishRefusal(nats, subject);
             var before = nats.ServerInfo!;
             await using var answers = await nats.CreateRequestSubAsync<byte[], byte[]>(
                 subject, body, headers, cancellationToken: timeout.Token);
             await nats.PingAsync(timeout.Token);
+
             ValidateSameConnection(before, nats.ServerInfo!);
-            ValidateListening(subject, !(answers.Msgs.TryRead(out var answer) && answer.HasNoResponders));
-            await Task.WhenAny(refusal.Task, Task.Delay(TimeToReportRefusal, timeout.Token));
+            ValidateListening(subject, answers.Msgs.TryRead(out var answer) && answer.HasNoResponders);
+            ValidatePermitted(subject, await refusal.WaitAsync(TimeToReportRefusal));
         }
         catch (NatsPayloadTooLargeException)
         {
@@ -211,23 +211,6 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
         {
             LogProblem(problem);
             throw MaybeSent();
-        }
-        finally
-        {
-            nats.ServerError -= NoteRefusalAsync;
-        }
-
-        ValidatePermitted(subject, !refusal.Task.IsCompleted);
-
-        ValueTask NoteRefusalAsync(object? sender, NatsServerErrorEventArgs error)
-        {
-            if (error.Kind == NatsServerErrorKind.PermissionsViolation
-                && error.Error.Contains($"\"{subject}\"", StringComparison.Ordinal))
-            {
-                refusal.TrySetResult();
-            }
-
-            return ValueTask.CompletedTask;
         }
     }
 
@@ -240,9 +223,9 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
         }
     }
 
-    private static void ValidateListening(string subject, bool isAnyoneListening)
+    private static void ValidateListening(string subject, bool isNobodyListening)
     {
-        if (!isAnyoneListening)
+        if (isNobodyListening)
         {
             throw new SendProblemException(
                 AuditResult.NobodyListening,
@@ -251,9 +234,9 @@ public sealed partial class MessageSender(NatsJSContext jetStream, ILogger<Messa
         }
     }
 
-    private static void ValidatePermitted(string subject, bool isPermitted)
+    private static void ValidatePermitted(string subject, bool isRefused)
     {
-        if (!isPermitted)
+        if (isRefused)
         {
             throw NotStored($"NATS doesn't let Redeliver's user publish to {subject}, so nothing was sent.");
         }
