@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using Microsoft.Extensions.Configuration;
 
 using Redeliver.Metrics;
+using Redeliver.SingleSignOn;
 using Redeliver.Tests.Integration.Support;
 
 using Shouldly;
@@ -15,6 +16,13 @@ namespace Redeliver.Tests.Integration;
 /// <summary>Runs the built app as its own process, because the exit code and message are what matter.</summary>
 public sealed class SettingsTests
 {
+    private static readonly (string Setting, string Value)[] SingleSignOn =
+    [
+        ("OIDC_AUTHORITY", "https://login.example.com"),
+        ("OIDC_CLIENT_ID", "redeliver"),
+        ("OIDC_CLIENT_SECRET", "secret-value")
+    ];
+
     [Fact]
     public async Task Without_a_NATS_address_the_app_exits_with_an_error_naming_the_setting()
     {
@@ -271,6 +279,58 @@ public sealed class SettingsTests
         exitCode.ShouldBe(1);
         error.ShouldStartWith("Redeliver ");
         error.ShouldContain("METRICS_PORT");
+    }
+
+    [Theory]
+    [InlineData("OIDC_AUTHORITY")]
+    [InlineData("OIDC_CLIENT_ID")]
+    [InlineData("OIDC_CLIENT_SECRET")]
+    public async Task With_only_some_settings_of_single_sign_on_the_app_exits_with_an_error_naming_the_missing_one(string missing)
+    {
+        var (exitCode, error) = await RunAppAsync(
+            "nats://localhost:4222", credentialsFile: "",
+            others: [.. SingleSignOn.Where(setting => setting.Setting != missing), ("OIDC_ADMIN", "admins")]);
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain($"{missing} is not set");
+        error.ShouldNotContain("secret-value");
+    }
+
+    [Fact]
+    public async Task With_single_sign_on_that_gives_nobody_a_role_the_app_exits_with_an_error_naming_the_settings()
+    {
+        var (exitCode, error) = await RunAppAsync(
+            "nats://localhost:4222", credentialsFile: "", others: [.. SingleSignOn, ("OIDC_ADMIN", " , ")]);
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("OIDC_VIEWER, OIDC_OPERATOR, OIDC_PUBLISHER, OIDC_ADMIN");
+        error.ShouldNotContain("secret-value");
+    }
+
+    [Theory]
+    [InlineData("login.example.com")]
+    [InlineData("http://login.example.com")]
+    [InlineData("ftp://login.example.com")]
+    public async Task With_a_provider_that_has_no_secure_address_the_app_exits_with_an_error_naming_the_setting(string authority)
+    {
+        var (exitCode, error) = await RunAppAsync(
+            "nats://localhost:4222", credentialsFile: "",
+            others: [.. SingleSignOn.Skip(1), ("OIDC_AUTHORITY", authority), ("OIDC_ADMIN", "admins")]);
+
+        exitCode.ShouldBe(1);
+        error.ShouldContain("OIDC_AUTHORITY");
+    }
+
+    [Theory]
+    [InlineData(null, "roles")]
+    [InlineData("groups", "groups")]
+    public void The_role_claim_is_roles_unless_it_is_set(string? claim, string expected)
+    {
+        var settings = SingleSignOn.Append(("OIDC_ADMIN", "admins")).Append(("OIDC_ROLE_CLAIM", claim!))
+            .Select(setting => new KeyValuePair<string, string?>(setting.Item1, setting.Item2));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        SingleSignOnSettings.Read(configuration).Provider!.RoleClaim.ShouldBe(expected);
     }
 
     private static Task<(int ExitCode, string Error)> RunAppAsync(

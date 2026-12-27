@@ -19,7 +19,8 @@ public sealed class UserManagement(UsableDatabase database)
         await using var context = await database.OpenAsync(cancellationToken);
         return await context.Users
             .OrderBy(user => user.NormalisedUsername)
-            .Select(user => new ListedUser(user.Id, user.Username, user.Role, user.IsDisabled, user.MustChangePassword))
+            .Select(user => new ListedUser(
+                user.Id, user.Username, user.Role, user.IsDisabled, user.MustChangePassword, user.Subject != null))
             .ToListAsync(cancellationToken);
     }
 
@@ -92,6 +93,7 @@ public sealed class UserManagement(UsableDatabase database)
         await context.WaitForTurnAsync(Turn, cancellationToken);
         var user = await context.Users.SingleOrDefaultAsync(found => found.Id == id, cancellationToken)
             ?? throw new RefusedException(StatusCodes.Status404NotFound, "There is no such user.");
+        ValidateManagedHere(user, action);
         var previousRole = user.Role;
         change(user);
         if (context.ChangeTracker.HasChanges())
@@ -120,6 +122,17 @@ public sealed class UserManagement(UsableDatabase database)
             Detail = detail
         };
 
+    /// <summary>At their next sign-in, the provider's role would replace one that is given here.</summary>
+    private static void ValidateManagedHere(User user, AuditAction action)
+    {
+        if (user.UsesSingleSignOn && action is (AuditAction.ChangeRole or AuditAction.ResetPassword))
+        {
+            throw new RefusedException(
+                StatusCodes.Status409Conflict,
+                "This user signs in through the identity provider, so change their role or password there.");
+        }
+    }
+
     /// <summary>JSON can hold a number that is no role.</summary>
     private static void ValidateRole(Role role)
     {
@@ -129,21 +142,26 @@ public sealed class UserManagement(UsableDatabase database)
         }
     }
 
+    /// <summary>
+    /// Counts only Admins with a password, because the provider can take the role away from the others at any time.
+    /// </summary>
     private static async Task ValidateAdminRemainsAsync(
         RedeliverDbContext context, User changed, CancellationToken cancellationToken)
     {
         var isEnabledAdmin = changed.Role == Role.Admin && !changed.IsDisabled;
         if (!isEnabledAdmin && !await context.Users.AnyAsync(
-            user => user.Id != changed.Id && user.Role == Role.Admin && !user.IsDisabled, cancellationToken))
+            user => user.Id != changed.Id && user.Role == Role.Admin && !user.IsDisabled && user.PasswordHash != null,
+            cancellationToken))
         {
             throw new RefusedException(
                 StatusCodes.Status409Conflict,
-                "This is the only Admin who can sign in. Make someone else an Admin first.");
+                "This is the only Admin who can sign in with a password. Make someone else with a password an Admin first.");
         }
     }
 }
 
-public sealed record ListedUser(Guid Id, string Username, Role Role, bool IsDisabled, bool MustChangePassword);
+public sealed record ListedUser(
+    Guid Id, string Username, Role Role, bool IsDisabled, bool MustChangePassword, bool UsesSingleSignOn);
 
 public sealed record AddUserRequest(string Username, Role Role, string Password);
 

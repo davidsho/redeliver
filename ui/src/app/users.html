@@ -51,24 +51,34 @@
         <tbody>
           @for (user of list; track user.id) {
             <tr>
-              <th scope="row">{{ user.username }}{{ user.username === me() ? ' (you)' : '' }}</th>
+              <th scope="row">
+                {{ user.username }}{{ user.username === me() ? ' (you)' : '' }}
+                @if (user.usesSingleSignOn) {
+                  <div class="quiet">Single sign-on</div>
+                }
+              </th>
               <td>
-                <form class="line" (submit)="changeRole($event, user, select)">
-                  <select
-                    #select
-                    [attr.aria-label]="'Role of ' + user.username"
-                    (change)="choose(user, select.value)"
-                  >
-                    @for (each of roles; track each) {
-                      <option [value]="each" [selected]="each === user.role">
-                        {{ each | titlecase }}
-                      </option>
+                @if (user.usesSingleSignOn) {
+                  {{ user.role | titlecase }}
+                  <div class="quiet">From the identity provider</div>
+                } @else {
+                  <form class="line" (submit)="changeRole($event, user, select)">
+                    <select
+                      #select
+                      [attr.aria-label]="'Role of ' + user.username"
+                      (change)="choose(user, select.value)"
+                    >
+                      @for (each of roles; track each) {
+                        <option [value]="each" [selected]="each === user.role">
+                          {{ each | titlecase }}
+                        </option>
+                      }
+                    </select>
+                    @if ((chosenRoles()[user.id] ?? user.role) !== user.role) {
+                      <button class="main">Save role</button>
                     }
-                  </select>
-                  @if ((chosenRoles()[user.id] ?? user.role) !== user.role) {
-                    <button class="main">Save role</button>
-                  }
-                </form>
+                  </form>
+                }
               </td>
               <td>
                 @if (user.isDisabled) {
@@ -82,6 +92,7 @@
                   <button
                     #reset
                     type="button"
+                    [hidden]="user.usesSingleSignOn"
                     [attr.aria-label]="'Reset the password of ' + user.username"
                     [attr.aria-expanded]="resetting() === user.id"
                     (click)="toggleReset(user)"

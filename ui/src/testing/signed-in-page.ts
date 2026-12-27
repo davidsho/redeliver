@@ -80,7 +80,12 @@ export class SignedInPage {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideAppRouter()],
     });
     const http = TestBed.inject(HttpTestingController);
-    TestBed.inject(SignedInUser).user.set({ username: 'david', role, mustChangePassword: false });
+    TestBed.inject(SignedInUser).user.set({
+      username: 'david',
+      role,
+      mustChangePassword: false,
+      usesSingleSignOn: false,
+    });
     // The app does this when it starts, for Back to work.
     TestBed.inject(Router).setUpLocationChangeListener();
     const page = new SignedInPage(await RouterTestingHarness.create(address), http, letTimePass);

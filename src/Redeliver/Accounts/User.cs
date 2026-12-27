@@ -9,8 +9,20 @@ public sealed class User
     /// <summary>What makes a username unique, from <see cref="Usernames.Normalise"/>.</summary>
     public required string NormalisedUsername { get; init; }
 
-    public required string PasswordHash { get; set; }
+    /// <summary>Null for someone who uses single sign-on, so that no password matches.</summary>
+    public string? PasswordHash { get; set; }
 
+    /// <summary>
+    /// The identity provider's address, for someone who uses single sign-on. Together with <see cref="Subject"/> it is the
+    /// provider's own ID for them, which unlike their name never changes or belongs to someone else.
+    /// </summary>
+    public string? Issuer { get; init; }
+
+    public string? Subject { get; init; }
+
+    public bool UsesSingleSignOn => Subject is not null;
+
+    /// <summary>For someone who uses single sign-on, what the provider said when they last signed in.</summary>
     public required Role Role { get; set; }
 
     /// <summary>Can't sign in, and has no sessions.</summary>

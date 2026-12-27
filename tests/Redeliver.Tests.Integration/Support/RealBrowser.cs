@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Microsoft.Playwright;
@@ -77,14 +78,17 @@ public sealed class RealBrowser
         }
     }
 
+    /// <summary>Opens an address while signed out.</summary>
+    public Task OpenSignedOutAsync(string path) => ArriveSignedOutAsync(() => Page.GotoAsync(path));
+
     /// <summary>
-    /// Opens an address while signed out. The page then asks who is signed in, and Chromium itself reports the answer,
-    /// 401, as an error. This expects that one report, so that any other error still fails the test.
+    /// Does what loads the page while signed out. The page then asks who is signed in, and Chromium itself reports the
+    /// answer, 401, as an error. This expects that one report, so that any other error still fails the test.
     /// </summary>
-    public async Task OpenSignedOutAsync(string path)
+    public async Task ArriveSignedOutAsync(Func<Task> act)
     {
         await Page.RunAndWaitForConsoleMessageAsync(
-            () => Page.GotoAsync(path),
+            act,
             new PageRunAndWaitForConsoleMessageOptions { Predicate = message => message.Type == "error" });
         _errors.TryDequeue(out var report).ShouldBeTrue();
         report.ShouldNotBeNull().ShouldContain("401 (Unauthorized)");
@@ -119,7 +123,10 @@ public sealed class RealBrowser
         {
             // The page itself decides how long to wait and which redirects to follow.
             var answer = await route.FetchAsync(new RouteFetchOptions { Timeout = 0, MaxRedirects = 0 });
-            await route.FulfillAsync(new RouteFulfillOptions { Response = answer });
+            var isRedirect = route.Request.IsNavigationRequest && answer.Headers.ContainsKey("location");
+            await route.FulfillAsync(isRedirect
+                ? new RouteFulfillOptions { Response = answer, Status = 200, ContentType = "text/html", Body = PageThatOpens(answer) }
+                : new RouteFulfillOptions { Response = answer });
         }
         catch (PlaywrightException problem)
         {
@@ -127,6 +134,15 @@ public sealed class RealBrowser
             _failedRequests.Enqueue($"{route.Request.Url}: {problem.Message}");
             await route.AbortAsync();
         }
+    }
+
+    /// <summary>
+    /// Replaces a redirect. Chromium would follow it by itself, without letting Playwright send the next request.
+    /// </summary>
+    private static string PageThatOpens(IAPIResponse redirect)
+    {
+        var address = new Uri(new Uri(redirect.Url), redirect.Headers["location"]);
+        return $"""<link rel="icon" href="data:,"><script>location.replace({JsonSerializer.Serialize(address)})</script>""";
     }
 
     private static async Task<IBrowser> StartChromiumAsync()

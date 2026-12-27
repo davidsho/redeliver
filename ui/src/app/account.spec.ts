@@ -14,14 +14,14 @@ describe('AccountPanel', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    history.replaceState(null, '', '/');
     vi.useFakeTimers();
     TestBed.configureTestingModule({
       imports: [AccountPanel],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(AccountPanel);
-    fixture.detectChanges();
+    open('/');
   });
 
   afterEach(() => {
@@ -30,14 +30,33 @@ describe('AccountPanel', () => {
     vi.restoreAllMocks();
   });
 
+  function open(address: string): void {
+    history.replaceState(null, '', address);
+    fixture = TestBed.createComponent(AccountPanel);
+    fixture.detectChanges();
+  }
+
+  /** Opens the page again, as the browser does when it comes back from single sign-on. */
+  function comeBackTo(address: string): void {
+    http.expectOne('/api/session');
+    fixture.destroy();
+    open(address);
+  }
+
+  function singleSignOn(): HTMLAnchorElement | undefined {
+    return [...page().querySelectorAll('a')].find(
+      ({ textContent }) => textContent.trim() === 'Single sign-on',
+    );
+  }
+
   function page(): HTMLElement {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
 
-  function startSignedOut(setupNeeded: boolean): void {
+  function startSignedOut(setupNeeded: boolean, offersSingleSignOn = false): void {
     http.expectOne('/api/session').flush(null, SIGNED_OUT);
-    http.expectOne('/api/setup').flush({ needed: setupNeeded });
+    http.expectOne('/api/setup').flush({ needed: setupNeeded, offersSingleSignOn });
   }
 
   function submit(values: Record<string, string> = {}): void {
@@ -119,6 +138,7 @@ describe('AccountPanel', () => {
     confirm.mockReturnValue(true);
     fixture.componentInstance.signOut(new Event('submit'));
     http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+    http.expectOne('/api/setup').flush({ needed: false, offersSingleSignOn: false });
     expect(fixture.componentInstance.user()).toBeUndefined();
   });
 
@@ -147,6 +167,7 @@ describe('AccountPanel', () => {
 
     fixture.componentInstance.signOut(new Event('submit'));
     http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+    http.expectOne('/api/setup').flush({ needed: false, offersSingleSignOn: false });
 
     expect(page().textContent).not.toContain('is kept');
     expect(unsent.newMessage()).toBeUndefined();
@@ -171,6 +192,72 @@ describe('AccountPanel', () => {
 
     expect(page().querySelector('form')).toBeNull();
     expect(fixture.componentInstance.user()).toEqual(DAVID);
+  });
+
+  it('hides everything at once when someone signs out, whatever the server answers next', () => {
+    http.expectOne('/api/session').flush(DAVID);
+
+    fixture.componentInstance.signOut(new Event('submit', { cancelable: true }));
+    http.expectOne({ url: '/api/session', method: 'DELETE' }).flush(null);
+
+    expect(fixture.componentInstance.user()).toBeUndefined();
+    http.expectOne('/api/setup');
+  });
+
+  it('offers single sign-on only if Redeliver does', () => {
+    startSignedOut(false);
+    expect(singleSignOn()).toBeUndefined();
+  });
+
+  it('brings people back from single sign-on to the address they opened', () => {
+    history.replaceState(null, '', '/failures/7?subject=orders.%3E&show=message');
+    startSignedOut(false, true);
+
+    const address = new URL(singleSignOn()!.href);
+    expect(address.pathname).toBe('/api/single-sign-on');
+    expect(address.searchParams.get('returnTo')).toBe(
+      '/failures/7?subject=orders.%3E&show=message',
+    );
+  });
+
+  it('says why single sign-on failed, until the next try, and takes it out of the address', () => {
+    comeBackTo('/failures?stream=ORDERS#sign-in-problem=NoRole');
+    startSignedOut(false, true);
+
+    expect(page().textContent).toContain('Ask your administrator');
+    expect(location.pathname + location.search + location.hash).toBe('/failures?stream=ORDERS');
+
+    submit({ username: 'david', password: 'wrong' });
+    expect(page().textContent).not.toContain('Ask your administrator');
+  });
+
+  it.each(['constructor', 'Unknown', 'NoRole%20please'])(
+    'says nothing for a problem it does not know: %s',
+    (name) => {
+      comeBackTo(`/#sign-in-problem=${name}`);
+      startSignedOut(false, true);
+
+      expect(page().querySelector('.problem')!.textContent).toBe('');
+    },
+  );
+
+  it('does not bother someone who is signed in with an old problem', () => {
+    comeBackTo('/#sign-in-problem=AnswerRefused');
+    http.expectOne('/api/session').flush(DAVID);
+
+    expect(page().textContent.trim()).toBe('');
+  });
+
+  it('warns that single sign-on loses a message that was not sent', () => {
+    const unsent = TestBed.inject(UnsentMessage);
+    http.expectOne('/api/session').flush(DAVID);
+    page();
+    unsent.newMessage.set({ username: 'david', subject: 'a', headers: [], body: '' });
+
+    TestBed.inject(SessionEnded).next();
+    startSignedOut(false, true);
+
+    expect(page().textContent).toContain('loses the message');
   });
 
   it('says why a sign-in was refused, until the next try', () => {

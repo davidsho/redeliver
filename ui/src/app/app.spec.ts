@@ -183,9 +183,19 @@ describe('App', () => {
 
     submit();
     http.expectOne({ method: 'DELETE', url: '/api/session' }).flush(null);
+    http.expectOne('/api/setup').flush({ needed: false, offersSingleSignOn: false });
 
     expect(pageText()).toContain('Sign in');
     expect(pageText()).not.toContain('david');
+  });
+
+  it('offers to change the password only to those who have one', async () => {
+    await TestBed.inject(Router).navigateByUrl('/');
+    const user = { username: 'david', role: 'viewer', usesSingleSignOn: true };
+    http.expectOne('/api/session').flush(user);
+
+    expect(pageText()).toContain('Sign out');
+    expect(pageText()).not.toContain('Change password');
   });
 
   it('treats a session that had ended already as signed out', async () => {
@@ -195,13 +205,14 @@ describe('App', () => {
 
     submit();
     http.expectOne({ method: 'DELETE', url: '/api/session' }).flush(null, SIGNED_OUT);
+    http.expectOne('/api/setup').flush({ needed: false, offersSingleSignOn: false });
 
     expect(pageText()).toContain('Sign in');
   });
 
   function askToSignIn(): void {
     http.expectOne('/api/session').flush(null, SIGNED_OUT);
-    http.expectOne('/api/setup').flush({ needed: false });
+    http.expectOne('/api/setup').flush({ needed: false, offersSingleSignOn: false });
   }
 
   function submit(): void {

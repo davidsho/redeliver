@@ -20,7 +20,9 @@
       <a routerLink="/users">Users</a>
       <a routerLink="/audit">Audit log</a>
     }
-    <a routerLink="/password">Change password</a>
+    @if (!user.usesSingleSignOn) {
+      <a routerLink="/password">Change password</a>
+    }
     <form (submit)="account.signOut($event)">
       <span class="user">{{ user.username }} ({{ user.role }})</span>
       <button [disabled]="account.busy()">Sign out</button>

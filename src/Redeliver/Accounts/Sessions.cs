@@ -35,12 +35,8 @@ public sealed class Sessions(UsableDatabase database)
             matches = Passwords.Matches(user?.PasswordHash, password);
         }
 
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-
-        // Nobody can use the ones that have ended, and nothing else removes them. This comes before the new session is
-        // saved, so that a failure here can't leave one behind that nobody has the token for.
-        var oldest = DateTimeOffset.UtcNow - LongestUnused;
-        await context.Sessions.Where(session => session.LastUsedAt <= oldest).ExecuteDeleteAsync(cancellationToken);
+        // Before the new session is saved, so that a failure here can't leave one behind that nobody has the token for.
+        await DeleteEndedAsync(context, cancellationToken);
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         attempt.Result = AuditResult.Failed;
@@ -49,20 +45,39 @@ public sealed class Sessions(UsableDatabase database)
             attempt.Result = user!.IsDisabled ? AuditResult.Refused : AuditResult.Succeeded;
         }
 
-        if (attempt.Result == AuditResult.Succeeded)
-        {
-            context.Add(new Session { TokenHash = Hash(token), User = user, LastUsedAt = DateTimeOffset.UtcNow });
-        }
-
+        var token = attempt.Result == AuditResult.Succeeded ? Start(context, user!, endsAt: null) : null;
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         ValidateSignedIn(attempt.Result);
         callerAttempt.CountsAsFailed = false;
-        return (token, user!);
+        return (token!, user!);
+    }
+
+    /// <summary>Adds a session, for the caller to save, and returns its token.</summary>
+    public static string Start(RedeliverDbContext context, User user, DateTimeOffset? endsAt)
+    {
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        context.Add(new Session
+        {
+            TokenHash = Hash(token),
+            User = user,
+            LastUsedAt = DateTimeOffset.UtcNow,
+            EndsAt = endsAt
+        });
+        return token;
+    }
+
+    /// <summary>Nobody can use the sessions that have ended, and nothing else removes them.</summary>
+    public static async Task DeleteEndedAsync(RedeliverDbContext context, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var oldest = now - LongestUnused;
+        await context.Sessions.Where(session => session.LastUsedAt <= oldest || session.EndsAt <= now)
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     /// <summary>
-    /// Returns the session's user, or null if it has ended. Starts its 8 hours again unless the request is automatic.
+    /// Returns the session's user, or null if it has ended. Starts its 8 hours without use again unless the request is automatic.
     /// </summary>
     public async Task<User?> UseAsync(string token, bool isAutomatic, CancellationToken cancellationToken)
     {
@@ -70,7 +85,8 @@ public sealed class Sessions(UsableDatabase database)
         var hash = Hash(token);
         var now = DateTimeOffset.UtcNow;
         var sessions = context.Sessions.Where(
-            session => session.TokenHash == hash && session.LastUsedAt > now - LongestUnused);
+            session => session.TokenHash == hash && session.LastUsedAt > now - LongestUnused
+                && (session.EndsAt == null || session.EndsAt > now));
         if (!isAutomatic)
         {
             await sessions.ExecuteUpdateAsync(

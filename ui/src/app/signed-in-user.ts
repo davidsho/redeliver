@@ -8,6 +8,8 @@ export interface User {
   role: (typeof ROLES)[number];
   /** An Admin chose the password, and the server refuses everything else until the user has changed it. */
   mustChangePassword: boolean;
+  /** Has no password here, and gets the role from the company's identity provider. */
+  usesSingleSignOn: boolean;
 }
 
 /** Who is signed in, for the page to leave out what they may not do. The server checks every request itself. */

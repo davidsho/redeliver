@@ -44,6 +44,7 @@ interface Entry {
   action: keyof typeof ACTIONS;
   /** Null if no user has it. */
   username: string | null;
+  usesSingleSignOn: boolean;
   affectedUsername: string | null;
   failureId: number | null;
   isFailureKept: boolean;

@@ -10,4 +10,7 @@ public sealed class Session
     public User? User { get; init; }
 
     public required DateTimeOffset LastUsedAt { get; init; }
+
+    /// <summary>When it ends even if it is in use. Null if only not using it ends it.</summary>
+    public DateTimeOffset? EndsAt { get; init; }
 }

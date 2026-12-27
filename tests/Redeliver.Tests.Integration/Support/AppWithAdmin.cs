@@ -30,11 +30,13 @@ public class AppWithAdmin : IAsyncLifetime
     {
         Postgres = await PostgresDatabase.CreateAsync();
         App = await RedeliverApp.StartNewAsync(
-            Postgres.ConnectionString, allowedSubjects: AllowedSubjects, metricsPort: MetricsPort);
+            Postgres.ConnectionString, allowedSubjects: AllowedSubjects, metricsPort: MetricsPort,
+            singleSignOn: await SetUpProviderAsync());
         Prepare(App);
         using var browser = new Browser(App);
         (await browser.SetUpAsync(await App.ReadSetupCodeAsync(), Admin, Password)).Status
             .ShouldBe(System.Net.HttpStatusCode.NoContent);
+        await CompleteAsync();
         await WaitUntilCapturingAsync();
     }
 
@@ -61,7 +63,7 @@ public class AppWithAdmin : IAsyncLifetime
                 """),
             System.Globalization.CultureInfo.InvariantCulture);
 
-    public async ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         await App.DisposeAsync();
         GC.SuppressFinalize(this);
@@ -71,6 +73,12 @@ public class AppWithAdmin : IAsyncLifetime
     protected virtual void Prepare(RedeliverApp app)
     {
     }
+
+    /// <summary>Returns the settings of single sign-on, if it is on.</summary>
+    protected virtual Task<SingleSignOnVariables?> SetUpProviderAsync() => Task.FromResult<SingleSignOnVariables?>(null);
+
+    /// <summary>Runs once the app has started and its address is known.</summary>
+    protected virtual Task CompleteAsync() => Task.CompletedTask;
 
     /// <summary>
     /// Capture starts a moment after the app. This asks the app itself and not its API, because signing in would leave

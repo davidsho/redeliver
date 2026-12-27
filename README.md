@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, on its own or with every other that matches, edit a copy and send that, or discard it, write and send a new message, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, see whether it can reach NATS and its database, and get alerts through Prometheus. You can't yet use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, on its own or with every other that matches, edit a copy and send that, or discard it, write and send a new message, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, see whether it can reach NATS and its database, get alerts through Prometheus, and sign in with your work account. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -61,7 +61,7 @@ docker compose logs redeliver | grep "setup code"
 - Passwords need at least 12 characters.
 - After 5 failed attempts for a username within 15 minutes, nobody can sign in with it until those 15 minutes have passed.
 - After 20 failed attempts from one network address within 15 minutes, whatever the usernames, nobody can sign in or create the first Admin from it until those 15 minutes have passed. The log names the address. People who are already signed in carry on. An IPv6 /64 network counts as one address.
-- A session ends after 8 hours without use.
+- A session ends after 8 hours without use. One started through [single sign-on](#let-people-sign-in-with-their-work-account) also ends 8 hours after signing in.
 
 ### Choose a version
 
@@ -86,6 +86,43 @@ Put Redeliver behind a proxy that serves HTTPS, and make sure it can be reached 
 Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` on Redeliver, so that it uses these headers. Browsers then send the session cookie only over HTTPS, and the limit on failed sign-ins applies to each caller. Without `X-Forwarded-For`, everyone shares the proxy's address, so one person's failed attempts can stop everyone from signing in.
 
 Redeliver uses only the last address in `X-Forwarded-For`. If there are several proxies, the last one must put the caller's address there, not the previous proxy's.
+
+### Let people sign in with their work account
+
+With single sign-on, people sign in through your company's identity provider, such as Microsoft Entra ID, and their role comes from there. It works with any provider that supports OpenID Connect. The page offers it beside the password, once [the first Admin](#create-the-first-admin) has been created.
+
+To set it up with Entra, in the [Microsoft Entra admin center](https://entra.microsoft.com):
+
+1. Under **App registrations**, choose **New registration**. Keep it to accounts in your own organisation. As the redirect URI, choose **Web** and enter Redeliver's address followed by `/api/single-sign-on/callback`, such as `https://redeliver.example.com/api/single-sign-on/callback`.
+2. From the registration's **Overview**, copy the **Application (client) ID** and the **Directory (tenant) ID**.
+3. Under **Certificates & secrets**, add a client secret and copy its **Value**. Note when it expires, because single sign-on stops working then.
+4. Under **App roles**, create a role for each one you want to use in Redeliver, such as one with the value `Redeliver.Operator`. Allow **Users/Groups** as its members.
+5. Under **Enterprise applications**, open the same application, and give people or groups those roles under **Users and groups**. Giving a role to a group needs a paid Entra plan, and reaches only its direct members.
+6. Set these on Redeliver, and restart it:
+
+```yaml
+OIDC_AUTHORITY: https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0
+OIDC_CLIENT_ID: <Application (client) ID>
+OIDC_CLIENT_SECRET: <the secret's value>
+OIDC_VIEWER: Redeliver.Viewer
+OIDC_OPERATOR: Redeliver.Operator
+OIDC_PUBLISHER: Redeliver.Publisher
+OIDC_ADMIN: Redeliver.Admin
+```
+
+**Use app roles rather than groups.** Groups work too, if you add a groups claim to the ID token and set `OIDC_ROLE_CLAIM` to `groups`. But Entra sends them as IDs, not names, and leaves them out for anyone in more than 200 groups. Redeliver then refuses that person, and says why.
+
+With another provider, register the same redirect address. Redeliver uses the authorization code flow with PKCE, and asks for the scopes `openid` and `profile`. The provider must put the roles in the ID token.
+
+- **Behind a proxy**, set [the headers above](#let-others-reach-it). Without them, Redeliver gives the provider the wrong address to return to, and the provider refuses it.
+- **If several values match, the highest role applies.** Values must match exactly, including upper and lower case.
+- **Someone without a matching value is refused.** The audit log records the attempt.
+- **The role is read again at each sign-in**, and a session ends after 8 hours even if it is in use. So a change at the provider, or someone leaving, takes at most 8 hours to have an effect. To stop someone at once, [disable them](#manage-users).
+- **People get a user of their own the first time they sign in**, named after their account. If that name is taken, a number is added, such as `david-2`. Nobody ever gets an existing password user's account.
+- **Don't change `OIDC_AUTHORITY` or `OIDC_CLIENT_ID` without need.** People are recognised by the provider's address and its ID for them, and Entra gives each person another ID for each application. So everyone would become a new user.
+- **If the provider is down**, Redeliver still starts, and passwords still work. Keep an Admin who has one.
+- **Signing out of Redeliver doesn't sign you out of the provider.**
+- **If single sign-on fails**, Redeliver's log says why.
 
 ### Check that it is working
 
@@ -157,6 +194,10 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `FAILURE_RETENTION_DAYS` | No | How many days failures and bulk replays are kept, 30 if not set |
 | `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
 | `ALLOWED_SUBJECTS` | No | The subjects that [edited](#edit-a-message-and-send-the-copy) and [new](#write-and-send-a-new-message) messages may be sent to, separated by commas, such as `orders.*,payments.>`. They can use NATS wildcards. None if not set, and then neither can be sent. It doesn't limit replays |
+| `OIDC_AUTHORITY` | For [single sign-on](#let-people-sign-in-with-their-work-account) | Your identity provider's address. It must start with `https://`, unless the provider runs on `localhost` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | For single sign-on | What the provider gave you for Redeliver. Set these and `OIDC_AUTHORITY`, or none of the three |
+| `OIDC_VIEWER`, `OIDC_OPERATOR`, `OIDC_PUBLISHER`, `OIDC_ADMIN` | At least one, for single sign-on | The provider's values that give each role, separated by commas |
+| `OIDC_ROLE_CLAIM` | No | The claim that holds those values, `roles` if not set |
 | `METRICS_PORT` | No | The port to offer [metrics for Prometheus](#get-alerts-through-prometheus) on, such as `9464`. It can't be the page's own port. Metrics are off if not set |
 | `COPY_STREAMS` | No | The work-queue and interest streams to [keep a copy](#keep-a-copy-of-a-stream) of, separated by commas, such as `ORDERS,PAYMENTS`. None if not set |
 | `COPY_RETENTION_HOURS` | No | How many hours after a message was published its copy is kept, 24 if not set |
@@ -281,7 +322,7 @@ A Publisher or Admin can choose **New message** at the top of the page to send a
 - **A message that is too large for your NATS server is refused**, and the page shows the limit. The headers count too.
 - **A header that NATS can't carry is refused**, such as one with a space in its name. So is one that starts with `Nats-`, because NATS would act on it.
 - **Success means JetStream confirmed it**, and the page shows the stream and sequence. Otherwise it says why, and keeps what you typed. If no stream stores the subject, [nothing can confirm it](#send-to-a-subject-that-no-stream-stores).
-- **The page asks before you leave it** with something typed. If your session ends, what you typed is there again once you sign in, unless you close or reload the page. Redeliver doesn't save drafts.
+- **The page asks before you leave it** with something typed. If your session ends, what you typed is there again once you sign in, unless you close or reload the page, or use single sign-on. Redeliver doesn't save drafts.
 - **Each new message is recorded** in the database with who, when, the subject and the result, but never the body. If it can't be recorded, nothing is sent.
 
 ### Send to a subject that no stream stores
@@ -335,9 +376,10 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 - **You choose a temporary password** when you add a user or reset a password. Redeliver doesn't send it, so pass it on yourself. The user must change it before they can do anything else.
 - **A new role applies at once**, even while the user is signed in.
 - **Disabling a user or resetting their password signs them out everywhere.** Users can't be deleted, so that the record of what they did still makes sense.
-- **There is always an Admin.** The last one who isn't disabled can't be disabled or given another role.
+- **There is always an Admin.** The last one who has a password and isn't disabled can't be disabled or given another role. Admins who use single sign-on don't count, because the provider can take their role away.
+- **Users who sign in through [single sign-on](#let-people-sign-in-with-their-work-account)** appear after their first sign-in, and are marked. You can disable them, but their role and password are managed at the provider.
 - **Upper and lower case are the same in usernames**, so there can't be both a `david` and a `David`.
-- **Anyone can change their own password**, with **Change password** at the top of the page. That ends their other sessions. After 5 wrong attempts within 15 minutes, they must wait until those 15 minutes have passed.
+- **Anyone who has a password can change it**, with **Change password** at the top of the page. That ends their other sessions. After 5 wrong attempts within 15 minutes, they must wait until those 15 minutes have passed.
 - **Each change is recorded** in the database with who made it, when, whose account it was and what changed, but never a password. If a change can't be recorded, it isn't made.
 
 ### Read the audit log
@@ -348,7 +390,8 @@ An Admin can choose **Audit log** at the top of the page to see who did what, wh
 - **New entries don't appear by themselves.** Choose **Apply** to load them.
 - **An entry links to its failure and its bulk replay** for as long as they are kept. After that, the entry still shows the failure's number and, for a replay or an edited copy, the subject.
 - **"Result unknown"** means that Redeliver stopped, or lost its database, before it could save the result. An action that is still under way shows it too.
-- **"Unknown username"** means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.
+- **People who use single sign-on are marked**, whatever the entry is about. A sign-in of theirs that shows "Failed" is someone who tried a password. If someone who isn't a user yet is refused, the entry shows "Unknown username", and its details name their account.
+- **"Unknown username"** otherwise means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.
 - **It never shows passwords, setup codes or the bodies of messages.** It does show the reason someone gave for a discard, as they wrote it.
 - **Entries are deleted after a year**, unless you set `AUDIT_RETENTION_DAYS`. Nobody can change or delete one in Redeliver.
 - **It isn't tamper-proof.** Anyone with full access to the database can change it.
@@ -376,7 +419,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It holds usernames and a record of who signed in, who replayed, edited, sent or discarded what, and who changed which user. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in, who replayed, edited, sent or discarded what, and who changed which user. Passwords and sessions are stored only as hashes, and nothing secret from the identity provider is stored. It also holds copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 

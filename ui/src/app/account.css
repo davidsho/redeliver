@@ -13,6 +13,10 @@ button {
   margin-top: 8px;
 }
 
+a.button {
+  margin-top: 16px;
+}
+
 p {
   margin: 0;
   overflow-wrap: anywhere;

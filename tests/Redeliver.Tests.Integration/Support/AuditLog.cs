@@ -23,6 +23,7 @@ public sealed record ReportedEntry(
     DateTimeOffset At,
     string Action,
     string? Username,
+    bool UsesSingleSignOn,
     string? AffectedUsername,
     long? FailureId,
     bool IsFailureKept,

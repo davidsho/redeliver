@@ -9,6 +9,7 @@ const SIGN_IN = {
   at: '2026-12-24T08:00:00Z',
   action: 'signIn',
   username: 'olivia',
+  usesSingleSignOn: false,
   affectedUsername: null,
   failureId: null,
   isFailureKept: false,
@@ -153,6 +154,14 @@ describe('Audit', () => {
     await answer([{ ...SIGN_IN, result }]);
 
     expect(rows()[0]).toContain(shown);
+  });
+
+  it('shows who uses single sign-on', async () => {
+    await open();
+    await answer([SIGN_IN, { ...SIGN_IN, id: 2, usesSingleSignOn: true }]);
+
+    expect(rows()[0]).not.toContain('Uses single sign-on');
+    expect(rows()[1]).toContain('Uses single sign-on');
   });
 
   it("says so when a username isn't shown", async () => {

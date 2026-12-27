@@ -34,4 +34,4 @@ public sealed class UserList(Browser browser)
     public Task<Answer> EnableAsync(Guid id) => browser.SendAsync(HttpMethod.Post, $"/api/users/{id}/enable");
 }
 
-public sealed record ReportedUser(Guid Id, string Username, string Role, bool IsDisabled, bool MustChangePassword);
+public sealed record ReportedUser(Guid Id, string Username, string Role, bool IsDisabled, bool MustChangePassword, bool UsesSingleSignOn);

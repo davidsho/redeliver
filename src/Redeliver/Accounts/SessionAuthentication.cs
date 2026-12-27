@@ -18,11 +18,20 @@ public sealed class SessionAuthentication(
     public const string SchemeName = "Session";
     public const string CookieName = "redeliver-session";
 
+    /// <summary>Only users who sign in through the identity provider have this claim.</summary>
+    public const string SingleSignOnClaim = "redeliver-single-sign-on";
+
     /// <summary>
     /// The page sends this when it refreshes by itself. That must not count as using the session, or one left open on
     /// an unattended screen would never end.
     /// </summary>
     public const string AutomaticHeader = "Redeliver-Automatic";
+
+    public static void SetCookie(HttpContext context, string token) =>
+        context.Response.Cookies.Append(CookieName, token, CookieOptionsFor(context));
+
+    public static void DeleteCookie(HttpContext context) =>
+        context.Response.Cookies.Delete(CookieName, CookieOptionsFor(context));
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -43,10 +52,18 @@ public sealed class SessionAuthentication(
             [
                 new Claim(ClaimTypes.Name, user.Username),
                 new Claim(ClaimTypes.Role, user.Role.ToString()),
-                .. MustChangePasswordClaims(user)
+                .. ClaimIf(user.MustChangePassword, RoleRequirement.MustChangePasswordClaim),
+                .. ClaimIf(user.UsesSingleSignOn, SingleSignOnClaim)
             ],
             SchemeName));
 
-    private static IEnumerable<Claim> MustChangePasswordClaims(User user) =>
-        user.MustChangePassword ? [new Claim(RoleRequirement.MustChangePasswordClaim, "true")] : [];
+    private static IEnumerable<Claim> ClaimIf(bool applies, string type) => applies ? [new Claim(type, "true")] : [];
+
+    private static CookieOptions CookieOptionsFor(HttpContext context) => new()
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Strict,
+        // Always would stop sign-in from working over plain HTTP, which is how Redeliver runs without a proxy.
+        Secure = context.Request.IsHttps
+    };
 }

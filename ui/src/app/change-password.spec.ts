@@ -1,4 +1,6 @@
+import { TestBed } from '@angular/core/testing';
 import { SignedInPage } from '../testing/signed-in-page';
+import { SignedInUser } from './signed-in-user';
 
 const URL = '/api/session/password';
 
@@ -23,6 +25,14 @@ describe('ChangePassword', () => {
     page.element.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await page.wait();
   }
+
+  it('has no form for someone who uses single sign-on', () => {
+    const { user } = TestBed.inject(SignedInUser);
+    user.set({ ...user()!, usesSingleSignOn: true });
+
+    expect(page.element.querySelector('form')).toBeNull();
+    expect(page.text).toContain('Change it at your company');
+  });
 
   it('changes the password of any user, and then forgets what was typed', async () => {
     await submit();

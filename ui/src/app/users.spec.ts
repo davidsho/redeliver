@@ -11,6 +11,7 @@ const DAVID = {
   role: 'admin',
   isDisabled: false,
   mustChangePassword: false,
+  usesSingleSignOn: false,
 };
 const OLIVIA = { ...DAVID, id: 'o', username: 'olivia', role: 'operator' };
 
@@ -61,6 +62,21 @@ describe('Users', () => {
     roleOf(username).dispatchEvent(new Event('change'));
     await page.wait();
   }
+
+  it('shows who uses single sign-on, and offers only to disable them', async () => {
+    await open();
+    await answerUsers(DAVID, { ...OLIVIA, usesSingleSignOn: true });
+
+    const [david, olivia] = [...page.element.querySelectorAll('tbody tr')];
+    expect(david.textContent).not.toContain('Single sign-on');
+    expect(olivia.textContent).toContain('Single sign-on');
+    expect(olivia.textContent).toContain('Operator');
+    expect(roleOf('olivia')).toBeNull();
+    const buttons = [...olivia.querySelectorAll<HTMLElement>('button')].filter(
+      (button) => !button.hidden,
+    );
+    expect(buttons.map((button) => button.textContent.trim())).toEqual(['Disable']);
+  });
 
   it('lists the users with their roles and what is special about them', async () => {
     await open();

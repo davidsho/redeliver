@@ -35,6 +35,23 @@ public sealed class LastAdminTests : IAsyncLifetime
         (await users.ResetPasswordAsync(id)).Status.ShouldBe(HttpStatusCode.NoContent, "an Admin remains");
     }
 
+    /// <summary>The provider can take the role away from the other one at any time.</summary>
+    [Fact]
+    public async Task An_Admin_who_uses_single_sign_on_does_not_count_as_another()
+    {
+        using var admin = await SignInAsync(AppWithAdmin.Admin);
+        await _fixture.Postgres.QueryAsync(
+            """
+            INSERT INTO "Users" ("Id", "Username", "NormalisedUsername", "Issuer", "Subject", "Role")
+            VALUES (gen_random_uuid(), 'olivia', 'OLIVIA', 'https://login.example.com', '1', 'Admin')
+            """);
+        var users = new UserList(admin);
+        var id = (await users.FindAsync(AppWithAdmin.Admin)).Id;
+
+        (await users.DisableAsync(id)).Status.ShouldBe(HttpStatusCode.Conflict);
+        (await users.ChangeRoleAsync(id, "viewer")).Status.ShouldBe(HttpStatusCode.Conflict);
+    }
+
     [Theory]
     [InlineData("disable")]
     [InlineData("role")]
