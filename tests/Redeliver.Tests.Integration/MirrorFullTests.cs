@@ -59,7 +59,8 @@ public sealed class MirrorFullTests : MirrorTest
 
     /// <summary>
     /// A mirror releases messages after a second without a new one, or after many messages, not after each one. There
-    /// is room for only one message, so that a slow machine can't hide this: two messages within a second are enough.
+    /// is room for only one message, so that a slow machine is very unlikely to hide this: two messages within a second
+    /// are enough.
     /// </summary>
     [Theory]
     [InlineData(StreamConfigRetention.Workqueue, 1, -1)]
