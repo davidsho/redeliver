@@ -88,6 +88,7 @@ public sealed class SettingsTests
 
     [Theory]
     [InlineData("", "NATS_NKEY_FILE")]
+    [InlineData("SU", "NATS_NKEY_FILE")]
     [InlineData("SUsecret", "NATS_NKEY_FILE")]
     [InlineData("secret", "NATS_CA_FILE")]
     [InlineData("secret", "NATS_CERT_FILE", "NATS_KEY_FILE")]

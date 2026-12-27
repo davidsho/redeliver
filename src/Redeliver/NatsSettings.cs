@@ -90,12 +90,13 @@ public sealed record NatsSettings(
         try
         {
             var seed = File.ReadLines(file).Select(line => line.Trim())
-                .FirstOrDefault(line => line.StartsWith(UserSeedPrefix, StringComparison.Ordinal))
-                ?? throw new FormatException("The file holds no user seed.");
+                .FirstOrDefault(line => line.StartsWith(UserSeedPrefix, StringComparison.Ordinal));
             using var key = KeyPair.FromSeed(seed);
             return NatsAuthOpts.Default with { NKey = key.GetPublicKey(), Seed = seed };
         }
-        catch (Exception problem) when (problem is NKeysException or FormatException or ArgumentException)
+        // An IndexOutOfRangeException if there is no seed, or only the start of one.
+        catch (Exception problem) when (
+            problem is NKeysException or FormatException or ArgumentException or IndexOutOfRangeException)
         {
             // Without saying what it holds, because that may be a seed with a mistake in it.
             throw new InvalidSettingException(
