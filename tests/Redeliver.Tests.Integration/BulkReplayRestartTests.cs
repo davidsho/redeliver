@@ -69,7 +69,7 @@ public sealed class BulkReplayRestartTests : FailureCaptureTest
     {
         await StartAppAsync();
         await Services.CreateStreamAsync("ORDERS");
-        await AddFailuresAsync(100);
+        await Postgres.AddFailuresAsync("ORDERS", 100);
         var id = await Jobs.StartAsync("");
         await Jobs.WaitUntilSentAsync(id, 10);
         await StopAppAsync();
@@ -90,15 +90,6 @@ public sealed class BulkReplayRestartTests : FailureCaptureTest
         (await Services.ReadAllAsync("ORDERS")).Select(message => message.Subject).ShouldBe(
             Enumerable.Range(1, 100).Select(number => $"ORDERS.{number}").Where(subject => subject != unknown.Subject));
     }
-
-    private Task<string> AddFailuresAsync(int count) =>
-        Postgres.QueryAsync(
-            $"""
-            INSERT INTO "Failures"
-                ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body")
-            SELECT gen_random_uuid(), 'Terminated', 'ORDERS', 'billing', number, 1, now(), 'ORDERS.' || number, 'a'
-            FROM generate_series(1, {count}) number
-            """);
 
     /// <summary>
     /// As if the app had stopped just after it recorded the next attempt. The one before can still wait for its outcome,
