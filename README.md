@@ -6,6 +6,14 @@ A self-hosted web tool for finding, fixing and replaying messages in NATS JetStr
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
+Find a failed message and read why it failed:
+
+![Redeliver's page. On the left, a list of five failed messages, each with its subject, time, reason, stream and consumer. On the right, the chosen one, orders.created, which billing failed because the payment provider didn't answer in 30 seconds, with its details and its JSON body.](docs/images/failure.png)
+
+Then send it again, once you have seen who will receive it:
+
+![The same message after choosing Replay. A table lists who would receive it: the consumers billing and confirmation-emails in the stream ORDERS, and sales-report in ANALYTICS. Below are the buttons Replay now and Cancel.](docs/images/replay.png)
+
 ## Run it
 
 You need Docker, but not this repository. Save this as `compose.yaml` in an empty folder. It starts Redeliver next to PostgreSQL and a NATS server with JetStream:
@@ -428,6 +436,8 @@ Redeliver creates and upgrades its own tables when it starts, so its user must b
 
 ## Work on it
 
+Before you open a PR, read [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, read [SECURITY.md](SECURITY.md).
+
 You need .NET 10, Node 22 (22.22.3 or later) and Docker. One command builds, lints and tests the server and the UI, and CI runs the same one:
 
 ```bash
@@ -449,6 +459,12 @@ NATS_VERSION=2.14 POSTGRES_VERSION=16 ./verify.sh
 ```
 
 A few of them use the page in Chromium, which the first run downloads. When one fails, it saves a screenshot and prints where. In CI, you can download it from the run.
+
+If you change how the page looks, take the screenshots in this README again. They use made-up data:
+
+```bash
+./screenshots.sh
+```
 
 To change the database, change `RedeliverDbContext` and add a migration. The app applies it when it next starts. The settings only need to look valid, because this doesn't contact either server:
 

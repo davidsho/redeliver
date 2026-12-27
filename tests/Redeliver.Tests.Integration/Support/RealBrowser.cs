@@ -48,14 +48,17 @@ public sealed class RealBrowser
 
     /// <summary>
     /// Fails if the test does, or if the browser's console shows an error. Then it saves a screenshot, which CI keeps.
+    /// The scale is how many of a screenshot's pixels make up one of the page's, in each direction.
     /// </summary>
-    public static async Task RunAsync(Uri app, Func<RealBrowser, Task> test, int width = 1280, int height = 720)
+    public static async Task RunAsync(
+        Uri app, Func<RealBrowser, Task> test, int width = 1280, int height = 720, float scale = 1)
     {
         await using var context = await (await Chromium.Value).NewContextAsync(
             new BrowserNewContextOptions
             {
                 BaseURL = app.ToString(),
-                ViewportSize = new ViewportSize { Width = width, Height = height }
+                ViewportSize = new ViewportSize { Width = width, Height = height },
+                DeviceScaleFactor = scale
             });
         context.SetDefaultTimeout(MillisecondsToAppear);
         var browser = new RealBrowser(app, await context.NewPageAsync());
