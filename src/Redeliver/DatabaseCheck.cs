@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net.Sockets;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,27 +10,27 @@ namespace Redeliver;
 /// Asks PostgreSQL whether it answers and holds a database this version can use. Callers that ask at the same time
 /// share one check, and so one connection, however many pages are open.
 /// </summary>
-public sealed class DatabaseCheck(
-    IDbContextFactory<RedeliverDbContext> contexts, TimeProvider clock, ILogger<DatabaseCheck> logger)
+public sealed class DatabaseCheck
 {
     private const int OldestSupportedVersion = 16;
 
     /// <summary>As long as NATS gets, because the page waits for both.</summary>
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(2);
 
-    /// <summary>
-    /// Asks on a new connection after this long, because the network may have lost the old one without closing it.
-    /// </summary>
-    private static readonly TimeSpan TimeToAskAgain = TimeSpan.FromSeconds(5);
-
     private readonly Lock _lock = new();
-    private readonly ServerLog _log = new("PostgreSQL", clock, logger);
+    private readonly IDbContextFactory<RedeliverDbContext> _contexts;
+    private readonly SharedQuestion<DatabaseStatus> _question;
+    private readonly ServerLog _log;
 
     private Task<DatabaseStatus>? _check;
 
-    // Only CheckAsync uses these. They need no lock, because RunAsync never starts a check until the last one ends.
-    private Task<DatabaseStatus>? _question;
-    private long _askedAt;
+    public DatabaseCheck(
+        IDbContextFactory<RedeliverDbContext> contexts, TimeProvider clock, ILogger<DatabaseCheck> logger)
+    {
+        _contexts = contexts;
+        _question = new SharedQuestion<DatabaseStatus>(ReadStatusAsync);
+        _log = new ServerLog("PostgreSQL", clock, logger);
+    }
 
     public Task<DatabaseStatus> RunAsync(CancellationToken cancellationToken)
     {
@@ -54,15 +53,8 @@ public sealed class DatabaseCheck(
         {
             // Stops waiting rather than cancelling. To cancel, Npgsql first asks the server to, which takes it 30
             // seconds or more when the server has frozen. The next checks wait for the same question, because asking
-            // again each time would use up the connections. If a question fails after its check has given up, nothing
-            // sees the error, which is harmless: the next check asks again, and logs what it finds.
-            if (_question is null or { IsCompleted: true } || Stopwatch.GetElapsedTime(_askedAt) > TimeToAskAgain)
-            {
-                _askedAt = Stopwatch.GetTimestamp();
-                _question = ReadStatusAsync();
-            }
-
-            status = await _question.WaitAsync(TimeToAnswer);
+            // again each time would use up the connections.
+            status = await _question.AskAsync().WaitAsync(TimeToAnswer);
         }
         catch (Exception caught) when (IsFromPostgres(caught))
         {
@@ -87,7 +79,7 @@ public sealed class DatabaseCheck(
 
     private async Task<DatabaseStatus> ReadStatusAsync()
     {
-        await using var context = await contexts.CreateDbContextAsync(CancellationToken.None);
+        await using var context = await _contexts.CreateDbContextAsync(CancellationToken.None);
         // Opened here because EF Core can take a server it can't reach for one with an empty database.
         await context.Database.OpenConnectionAsync(CancellationToken.None);
         var server = ((NpgsqlConnection)context.Database.GetDbConnection()).PostgreSqlVersion;

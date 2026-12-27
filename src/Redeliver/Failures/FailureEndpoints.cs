@@ -34,7 +34,7 @@ public static class FailureEndpoints
     {
         app.MapGet("/api/failures", ReadPageAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/changes", ReadChangesAsync).RequireRole(Role.Viewer);
-        app.MapGet("/api/failures/counts", CountOpenAsync).RequireRole(Role.Viewer);
+        app.MapGet("/api/failures/counts", KeptFailures.CountOpenAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}", OpenAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}/body", DownloadBodyAsync).RequireRole(Role.Viewer);
         app.MapGet("/api/failures/{id:long}/receivers", FindReceiversAsync).RequireRole(Role.Viewer);
@@ -112,18 +112,6 @@ public static class FailureEndpoints
             .Select(all => new { All = all.Count(), New = all.Count(failure => failure.Id > after) })
             .SingleOrDefaultAsync(cancellationToken);
         return new FailureChanges(capture.Status, counts?.All ?? 0, counts?.New ?? 0);
-    }
-
-    /// <summary>Returns how many open failures each consumer has, leaving out those that have none.</summary>
-    private static async Task<List<ConsumerFailures>> CountOpenAsync(
-        UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)
-    {
-        await using var context = await database.OpenAsync(cancellationToken);
-        return await KeptFailures.In(context, settings)
-            .Where(failure => failure.Status == FailureStatus.Open)
-            .GroupBy(failure => new { failure.Stream, failure.Consumer })
-            .Select(open => new ConsumerFailures(open.Key.Stream, open.Key.Consumer, open.Count()))
-            .ToListAsync(cancellationToken);
     }
 
     private static async Task<OpenedFailure> OpenAsync(

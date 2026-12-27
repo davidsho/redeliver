@@ -22,6 +22,18 @@ public static class KeptFailures
                 $"There is no such failure. Failures are deleted after {settings.Retention.TotalDays} days.");
     }
 
+    /// <summary>Returns how many open failures each consumer has, leaving out those that have none.</summary>
+    public static async Task<List<ConsumerFailures>> CountOpenAsync(
+        UsableDatabase database, FailureSettings settings, CancellationToken cancellationToken)
+    {
+        await using var context = await database.OpenAsync(cancellationToken);
+        return await In(context, settings)
+            .Where(failure => failure.Status == FailureStatus.Open)
+            .GroupBy(failure => new { failure.Stream, failure.Consumer })
+            .Select(open => new ConsumerFailures(open.Key.Stream, open.Key.Consumer, open.Count()))
+            .ToListAsync(cancellationToken);
+    }
+
     public static RefusedException MessageNotAvailable() =>
         new(StatusCodes.Status404NotFound, "The message is no longer available.");
 }
