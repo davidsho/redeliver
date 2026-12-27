@@ -57,6 +57,8 @@ public sealed class BulkReplayJobs(Browser browser)
 
     public Task<Answer> CancelAsync(long id) => browser.SendAsync(HttpMethod.Post, $"/api/bulk-replays/{id}/cancel");
 
+    public Task<Answer> ResumeAsync(long id) => browser.SendAsync(HttpMethod.Post, $"/api/bulk-replays/{id}/resume");
+
     /// <summary>Waits until it has sent this many, and fails if the page couldn't show that in time.</summary>
     public Task<ReportedJob> WaitUntilSentAsync(long id, int count) =>
         WaitAsync(id, job => job.Sent >= count, TimeToShow);
@@ -97,6 +99,8 @@ public sealed record ReportedJob(
     long Id,
     string Username,
     DateTimeOffset StartedAt,
+    string? ResumedBy,
+    DateTimeOffset? ResumedAt,
     DateTimeOffset? EndedAt,
     int Rate,
     ReportedChoice Filter,

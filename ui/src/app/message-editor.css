@@ -83,7 +83,3 @@ textarea {
   gap: 8px;
   margin-top: 14px;
 }
-
-.main:disabled {
-  background: var(--side);
-}

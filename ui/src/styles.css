@@ -90,6 +90,10 @@ button[aria-disabled='true'] {
   color: #fff;
 }
 
+.main:disabled {
+  background: var(--side);
+}
+
 ::placeholder {
   color: var(--soft);
   opacity: 1;

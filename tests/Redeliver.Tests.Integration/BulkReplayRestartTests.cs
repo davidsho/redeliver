@@ -64,13 +64,47 @@ public sealed class BulkReplayRestartTests : FailureCaptureTest
         job.Counts.ShouldBe((2, 0, 0, 2));
     }
 
-    /// <summary>As if the app had stopped just after it recorded the next attempt.</summary>
+    [Fact]
+    public async Task One_that_is_resumed_sends_every_message_once_except_the_one_that_was_on_its_way()
+    {
+        await StartAppAsync();
+        await Services.CreateStreamAsync("ORDERS");
+        await Postgres.AddFailuresAsync("ORDERS", 100);
+        var id = await Jobs.StartAsync("");
+        await Jobs.WaitUntilSentAsync(id, 10);
+        await StopAppAsync();
+        await RecordNextAttemptAsync("Unknown");
+
+        await StartAppAsync();
+        var interrupted = await Jobs.WaitUntilEndedAsync(id);
+        interrupted.State.ShouldBe("interrupted");
+        interrupted.Remaining.ShouldBeGreaterThan(0);
+        (await Jobs.ResumeAsync(id)).Status.ShouldBe(HttpStatusCode.NoContent);
+        var job = await Jobs.WaitUntilEndedAsync(id);
+
+        (job.State, job.Problem).ShouldBe(("finished", null));
+        job.Counts.ShouldBe((99, 1, 0, 0));
+        var unknown = job.Items.ShouldHaveSingleItem();
+        unknown.Detail.ShouldNotBeNull().ShouldContain("may or may not have been stored");
+        // The app stopped before it sent that one, so only resuming could have.
+        (await Services.ReadAllAsync("ORDERS")).Select(message => message.Subject).ShouldBe(
+            Enumerable.Range(1, 100).Select(number => $"ORDERS.{number}").Where(subject => subject != unknown.Subject));
+    }
+
+    /// <summary>
+    /// As if the app had stopped just after it recorded the next attempt. The one before can still wait for its outcome,
+    /// if the app stopped just after it was sent.
+    /// </summary>
     private Task<string> RecordNextAttemptAsync(string result) =>
         Postgres.QueryAsync(
             $"""
             INSERT INTO "AuditEntries" ("At", "Action", "Username", "NormalisedUsername", "Result", "BulkReplayId", "FailureId")
             SELECT now(), 'Replay', 'admin', 'ADMIN', '{result}', "BulkReplayId", "FailureId"
-            FROM "BulkReplayItems" WHERE "Outcome" = 'Waiting' ORDER BY "Position" LIMIT 1
+            FROM "BulkReplayItems" item
+            WHERE "Outcome" = 'Waiting' AND NOT EXISTS (
+                SELECT 1 FROM "AuditEntries" entry
+                WHERE entry."BulkReplayId" = item."BulkReplayId" AND entry."FailureId" = item."FailureId")
+            ORDER BY "Position" LIMIT 1
             """);
 
     private async Task AssertDeletedAsync()

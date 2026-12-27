@@ -48,6 +48,16 @@ public sealed class PostgresDatabase(PostgresServer server, string name)
         return string.Join('\n', rows).Trim();
     }
 
+    /// <summary>Stores failures directly, with a subject of their own each: the stream's name and a number from 1.</summary>
+    public Task AddFailuresAsync(string stream, int count) =>
+        QueryAsync(
+            $"""
+            INSERT INTO "Failures"
+                ("AnnouncementId", "Kind", "Stream", "Consumer", "Sequence", "Deliveries", "AnnouncedAt", "Subject", "Body")
+            SELECT gen_random_uuid(), 'Terminated', '{stream}', 'consumer', number, 1, now(), '{stream}.' || number, 'a'
+            FROM generate_series(1, {count}) number
+            """);
+
     /// <summary>Whether a query in this database is waiting in pg_sleep.</summary>
     public async Task<bool> IsSleepingAsync() =>
         await QueryAsync(

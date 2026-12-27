@@ -253,8 +253,9 @@ After an outage, an Operator, Publisher or Admin can send every failure that mat
 - **It runs in the background**, also when the page is closed. Its own page counts what was sent, failed, was skipped and remains, and lists what needs a look, with the reason. **Bulk replays**, at the top of the page, lists all of them, newest first, for Viewers too.
 - **Any Operator can cancel it.** Nothing more is sent after that, except a message that was already on its way, which is counted.
 - **Only one runs at a time**, of at most 10,000 failures. If more match, narrow the filter.
-- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself, and can't be resumed yet. What remains is still open, so you can start another. That one also tries those that failed here again.
-- **Starting and cancelling are recorded** in the database with who, when and the filter, and so is each replay, under the name of whoever started it. If the start can't be recorded, nothing is sent.
+- **It stops and shows as interrupted** if NATS doesn't answer for 5 messages in a row, if a replay can't be recorded, if the user who started or last resumed it is disabled or is no longer an Operator, or if Redeliver stops. It never carries on by itself.
+- **Any Operator can resume one that was interrupted**, unless another is running. It carries on at the same rate with what remains, and its counts carry on too. Nothing that was already sent, failed or wasn't confirmed is sent again. That includes a message that was on its way when Redeliver stopped, which is listed as one that may or may not have been stored. Those that failed are still open, so another bulk replay can include them. One that was cancelled or has finished can't be resumed.
+- **Starting, resuming and cancelling are recorded** in the database with who, when and the filter, and so is each replay, under the name of whoever started it, or last resumed it. If the start or the resuming can't be recorded, nothing is sent.
 - **Bulk replays are kept for as long as failures.**
 
 ### Edit a message and send the copy
@@ -341,7 +342,7 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 
 ### Read the audit log
 
-An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, start and cancellation of a bulk replay, edited copy, new message, discard, reopening, sign-in, sign-out and change to a user, newest first. It leaves out the attempts to sign in that are refused because too many from the same network address have failed. Redeliver's own log names that address instead.
+An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, start, resumption and cancellation of a bulk replay, edited copy, new message, discard, reopening, sign-in, sign-out and change to a user, newest first. It leaves out the attempts to sign in that are refused because too many from the same network address have failed. Redeliver's own log names that address instead.
 
 - **Filter it** by user, action and time. A user's entries include the changes that others made to their account. The address holds the filters, so you can send it to another Admin.
 - **New entries don't appear by themselves.** Choose **Apply** to load them.

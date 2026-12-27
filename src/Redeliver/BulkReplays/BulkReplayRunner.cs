@@ -123,8 +123,8 @@ public sealed partial class BulkReplayRunner(
     }
 
     /// <summary>
-    /// Returns null once there are no more, or someone has cancelled the job. Fails if whoever started it may no longer
-    /// replay.
+    /// Returns null once there are no more, or someone has cancelled the job. Fails if whoever started or
+    /// resumed it may no longer replay.
     /// </summary>
     private async Task<BulkReplayItem?> FindNextAsync(BulkReplay job, CancellationToken cancellationToken)
     {
@@ -134,9 +134,10 @@ public sealed partial class BulkReplayRunner(
         var next = isRunning ? await NextOf(context, job.Id).FirstOrDefaultAsync(cancellationToken) : null;
         if (next is not null)
         {
-            var normalised = Usernames.Normalise(job.Username);
-            ValidateMayReplay(await context.Users.AsNoTracking()
-                .SingleAsync(user => user.NormalisedUsername == normalised, cancellationToken));
+            var normalised = Usernames.Normalise(job.Sender);
+            var sender = await context.Users.AsNoTracking()
+                .SingleAsync(user => user.NormalisedUsername == normalised, cancellationToken);
+            ValidateMayReplay(sender, job.SenderAction);
         }
 
         return next;
@@ -147,7 +148,7 @@ public sealed partial class BulkReplayRunner(
         ItemOutcome outcome;
         try
         {
-            var result = await replays.ReplayAsync(item.FailureId, item.Version, job.Username, cancellationToken, job.Id);
+            var result = await replays.ReplayAsync(item.FailureId, item.Version, job.Sender, cancellationToken, job.Id);
             outcome = new ItemOutcome(
                 BulkReplayOutcome.Sent,
                 result.IsRecorded
@@ -276,16 +277,16 @@ public sealed partial class BulkReplayRunner(
         }
     }
 
-    private static void ValidateMayReplay(User user)
+    private static void ValidateMayReplay(User user, string action)
     {
         if (user.IsDisabled)
         {
-            throw new BulkReplayInterruptedException($"{user.Username}, who started it, has been disabled.");
+            throw new BulkReplayInterruptedException($"{user.Username}, who {action} it, has been disabled.");
         }
 
         if (user.Role < Role.Operator)
         {
-            throw new BulkReplayInterruptedException($"{user.Username}, who started it, is no longer an Operator.");
+            throw new BulkReplayInterruptedException($"{user.Username}, who {action} it, is no longer an Operator.");
         }
     }
 

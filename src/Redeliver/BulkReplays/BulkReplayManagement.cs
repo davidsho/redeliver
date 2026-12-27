@@ -9,7 +9,7 @@ using Redeliver.Receivers;
 namespace Redeliver.BulkReplays;
 
 /// <summary>
-/// Shows what a bulk replay would do, and starts and cancels them. <see cref="BulkReplayRunner"/> does the sending.
+/// Shows what a bulk replay would do, and starts, cancels and resumes them. <see cref="BulkReplayRunner"/> does the sending.
 /// </summary>
 public sealed class BulkReplayManagement(
     UsableDatabase database, FailureSettings settings, ReceiverFinder receivers, BulkReplayRunner runner)
@@ -17,7 +17,7 @@ public sealed class BulkReplayManagement(
     private const int MostFailures = 10_000;
     private const int HighestRate = 50;
 
-    /// <summary>Only one job may run, so those who start one take turns.</summary>
+    /// <summary>Only one job may run, so those who start or resume one take turns.</summary>
     private const string Turn = "bulk-replays";
 
     public async Task<BulkReplayPreview> PreviewAsync(FailureFilter filter, CancellationToken cancellationToken)
@@ -95,7 +95,7 @@ public sealed class BulkReplayManagement(
         };
         context.Add(job);
         await context.SaveChangesAsync(cancellationToken);
-        context.Add(Describe(AuditAction.StartBulkReplay, job, username));
+        context.Add(Describe(AuditAction.StartBulkReplay, job, username, job.Describe()));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return job.Id;
@@ -122,7 +122,40 @@ public sealed class BulkReplayManagement(
             ?? throw NotFound();
         ValidateCancelled(cancelled);
 
-        context.Add(Describe(AuditAction.CancelBulkReplay, job, username));
+        context.Add(Describe(AuditAction.CancelBulkReplay, job, username, job.Describe()));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Lets the runner carry on with the items that still wait. Any that was tried has an outcome by now, because the
+    /// runner settles what was on its way before a job becomes interrupted.
+    /// </summary>
+    public async Task ResumeAsync(long id, string username, CancellationToken cancellationToken)
+    {
+        await using var context = await database.OpenAsync(cancellationToken);
+        await runner.WaitUntilReadyAsync(cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.WaitForTurnAsync(Turn, cancellationToken);
+        await ValidateNoneRunsAsync(context, cancellationToken);
+        var resumed = await context.BulkReplays
+            .Where(job => job.Id == id && job.State == BulkReplayState.Interrupted)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(job => job.State, BulkReplayState.Running)
+                    .SetProperty(job => job.Problem, (string?)null)
+                    .SetProperty(job => job.EndedAt, (DateTimeOffset?)null)
+                    .SetProperty(job => job.ResumedBy, username)
+                    .SetProperty(job => job.ResumedAt, DateTimeOffset.UtcNow),
+                cancellationToken);
+        var job = await context.BulkReplays.AsNoTracking().SingleOrDefaultAsync(found => found.Id == id, cancellationToken)
+            ?? throw NotFound();
+        ValidateResumed(resumed);
+
+        var remaining = await context.BulkReplayItems.CountAsync(
+            item => item.BulkReplayId == id && item.Outcome == BulkReplayOutcome.Waiting, cancellationToken);
+        var detail = string.Create(CultureInfo.InvariantCulture, $"{remaining:N0} left of {job.Describe()}");
+        context.Add(Describe(AuditAction.ResumeBulkReplay, job, username, detail));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -138,7 +171,7 @@ public sealed class BulkReplayManagement(
             .Where(failure => failure.Id <= lastId);
     }
 
-    private static AuditEntry Describe(AuditAction action, BulkReplay job, string username) =>
+    private static AuditEntry Describe(AuditAction action, BulkReplay job, string username, string detail) =>
         new()
         {
             Action = action,
@@ -146,7 +179,7 @@ public sealed class BulkReplayManagement(
             NormalisedUsername = Usernames.Normalise(username),
             BulkReplayId = job.Id,
             Result = AuditResult.Succeeded,
-            Detail = job.Describe()
+            Detail = detail
         };
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
@@ -217,7 +250,7 @@ public sealed class BulkReplayManagement(
         {
             throw new RefusedException(
                 StatusCodes.Status409Conflict,
-                $"{running.Username} has started bulk replay {running.Id}, which is still running. Only one can run at a "
+                $"{running.Sender} has {running.SenderAction} bulk replay {running.Id}, which is still running. Only one can run at a "
                 + "time, so wait until it ends, or cancel it.");
         }
     }
@@ -227,6 +260,16 @@ public sealed class BulkReplayManagement(
         if (cancelled == 0)
         {
             throw new RefusedException(StatusCodes.Status409Conflict, "This bulk replay has already ended.");
+        }
+    }
+
+    private static void ValidateResumed(int resumed)
+    {
+        if (resumed == 0)
+        {
+            throw new RefusedException(
+                StatusCodes.Status409Conflict,
+                "This bulk replay was cancelled or has finished. Only an interrupted bulk replay can be resumed.");
         }
     }
 }
