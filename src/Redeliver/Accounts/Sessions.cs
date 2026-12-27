@@ -3,10 +3,12 @@ using System.Text;
 
 using Microsoft.EntityFrameworkCore;
 
+using Redeliver.SingleSignOn;
+
 namespace Redeliver.Accounts;
 
 /// <summary>Signs users in and out, finds who a session belongs to, and lets them change their password.</summary>
-public sealed class Sessions(UsableDatabase database)
+public sealed class Sessions(UsableDatabase database, SingleSignOnSettings singleSignOn)
 {
     private const int FailuresAllowed = 5;
 
@@ -40,14 +42,20 @@ public sealed class Sessions(UsableDatabase database)
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         attempt.Result = AuditResult.Failed;
+        var mustUseSingleSignOn = false;
         if (matches && await IsPasswordUnchangedAsync(context, user!, cancellationToken))
         {
-            attempt.Result = user!.IsDisabled ? AuditResult.Refused : AuditResult.Succeeded;
+            mustUseSingleSignOn = !singleSignOn.AllowsPassword(user!.Role);
+            attempt.Result = user.IsDisabled || mustUseSingleSignOn ? AuditResult.Refused : AuditResult.Succeeded;
+            attempt.Detail = mustUseSingleSignOn ? "Must use single sign-on" : null;
         }
 
         var token = attempt.Result == AuditResult.Succeeded ? Start(context, user!, endsAt: null) : null;
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        // Many people at one address may try their password when single sign-on is new, and none of them is guessing.
+        callerAttempt.CountsAsFailed = !mustUseSingleSignOn;
+        ValidatePasswordAllowed(mustUseSingleSignOn);
         ValidateSignedIn(attempt.Result);
         callerAttempt.CountsAsFailed = false;
         return (token!, user!);
@@ -77,6 +85,17 @@ public sealed class Sessions(UsableDatabase database)
     }
 
     /// <summary>
+    /// Ends the sessions of those who could sign in until single sign-on was turned on or off, so that turning it back
+    /// doesn't bring them back.
+    /// </summary>
+    public static async Task DeleteNotAllowedAsync(
+        RedeliverDbContext context, SingleSignOnSettings singleSignOn, CancellationToken cancellationToken)
+    {
+        var allowed = context.Users.Where(singleSignOn.AllowsUser).Select(user => user.Id);
+        await context.Sessions.Where(session => !allowed.Contains(session.UserId)).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Returns the session's user, or null if it has ended. Starts its 8 hours without use again unless the request is automatic.
     /// </summary>
     public async Task<User?> UseAsync(string token, bool isAutomatic, CancellationToken cancellationToken)
@@ -93,7 +112,9 @@ public sealed class Sessions(UsableDatabase database)
                 set => set.SetProperty(session => session.LastUsedAt, now), cancellationToken);
         }
 
-        return await sessions.Select(session => session.User).SingleOrDefaultAsync(cancellationToken);
+        // Also checked here, because the sessions that single sign-on ends are deleted only a moment after the app starts.
+        return await sessions.Select(session => session.User!).Where(singleSignOn.AllowsUser)
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task SignOutAsync(string token, string username, CancellationToken cancellationToken)
@@ -215,6 +236,16 @@ public sealed class Sessions(UsableDatabase database)
             throw new RefusedException(
                 StatusCodes.Status429TooManyRequests,
                 $"Too many failed attempts for this username. Try again in {TimeFailuresCount.TotalMinutes} minutes.");
+        }
+    }
+
+    /// <summary>Only someone who knows the password is told this, because it shows that the user exists.</summary>
+    private static void ValidatePasswordAllowed(bool mustUseSingleSignOn)
+    {
+        if (mustUseSingleSignOn)
+        {
+            throw new RefusedException(
+                StatusCodes.Status403Forbidden, "Only Admins can sign in with a password. Use single sign-on instead.");
         }
     }
 

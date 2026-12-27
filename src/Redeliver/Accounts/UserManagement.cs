@@ -1,12 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 
+using Redeliver.SingleSignOn;
+
 namespace Redeliver.Accounts;
 
 /// <summary>
 /// Lets an Admin add and change users. Each change is saved together with its audit entry, so neither exists without the
 /// other. Users are disabled rather than deleted, so that the audit log still makes sense.
 /// </summary>
-public sealed class UserManagement(UsableDatabase database)
+public sealed class UserManagement(UsableDatabase database, SingleSignOnSettings singleSignOn)
 {
     /// <summary>
     /// Whatever changes a user, or depends on one not changing meanwhile, waits for this turn. There is one for all
@@ -30,6 +32,7 @@ public sealed class UserManagement(UsableDatabase database)
     {
         Usernames.Validate(username);
         ValidateRole(role);
+        ValidatePasswordAllowed(role);
         Passwords.ValidateNew(password);
 
         var user = new User
@@ -99,7 +102,8 @@ public sealed class UserManagement(UsableDatabase database)
         if (context.ChangeTracker.HasChanges())
         {
             await ValidateAdminRemainsAsync(context, user, cancellationToken);
-            if (action is AuditAction.DisableUser or AuditAction.ResetPassword)
+            if (action is AuditAction.DisableUser or AuditAction.ResetPassword
+                || (action == AuditAction.ChangeRole && !singleSignOn.AllowsPassword(user.Role)))
             {
                 await context.Sessions.Where(session => session.UserId == id).ExecuteDeleteAsync(cancellationToken);
             }
@@ -130,6 +134,17 @@ public sealed class UserManagement(UsableDatabase database)
             throw new RefusedException(
                 StatusCodes.Status409Conflict,
                 "This user signs in through the identity provider, so change their role or password there.");
+        }
+    }
+
+    /// <summary>Someone added here could otherwise never sign in.</summary>
+    private void ValidatePasswordAllowed(Role role)
+    {
+        if (!singleSignOn.AllowsPassword(role))
+        {
+            throw new RefusedException(
+                StatusCodes.Status409Conflict,
+                "While single sign-on is on, only Admins can use a password, so you can add only Admins.");
         }
     }
 
