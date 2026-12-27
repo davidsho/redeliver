@@ -152,6 +152,53 @@ public sealed class PasswordAccessTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The role is changed directly, because Redeliver also deletes the sessions when an Admin changes it or the app
+    /// starts, which would hide that each request is checked.
+    /// </summary>
+    [Fact]
+    public async Task While_single_sign_on_is_on_each_request_checks_that_a_password_user_is_an_Admin()
+    {
+        await _fixture.AddUserAsync("other", "Admin");
+        await RestartAsync(isSingleSignOnOn: true);
+        var session = await SignInAsync("other");
+        (await ReadStatusAsync(session)).ShouldBe(HttpStatusCode.OK);
+
+        await _fixture.Postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Publisher' WHERE "Username" = 'other'""");
+
+        (await ReadStatusAsync(session)).ShouldBe(HttpStatusCode.Unauthorized);
+        (await _fixture.Postgres.QueryAsync("""SELECT count(*) FROM "Sessions" """)).ShouldBe("1", "nothing deleted it");
+    }
+
+    [Fact]
+    public async Task While_single_sign_on_is_on_the_bulk_replay_of_an_Admin_who_is_given_another_role_stops()
+    {
+        await _fixture.AddUserAsync("other", "Admin");
+        await RestartAsync(isSingleSignOnOn: true);
+        await using var services = new Services(App.Nats);
+        await services.CreateStreamAsync("LONG");
+        for (var number = 0; number < 5; number++)
+        {
+            await _fixture.AddFailureAsync("LONG", "LONG.a");
+        }
+
+        using var admin = await SignInAsAdminAsync();
+        using var other = new Browser(App);
+        await other.SignInAsync("other", AppWithAdmin.Password);
+        var id = await new BulkReplayJobs(other).StartAsync("?stream=LONG", rate: 1);
+        var jobs = new BulkReplayJobs(admin);
+        await jobs.WaitUntilSentAsync(id, 1);
+
+        var users = new UserList(admin);
+        (await users.ChangeRoleAsync((await users.FindAsync("other")).Id, "operator")).Status
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        var job = await jobs.WaitUntilEndedAsync(id);
+        job.State.ShouldBe("interrupted");
+        job.Problem.ShouldBe("other, who started it, must use single sign-on.");
+        job.Remaining.ShouldBeGreaterThanOrEqualTo(3);
+    }
+
+    /// <summary>
     /// When single sign-on is new, a whole office may try its passwords first. That must not stop its Admin, or single
     /// sign-on itself, which shares the limit.
     /// </summary>
