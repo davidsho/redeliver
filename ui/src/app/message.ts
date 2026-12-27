@@ -5,6 +5,7 @@ import { CurrentView } from './current-view';
 import { Discard } from './discard';
 import { describeCause } from './failure';
 import { MessageContent } from './message-content';
+import { MessageEditor } from './message-editor';
 import { OpenedFailure } from './opened-failure';
 import { OpenedMessage } from './opened-message';
 import { Replay } from './replay';
@@ -18,7 +19,16 @@ const MILLISECONDS_TO_SAY_COPIED = 1500;
 /** The section that shows one failure with its message, or one message of a stream. */
 @Component({
   selector: 'app-message',
-  imports: [DatePipe, Discard, MessageContent, Replay, RouterLink, SectionPanel, TitleCasePipe],
+  imports: [
+    DatePipe,
+    Discard,
+    MessageContent,
+    MessageEditor,
+    Replay,
+    RouterLink,
+    SectionPanel,
+    TitleCasePipe,
+  ],
   styleUrl: './message.css',
   templateUrl: './message.html',
 })
@@ -26,6 +36,7 @@ export class Message {
   private readonly view = inject(CurrentView);
   protected readonly failure = inject(OpenedFailure);
   protected readonly message = inject(OpenedMessage);
+  protected readonly canEditAndSend = inject(SignedInUser).canEditAndSend;
   protected readonly canReplayAndDiscard = inject(SignedInUser).canReplayAndDiscard;
 
   protected readonly address = this.view.address;

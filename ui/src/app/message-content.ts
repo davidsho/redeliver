@@ -23,7 +23,7 @@ export class MessageContent {
   /** Where to download the whole body. */
   readonly bodyUrl = input.required<string>();
 
-  /** Only for a failure, because only those can be sent again. */
+  /** Only for a failure, because only those can be replayed. */
   readonly failureId = input<number>();
 
   /** The address can name a tab that this message doesn't have. */

@@ -32,6 +32,7 @@ public sealed class OneOriginTests
     [InlineData("/failures/7?stream=ORDERS&show=message", HttpStatusCode.OK)]
     [InlineData("/messages?stream=ORDERS", HttpStatusCode.OK)]
     [InlineData("/messages/42?stream=ORDERS", HttpStatusCode.OK)]
+    [InlineData("/new-message", HttpStatusCode.OK)]
     [InlineData("/users", HttpStatusCode.OK)]
     [InlineData("/audit?username=olivia", HttpStatusCode.OK)]
     [InlineData("/password", HttpStatusCode.OK)]

@@ -6,12 +6,13 @@ using Shouldly;
 
 namespace Redeliver.Tests.Integration.Scenarios.Drivers;
 
-/// <summary>Reads the list of failures as a signed-in Viewer, and changes them as an Operator.</summary>
+/// <summary>Reads the list of failures as a signed-in Viewer, and changes them as an Operator or a Publisher.</summary>
 public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgres) : IDisposable
 {
     private readonly Browser _browser = new(app);
 
     private ReportedFailures? _filtered;
+    private Answer? _copy;
 
     private FailureList List => new(_browser);
 
@@ -65,6 +66,29 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
         answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
     }
 
+    public async Task SendEditedCopyAsPublisherAsync(string body, string subject)
+    {
+        await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Publisher' """);
+        var failure = (await List.ReadAsync()).Failures.ShouldHaveSingleItem();
+        _copy = await new EditForm(_browser).SendFromFailureAsync(
+            failure.Id, new { subject, headers = Array.Empty<object>(), body }, failure.Version);
+    }
+
+    public async Task SendNewMessageAsPublisherAsync(string body, string subject)
+    {
+        await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Publisher' """);
+        var answer = await new EditForm(_browser).SendNewAsync(new { subject, headers = Array.Empty<object>(), body });
+        answer.Status.ShouldBe(HttpStatusCode.OK, answer.Body);
+    }
+
+    /// <summary>Checks the reason too, because someone without the role gets the same status.</summary>
+    public void AssertCopyRefused()
+    {
+        var copy = _copy ?? throw new InvalidOperationException("No earlier step in the scenario sent an edited copy.");
+        copy.Status.ShouldBe(HttpStatusCode.Forbidden, copy.Body);
+        copy.Detail.ShouldNotBeNull().ShouldContain("ALLOWED_SUBJECTS");
+    }
+
     public async Task DiscardAsOperatorAsync(string? reason = null)
     {
         await postgres.QueryAsync("""UPDATE "Users" SET "Role" = 'Operator' """);
@@ -84,6 +108,9 @@ public sealed class FailureListDriver(RedeliverApp app, PostgresDatabase postgre
         (await List.ReadAsync("?status=open")).Failures.ShouldBeEmpty();
         (await List.ReadAsync($"?status={status}")).Failures.ShouldHaveSingleItem();
     }
+
+    public async Task AssertOpenAsync() =>
+        (await List.ReadAsync("?status=open")).Failures.ShouldHaveSingleItem();
 
     public async Task AssertOpenAgainAsync()
     {

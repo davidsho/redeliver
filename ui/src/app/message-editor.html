@@ -1,0 +1,156 @@
+@if (step() === 'closed') {
+  <button #start type="button" [disabled]="isLoading()" (click)="edit()">
+    {{ startLabel() }}
+  </button>
+} @else if (draft(); as draft) {
+  @if (draft.allowedSubjects.length === 0) {
+    <section aria-labelledby="edit-heading">
+      <h4 #heading [attr.aria-level]="isNew() ? 3 : 4" id="edit-heading" tabindex="-1">
+        Nothing can be sent yet
+      </h4>
+      <p>
+        An administrator must first set ALLOWED_SUBJECTS, in Redeliver's configuration, to the
+        subjects that messages may be sent to. The README explains how.
+      </p>
+      @if (!isNew()) {
+        <button type="button" (click)="goTo('closed')">Close</button>
+      }
+    </section>
+  } @else if (step() === 'editing') {
+    <form aria-labelledby="edit-heading" (submit)="review($event)">
+      <h4 #heading [attr.aria-level]="isNew() ? 3 : 4" id="edit-heading" tabindex="-1">
+        {{ isNew() ? 'Write a message' : 'Edit a copy of this message' }}
+      </h4>
+      <label for="edit-subject">Subject</label>
+      <input
+        #subjectField
+        id="edit-subject"
+        required
+        class="wide"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="edit-allowed"
+        [value]="subject()"
+        (input)="subject.set(subjectField.value)"
+      />
+      <p id="edit-allowed" class="quiet">
+        Allowed subjects: {{ draft.allowedSubjects.join(', ') }}
+      </p>
+      <fieldset>
+        <legend>Headers</legend>
+        @for (header of headers(); track header.key) {
+          <div class="header">
+            <input
+              #name
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Name"
+              [attr.aria-label]="'Name of header ' + ($index + 1)"
+              [value]="header.name"
+              (input)="changeHeader(header.key, { name: name.value })"
+            />
+            <input
+              #value
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Value"
+              [attr.aria-label]="'Value of header ' + ($index + 1)"
+              [value]="header.value"
+              (input)="changeHeader(header.key, { value: value.value })"
+            />
+            <button
+              type="button"
+              [attr.aria-label]="'Remove header ' + ($index + 1)"
+              (click)="removeHeader(header.key)"
+            >
+              Remove
+            </button>
+          </div>
+        }
+        <button type="button" (click)="addHeader()">Add header</button>
+      </fieldset>
+      @if (draft.body.text === null) {
+        <p>
+          The body can't be edited, because it isn't text or is over 1 MB. The copy is sent with the
+          same body.
+        </p>
+      } @else {
+        <label for="edit-body">Body</label>
+        <textarea
+          #bodyField
+          id="edit-body"
+          class="wide"
+          rows="12"
+          spellcheck="false"
+          [value]="body()"
+          (input)="body.set(bodyField.value)"
+        ></textarea>
+        @if (losesLineEnds()) {
+          <p class="quiet">
+            This form can't keep the line ends of this body. If you edit it, they all become line
+            feeds.
+          </p>
+        }
+      }
+      <div role="status">
+        @if (isBrokenJson()) {
+          <p class="bad">The body isn't valid JSON</p>
+        }
+      </div>
+      <div class="actions">
+        <button class="main">Review</button>
+        @if (!isNew()) {
+          <button type="button" (click)="goTo('closed')">Cancel</button>
+        }
+      </div>
+    </form>
+  } @else {
+    <section aria-labelledby="edit-heading">
+      <h4 #heading [attr.aria-level]="isNew() ? 3 : 4" id="edit-heading" tabindex="-1">
+        Send this {{ noun() }} to {{ subject() }}?
+      </h4>
+      @let status = failure()?.status ?? 'open';
+      @if (status !== 'open') {
+        <p class="bad">
+          This failure was already {{ status }}. Sending the copy adds another message.
+        </p>
+      }
+      @if (isBrokenJson()) {
+        <p class="bad">The body isn't valid JSON. You can still send it.</p>
+      }
+      <app-receivers #receivers [url]="receiversUrl()" />
+      @if (!receivers.willBeRefused()) {
+        <p>
+          This sends the {{ noun() }} to every consumer of this subject.
+          @if (!isNew()) {
+            The original message stays in its stream if it is still there.
+          }
+        </p>
+      }
+      <div class="actions">
+        <button
+          type="button"
+          class="main"
+          [disabled]="isSending() || !receivers.isAnswered() || receivers.willBeRefused()"
+          (click)="send()"
+        >
+          {{ isSending() ? 'Sending…' : 'Send now' }}
+        </button>
+        <button type="button" [disabled]="isSending()" (click)="goTo('editing')">
+          Back to editing
+        </button>
+      </div>
+    </section>
+  }
+}
+<app-send-result
+  [class.failed]="draftProblem() || problem()"
+  [stored]="stored()"
+  [notRecorded]="
+    failure()
+      ? 'Redeliver couldn\'t save this, so the failure doesn\'t show it. Don\'t send it again.'
+      : 'Redeliver couldn\'t save this, so the audit log shows the result as unknown. Don\'t send it again.'
+  "
+  [problem]="draftProblem() ?? problem()"
+  [problemTitle]="problemTitle()"
+/>

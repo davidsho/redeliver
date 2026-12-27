@@ -14,6 +14,8 @@ const ACTIONS = {
   signOut: 'Sign out',
   changePassword: 'Change own password',
   replay: 'Replay',
+  sendEditedCopy: 'Send edited copy',
+  sendNewMessage: 'Send new message',
   discard: 'Discard',
   reopen: 'Reopen',
   addUser: 'Add user',
@@ -40,6 +42,9 @@ interface Entry {
   affectedUsername: string | null;
   failureId: number | null;
   isFailureKept: boolean;
+  /** Where the original of an edited copy was read from, unless it was a failure's. */
+  originalStream: string | null;
+  originalSequence: number | null;
   subject: string | null;
   result: keyof typeof RESULTS;
   detail: string | null;

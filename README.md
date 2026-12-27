@@ -2,7 +2,7 @@
 
 A self-hosted web tool for finding, fixing and replaying messages in NATS JetStream.
 
-**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again or discard it, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, and see whether it can reach NATS and its database. You can't yet edit or publish messages or use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
+**Status:** early development. So far you can sign in, see which streams and consumers are failing, find a failed message and read it, see who would receive it, send it again, edit a copy and send that, or discard it, write and send a new message, keep a copy of streams that remove their messages, browse the messages in any stream, manage users and their roles, read who did what in the audit log, and see whether it can reach NATS and its database. You can't yet use single sign-on. [SPEC.md](SPEC.md) describes what is planned.
 
 Redeliver shows the messages your consumers failed to process, without changes to your services, and lets you send them again. It doesn't manage servers, streams or consumers.
 
@@ -122,6 +122,7 @@ Redeliver needs **NATS 2.14 or later**, with JetStream on, and **PostgreSQL 16 o
 | `POSTGRES_CONNECTION_STRING` | Yes | Your database, such as `Host=db.example.com;Database=redeliver;Username=redeliver;Password=...` |
 | `FAILURE_RETENTION_DAYS` | No | How many days failures are kept, 30 if not set |
 | `AUDIT_RETENTION_DAYS` | No | How many days entries in the audit log are kept, 365 if not set. It doesn't depend on how long failures are kept |
+| `ALLOWED_SUBJECTS` | No | The subjects that [edited](#edit-a-message-and-send-the-copy) and [new](#write-and-send-a-new-message) messages may be sent to, separated by commas, such as `orders.*,payments.>`. They can use NATS wildcards. None if not set, and then neither can be sent. It doesn't limit replays |
 | `COPY_STREAMS` | No | The work-queue and interest streams to [keep a copy](#keep-a-copy-of-a-stream) of, separated by commas, such as `ORDERS,PAYMENTS`. None if not set |
 | `COPY_RETENTION_HOURS` | No | How many hours after a message was published its copy is kept, 24 if not set |
 | `COPY_MAX_MB` | No | The most space each copy may use, in megabytes, 1024 if not set |
@@ -169,7 +170,7 @@ The page has three sections, **Streams**, **Failures** and **Message**. Open and
 - **A subject filter accepts NATS wildcards**, such as `orders.*.created` and `orders.>`. It leaves out failures whose message is no longer available, because their subject isn't known.
 - **Until** isn't included: until 10:00 ends just before 10:00.
 - **New failures don't move the list.** A button such as **Show 3 new** adds them.
-- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list.
+- **Step through the list** with the up and down buttons, or the <kbd>K</kbd> and <kbd>J</kbd> keys. The arrow keys do the same in the list. If you have changed a [copy to send](#edit-a-message-and-send-the-copy), the page asks before it opens another message.
 - **The page shows at most the first 1 MB of a body**, and you can download all of it.
 
 ### See who would receive a message
@@ -190,6 +191,32 @@ An Operator, Publisher or Admin can choose **Replay** above a failure's message.
 - **The body and subject are unchanged.** Headers that start with `Nats-` get an `Original-` prefix, such as `Original-Nats-Msg-Id`, because NATS would act on them again. If your service uses `Nats-Msg-Id` to spot duplicates, make it check `Original-Nats-Msg-Id` too.
 - **Some subjects are always refused**: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own stream.
 - **Each replay is recorded** in the database with who, when, the failure, the subject and the result. If it can't be recorded, nothing is sent.
+
+### Edit a message and send the copy
+
+A Publisher or Admin can choose **Edit and send** above a failure's message, or above any message they [browse](#browse-the-messages-in-a-stream), to correct its subject, headers or body. **Review** shows who would receive the copy, and nothing is sent until you choose **Send now**.
+
+- **An administrator must first allow subjects**, with `ALLOWED_SUBJECTS`. Until then, nothing can be sent. The page shows the list, but only the configuration can change it.
+- **Some subjects are always refused**, even if the list allows them: those that start with `$` or `_INBOX.`, and those stored by Redeliver's own streams. If no stream stores the subject, nothing is sent either.
+- **What you don't change is sent byte for byte.** A body that isn't UTF-8 text, holds control characters or is over 1 MB can't be edited, but you can send it with another subject or other headers.
+- **Headers that start with `Nats-`** get an `Original-` prefix, as in a replay. You can't add one that starts with `Nats-`, because NATS would act on it.
+- **The page warns you** if the message was JSON and your version isn't valid JSON. You can still send it.
+- **Success means JetStream confirmed it**, and the page shows the new stream and sequence. Otherwise it says why, and keeps what you typed.
+- **If it came from a failure**, the failure becomes **Replayed**. If someone else changed the failure first, nothing is sent.
+- **The original isn't touched.** If it is still in its stream, it stays there.
+- **Each copy is recorded** in the database with who, when, the subject, the failure or the original's stream and sequence, and the result, but never the body. If it can't be recorded, nothing is sent.
+
+### Write and send a new message
+
+A Publisher or Admin can choose **New message** at the top of the page to send a message that never existed, such as one that a service should have published but didn't. Enter a subject, headers if it needs any, and a body. **Review** shows who would receive it, and nothing is sent until you choose **Send now**.
+
+- **It can go only where an edited copy can**: to the subjects in `ALLOWED_SUBJECTS`, except those that are always refused, and only if a stream stores the subject.
+- **The body is sent as UTF-8, exactly as you typed it.** It can be empty. Line ends are sent as line feeds.
+- **A message that is too large for your NATS server is refused**, and the page shows the limit. The headers count too.
+- **A header that NATS can't carry is refused**, such as one with a space in its name. So is one that starts with `Nats-`, because NATS would act on it.
+- **Success means JetStream confirmed it**, and the page shows the stream and sequence. Otherwise it says why, and keeps what you typed.
+- **The page asks before you leave it** with something typed. If your session ends, what you typed is there again once you sign in, unless you close or reload the page. Redeliver doesn't save drafts.
+- **Each new message is recorded** in the database with who, when, the subject and the result, but never the body. If it can't be recorded, nothing is sent.
 
 ### Discard a failure
 
@@ -220,7 +247,7 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 |---|---|
 | Viewer | See failures and messages |
 | Operator | Replay and discard |
-| Publisher | Edit and publish, which Redeliver can't do yet |
+| Publisher | Edit messages and send the copies, and write and send new messages |
 | Admin | Manage users and read the audit log |
 
 - **You choose a temporary password** when you add a user or reset a password. Redeliver doesn't send it, so pass it on yourself. The user must change it before they can do anything else.
@@ -233,11 +260,11 @@ An Admin can choose **Users** at the top of the page to give each teammate an ac
 
 ### Read the audit log
 
-An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, discard, reopening, sign-in, sign-out and change to a user, newest first. It leaves out the attempts to sign in that are refused because too many from the same network address have failed. Redeliver's own log names that address instead.
+An Admin can choose **Audit log** at the top of the page to see who did what, when, and with what result. It holds every replay, edited copy, new message, discard, reopening, sign-in, sign-out and change to a user, newest first. It leaves out the attempts to sign in that are refused because too many from the same network address have failed. Redeliver's own log names that address instead.
 
 - **Filter it** by user, action and time. A user's entries include the changes that others made to their account. The address holds the filters, so you can send it to another Admin.
 - **New entries don't appear by themselves.** Choose **Apply** to load them.
-- **An entry links to its failure** for as long as the failure is kept. After that, the entry still shows the failure's number and, for a replay, the subject.
+- **An entry links to its failure** for as long as the failure is kept. After that, the entry still shows the failure's number and, for a replay or an edited copy, the subject.
 - **"Result unknown"** means that Redeliver stopped, or lost its database, before it could save the result. An action that is still under way shows it too.
 - **"Unknown username"** means that no user has the username that was entered. Redeliver doesn't show what it was, because people sometimes type their password there. The database does hold it, until the entry is deleted.
 - **It never shows passwords, setup codes or the bodies of messages.** It does show the reason someone gave for a discard, as they wrote it.
@@ -252,7 +279,7 @@ If you limit what Redeliver's NATS user may do, allow at least:
 |---|---|
 | Publish | `$JS.API.INFO`, `$JS.API.STREAM.NAMES`, `$JS.API.STREAM.LIST`, `$JS.API.STREAM.INFO.*`, `$JS.API.STREAM.MSG.GET.*`, `$JS.API.STREAM.CREATE.REDELIVER_FAILURES`, `$JS.API.STREAM.UPDATE.REDELIVER_FAILURES`, `$JS.API.CONSUMER.LIST.*`, `$JS.API.CONSUMER.CREATE.REDELIVER_FAILURES.>`, `$JS.API.CONSUMER.MSG.NEXT.REDELIVER_FAILURES.redeliver`, `$JS.ACK.REDELIVER_FAILURES.>` |
 | Publish, to copy ORDERS | `$JS.API.STREAM.CREATE.REDELIVER_COPY_ORDERS`, `$JS.API.STREAM.UPDATE.REDELIVER_COPY_ORDERS`, `$JS.API.STREAM.DELETE.REDELIVER_COPY_ORDERS`. The same for each other stream in `COPY_STREAMS`. Keep them until Redeliver has deleted the copy |
-| Publish, to replay | The subjects of the messages you want to replay, such as `orders.>`. Without this, NATS drops a replay, and Redeliver can only say that it wasn't confirmed |
+| Publish, to replay or to send edited copies and new messages | The subjects of the messages you want to replay, and those in `ALLOWED_SUBJECTS`, such as `orders.>`. Without this, NATS drops the message, and Redeliver can only say that it wasn't confirmed |
 | Subscribe | `_INBOX.>` |
 
 ### The database
@@ -267,7 +294,7 @@ CREATE DATABASE redeliver OWNER redeliver;
 Redeliver creates and upgrades its own tables when it starts, so its user must be able to create tables in the `public` schema. The owner can. It doesn't need to be a superuser.
 
 - **Back up the database before you upgrade Redeliver.** An older version won't use a database that a newer one has upgraded, so going back means restoring that backup.
-- **Protect it as you protect your messages.** It holds usernames and a record of who signed in, who replayed or discarded what, and who changed which user. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
+- **Protect it as you protect your messages.** It holds usernames and a record of who signed in, who replayed, edited, sent or discarded what, and who changed which user. Passwords and sessions are stored only as hashes. It also holds copies of the bodies of failed messages, which can contain personal data.
 
 ## Work on it
 

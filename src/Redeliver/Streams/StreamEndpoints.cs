@@ -47,7 +47,7 @@ public static class StreamEndpoints
             message.Data.ToArray(), MediaTypeNames.Application.Octet, $"{stream}-{sequence}-body");
     }
 
-    private static byte[]? ReadHeaders(StoredMessage message) =>
+    internal static byte[]? ReadHeaders(StoredMessage message) =>
         string.IsNullOrEmpty(message.Hdrs) ? null : Convert.FromBase64String(message.Hdrs);
 }
 

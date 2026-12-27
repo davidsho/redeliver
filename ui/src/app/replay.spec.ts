@@ -92,6 +92,16 @@ describe('Replay', () => {
     expect(text()).toContain("Don't replay it again");
   });
 
+  it('cannot be confirmed when no stream stores the subject', async () => {
+    await open();
+    await page.click('Replay');
+    await page.answerReceivers(7, []);
+
+    expect(text()).toContain('No stream stores this subject');
+    expect(text()).not.toContain('every consumer listed');
+    expect(page.control('Replay now')).toHaveProperty('disabled', true);
+  });
+
   it('shows why it failed, and then sends the new version', async () => {
     await open();
     await fail(await confirm(), 422, 'No stream stores this subject any more.');

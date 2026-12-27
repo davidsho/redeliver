@@ -72,6 +72,30 @@ Feature: Failures
             And the original message is still in "ORDERS"
             And the failure is no longer open, but replayed
 
+    Rule: A Publisher can fix a failure's message and send the copy, to a subject that an administrator allows
+
+        Scenario: The body was wrong
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When a Publisher changes the body to "a corrected order" and sends the copy to "ORDERS.created"
+            Then "billing" receives the message "a corrected order"
+            And the original message is still in "ORDERS"
+            And the failure is no longer open, but replayed
+
+        Scenario: The subject isn't allowed
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            And "billing" has terminated a message, which is in the list
+            When a Publisher changes the body to "a corrected order" and sends the copy to "PAYMENTS.created"
+            Then Redeliver refuses to send the copy
+            And the failure is still open
+
+    Rule: A Publisher can write a message that never existed, and send it to a subject that an administrator allows
+
+        Scenario: A service should have published a message but didn't
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            When a Publisher writes the message "a missing order" and sends it to "ORDERS.created"
+            Then "billing" receives the message "a missing order"
+
     Rule: An Operator can discard a failure that doesn't need fixing, and change their mind
 
         Scenario: A failure is discarded

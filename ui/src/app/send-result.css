@@ -1,0 +1,13 @@
+:host {
+  display: block;
+}
+
+.good {
+  color: var(--good);
+  font-weight: 600;
+}
+
+p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}

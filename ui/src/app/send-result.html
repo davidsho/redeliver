@@ -1,0 +1,12 @@
+<div role="status">
+  @if (stored(); as stored) {
+    <p class="good">Stored in {{ stored.stream }} at sequence {{ stored.sequence }}</p>
+    @if (!stored.isRecorded) {
+      <p>{{ notRecorded() }}</p>
+    }
+  }
+  @if (problem()) {
+    <p class="bad">{{ problemTitle() }}</p>
+    <p>{{ problem() }}</p>
+  }
+</div>

@@ -10,6 +10,7 @@ using Redeliver;
 using Redeliver.Accounts;
 using Redeliver.Audit;
 using Redeliver.Copies;
+using Redeliver.Editing;
 using Redeliver.Failures;
 using Redeliver.Health;
 using Redeliver.Receivers;
@@ -36,6 +37,7 @@ try
     builder.Services.AddSingleton(FailureSettings.Read(builder.Configuration));
     builder.Services.AddSingleton(CopySettings.Read(builder.Configuration));
     builder.Services.AddSingleton(AuditSettings.Read(builder.Configuration));
+    builder.Services.AddSingleton(AllowedSubjects.Read(builder.Configuration));
     builder.Services.AddSingleton<NatsClientLog>();
     builder.Services.AddSingleton(services =>
         natsSettings.CreateConnection(services.GetRequiredService<NatsClientLog>()));
@@ -64,8 +66,10 @@ try
     builder.Services.AddHostedService(services => services.GetRequiredService<CopyUpkeep>());
     builder.Services.AddSingleton<OriginalMessages>();
     builder.Services.AddSingleton<ReceiverFinder>();
-    builder.Services.AddSingleton<ReplaySender>();
+    builder.Services.AddSingleton<MessageSender>();
+    builder.Services.AddSingleton<RecordedSends>();
     builder.Services.AddSingleton<Replays>();
+    builder.Services.AddSingleton<EditedMessages>();
     builder.Services.AddSingleton<Discards>();
     builder.Services.AddSingleton<FailureCapture>();
     builder.Services.AddHostedService(services => services.GetRequiredService<FailureCapture>());
@@ -117,6 +121,7 @@ app.MapAccounts();
 app.MapUsers();
 app.MapFailures();
 app.MapStreams();
+app.MapEditing();
 app.MapCopies();
 app.MapAudit();
 // For anyone, because the page has to say why when nobody can sign in.

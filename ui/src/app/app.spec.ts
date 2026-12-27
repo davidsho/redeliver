@@ -1,10 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { App } from './app';
 import { simulateLayout } from '../testing/signed-in-page';
-import { routes } from './app.routes';
+import { provideAppRouter } from './app.routes';
 
 const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 
@@ -17,7 +17,7 @@ describe('App', () => {
     simulateLayout();
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideAppRouter()],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(App);
@@ -158,23 +158,23 @@ describe('App', () => {
   });
 
   it.each([
-    ['viewer', false],
-    ['admin', true],
-  ])(
-    'lets a %s change their password, and only an Admin manage users and read the audit log',
-    async (role, isAdmin) => {
-      await TestBed.inject(Router).navigateByUrl('/');
-      http.expectOne('/api/session').flush({ username: 'david', role });
+    ['viewer', false, false],
+    ['operator', false, false],
+    ['publisher', true, false],
+    ['admin', true, true],
+  ])('links to what a %s may do', async (role, canSend, isAdmin) => {
+    await TestBed.inject(Router).navigateByUrl('/');
+    http.expectOne('/api/session').flush({ username: 'david', role });
 
-      pageText();
-      const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('header a')].map(
-        (link) => link.getAttribute('href'),
-      );
-      expect(links).toContain('/password');
-      expect(links.includes('/users')).toBe(isAdmin);
-      expect(links.includes('/audit')).toBe(isAdmin);
-    },
-  );
+    pageText();
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('header a')].map(
+      (link) => link.getAttribute('href'),
+    );
+    expect(links).toContain('/password');
+    expect(links.includes('/new-message')).toBe(canSend);
+    expect(links.includes('/users')).toBe(isAdmin);
+    expect(links.includes('/audit')).toBe(isAdmin);
+  });
 
   it('signs out from the header', async () => {
     await TestBed.inject(Router).navigateByUrl('/');

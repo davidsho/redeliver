@@ -79,6 +79,14 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     [When("an Operator replays the failure")]
     public Task WhenAnOperatorReplaysTheFailureAsync() => failures.ReplayAsOperatorAsync();
 
+    [When("a Publisher changes the body to {string} and sends the copy to {string}")]
+    public Task WhenAPublisherSendsAnEditedCopyAsync(string body, string subject) =>
+        failures.SendEditedCopyAsPublisherAsync(body, subject);
+
+    [When("a Publisher writes the message {string} and sends it to {string}")]
+    public Task WhenAPublisherSendsANewMessageAsync(string body, string subject) =>
+        failures.SendNewMessageAsPublisherAsync(body, subject);
+
     [When("an Operator discards the failure because {string}")]
     public Task WhenAnOperatorDiscardsTheFailureAsync(string reason) => failures.DiscardAsOperatorAsync(reason);
 
@@ -119,6 +127,15 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
 
     [Then("{string} receives the same message again")]
     public Task ThenReceivesTheSameMessageAgainAsync(string consumer) => services.AssertReceivesAgainAsync(consumer);
+
+    [Then("{string} receives the message {string}")]
+    public Task ThenReceivesTheMessageAsync(string consumer, string body) => services.AssertReceivesAsync(consumer, body);
+
+    [Then("Redeliver refuses to send the copy")]
+    public void ThenRedeliverRefusesToSendTheCopy() => failures.AssertCopyRefused();
+
+    [Then("the failure is still open")]
+    public Task ThenTheFailureIsStillOpenAsync() => failures.AssertOpenAsync();
 
     [Then("the original message is still in {string}")]
     public Task ThenTheOriginalMessageIsStillInAsync(string stream) => services.AssertStillStoredAsync(stream);

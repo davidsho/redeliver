@@ -1,0 +1,6 @@
+<h2>New message</h2>
+@if (canEditAndSend()) {
+  <app-message-editor />
+} @else {
+  <p>Only a Publisher or an Admin can send a new message.</p>
+}

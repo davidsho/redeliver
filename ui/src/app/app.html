@@ -12,6 +12,9 @@
     }
   </p>
   @if (account.user(); as user) {
+    @if (canEditAndSend()) {
+      <a routerLink="/new-message">New message</a>
+    }
     @if (user.role === 'admin') {
       <a routerLink="/users">Users</a>
       <a routerLink="/audit">Audit log</a>

@@ -9,7 +9,7 @@ interface Receiver {
   consumers: string[];
 }
 
-/** Who would receive a failure's message if it were sent again. */
+/** Who would receive a message if it were sent now. */
 @Component({
   selector: 'app-receivers',
   templateUrl: './receivers.html',
@@ -17,20 +17,26 @@ interface Receiver {
 export class Receivers {
   private readonly requests = inject(Requests);
 
-  readonly failureId = input.required<number>();
-  /** Undefined until the answer for this failure. */
+  /** The address in the API that says who. */
+  readonly url = input.required<string>();
+  /** Undefined until the answer for this address. */
   protected readonly receivers = signal<Receiver[] | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
   /** Whether it shows them, or why it can't. */
   readonly isAnswered = computed(() => (this.receivers() ?? this.problem()) !== undefined);
 
+  private readonly isRefused = signal(false);
+  /** Whether Redeliver would refuse to send the message, or no stream would store it. */
+  readonly willBeRefused = computed(() => this.isRefused() || this.receivers()?.length === 0);
+
   constructor() {
-    toObservable(this.failureId)
+    toObservable(this.url)
       .pipe(
-        switchMap((id) => {
+        switchMap((url) => {
           this.receivers.set(undefined);
           this.problem.set(undefined);
-          return this.requests.get<Receiver[]>(`/api/failures/${id}/receivers`, this.problem);
+          this.isRefused.set(false);
+          return this.requests.get<Receiver[]>(url, this.problem, { isRefused: this.isRefused });
         }),
         takeUntilDestroyed(),
       )

@@ -6,10 +6,10 @@ import {
   TestRequest,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SectionName } from '../app/address';
-import { routes } from '../app/app.routes';
+import { provideAppRouter } from '../app/app.routes';
 import { SignedInUser, User } from '../app/signed-in-user';
 
 export const FAILURE = {
@@ -77,7 +77,7 @@ export class SignedInPage {
   ): Promise<SignedInPage> {
     simulateLayout({ isNarrow });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideAppRouter()],
     });
     const http = TestBed.inject(HttpTestingController);
     TestBed.inject(SignedInUser).user.set({ username: 'david', role, mustChangePassword: false });

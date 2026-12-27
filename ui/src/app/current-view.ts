@@ -16,11 +16,7 @@ export class CurrentView {
     { initialValue: this.router.url },
   );
 
-  readonly address = computed(() => {
-    const { root, queryParams } = this.router.parseUrl(this.url());
-    const segments = root.children['primary']?.segments ?? [];
-    return readAddress(`/${segments.map(({ path }) => path).join('/')}`, queryParams);
-  });
+  readonly address = computed(() => this.read(this.url()));
 
   /** Too narrow for two sections side by side. */
   readonly isNarrow = signal(false);
@@ -37,6 +33,12 @@ export class CurrentView {
     update();
     narrow.addEventListener('change', update);
     inject(DestroyRef).onDestroy(() => narrow.removeEventListener('change', update));
+  }
+
+  read(url: string): Address {
+    const { root, queryParams } = this.router.parseUrl(url);
+    const segments = root.children['primary']?.segments ?? [];
+    return readAddress(`/${segments.map(({ path }) => path).join('/')}`, queryParams);
   }
 
   /** The address of this view with a change, for a link. */
