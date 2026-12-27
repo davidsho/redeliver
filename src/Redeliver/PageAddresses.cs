@@ -16,6 +16,7 @@ public static class PageAddresses
         app.MapFallbackToFile("/failures/{id:long}", Page).AllowAnonymous();
         app.MapFallbackToFile("/messages", Page).AllowAnonymous();
         app.MapFallbackToFile("/messages/{sequence:long}", Page).AllowAnonymous();
+        app.MapFallbackToFile("/new-message", Page).AllowAnonymous();
         app.MapFallbackToFile("/users", Page).AllowAnonymous();
         app.MapFallbackToFile("/audit", Page).AllowAnonymous();
         app.MapFallbackToFile("/password", Page).AllowAnonymous();

@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AccountPanel } from './account';
 import { SignedInUser } from './signed-in-user';
-import { UnsentCopy } from './unsent-copy';
+import { UnsentMessage } from './unsent-message';
 
 const SIGNED_OUT = { status: 401, statusText: 'Unauthorized' };
 const DAVID = { username: 'david', role: 'admin' };
@@ -106,10 +106,10 @@ describe('AccountPanel', () => {
     expect(fixture.componentInstance.user()).toEqual(DAVID);
   });
 
-  it('asks before signing out loses an edited copy', () => {
+  it('asks before signing out loses a message that was not sent', () => {
     const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
     http.expectOne('/api/session').flush(DAVID);
-    TestBed.inject(UnsentCopy).state.set('changed');
+    TestBed.inject(UnsentMessage).state.set('changed');
 
     fixture.componentInstance.signOut(new Event('submit'));
     http.expectNone('/api/session');

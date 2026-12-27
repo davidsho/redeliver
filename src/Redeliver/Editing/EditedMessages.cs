@@ -6,8 +6,8 @@ using Redeliver.Streams;
 
 namespace Redeliver.Editing;
 
-/// <summary>Sends copies of messages with a Publisher's changes. The original is never touched.</summary>
-public sealed class EditedCopies(
+/// <summary>Sends what a Publisher writes: a message's copy with their changes, or a new one. An original is never touched.</summary>
+public sealed class EditedMessages(
     UsableDatabase database,
     FailureSettings settings,
     AccountStreams streams,
@@ -20,6 +20,8 @@ public sealed class EditedCopies(
 
     public async Task<Draft> StartFromStreamAsync(string stream, long sequence, CancellationToken cancellationToken) =>
         Describe(await streams.ReadMessageAsync(stream, sequence, cancellationToken)).ToDraft(allowed);
+
+    public Draft StartNew() => MessageToEdit.Empty.ToDraft(allowed);
 
     public async Task<SendResult> SendFromFailureAsync(
         long id, FailureCopyRequest request, string username, CancellationToken cancellationToken)
@@ -54,6 +56,19 @@ public sealed class EditedCopies(
         return await sends.SendAsync(attempt, () => SendAsync(copy), cancellationToken);
     }
 
+    public async Task<SendResult> SendNewAsync(MessageEdit request, string username, CancellationToken cancellationToken)
+    {
+        var message = MessageToEdit.Empty.Apply(request);
+        var attempt = new AuditEntry
+        {
+            Action = AuditAction.SendNewMessage,
+            Username = username,
+            NormalisedUsername = Usernames.Normalise(username),
+            Subject = message.Subject
+        };
+        return await sends.SendAsync(attempt, () => SendAsync(message), cancellationToken);
+    }
+
     private async Task<MessageToEdit> FindFailedAsync(long id, CancellationToken cancellationToken)
     {
         var failure = await KeptFailures.FindAsync(id, database, settings, cancellationToken);
@@ -75,10 +90,10 @@ public sealed class EditedCopies(
         }
     }
 
-    private async Task<StoredPlace> SendAsync(EditedCopy copy)
+    private async Task<StoredPlace> SendAsync(EditedMessage message)
     {
-        allowed.ValidateAllowed(copy.Subject);
-        return await sender.SendAsync(copy.Subject, copy.BuildHeaders(), copy.Body);
+        allowed.ValidateAllowed(message.Subject);
+        return await sender.SendAsync(message.Subject, message.BuildHeaders(), message.Body);
     }
 }
 

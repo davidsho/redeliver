@@ -83,6 +83,10 @@ public sealed class FailureSteps(ServiceDriver services, FailureListDriver failu
     public Task WhenAPublisherSendsAnEditedCopyAsync(string body, string subject) =>
         failures.SendEditedCopyAsPublisherAsync(body, subject);
 
+    [When("a Publisher writes the message {string} and sends it to {string}")]
+    public Task WhenAPublisherSendsANewMessageAsync(string body, string subject) =>
+        failures.SendNewMessageAsPublisherAsync(body, subject);
+
     [When("an Operator discards the failure because {string}")]
     public Task WhenAnOperatorDiscardsTheFailureAsync(string reason) => failures.DiscardAsOperatorAsync(reason);
 

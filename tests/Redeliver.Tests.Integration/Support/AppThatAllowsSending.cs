@@ -1,6 +1,6 @@
 namespace Redeliver.Tests.Integration.Support;
 
-/// <summary>An app whose administrator allows edited copies to some subjects.</summary>
+/// <summary>An app whose administrator allows edited and new messages to some subjects.</summary>
 public sealed class AppThatAllowsSending : AppWithAdmin
 {
     /// <summary>The last ones are allowed so that a test sees them refused for another reason.</summary>

@@ -4,8 +4,9 @@ using Redeliver.Receivers;
 namespace Redeliver.Editing;
 
 /// <summary>
-/// Where edited copies may be sent, from an environment variable. The subjects can hold NATS wildcards. There are none
-/// until an administrator sets them, and then nothing can be sent. Replays don't depend on this.
+/// Where edited copies and new messages may be sent, from an environment variable. The subjects can hold NATS
+/// wildcards. There are none until an administrator sets them, and until then nothing can be sent. Replays don't depend
+/// on this.
 /// </summary>
 public sealed record AllowedSubjects(IReadOnlyList<string> Filters)
 {

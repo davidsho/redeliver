@@ -15,6 +15,7 @@ const ACTIONS = {
   changePassword: 'Change own password',
   replay: 'Replay',
   sendEditedCopy: 'Send edited copy',
+  sendNewMessage: 'Send new message',
   discard: 'Discard',
   reopen: 'Reopen',
   addUser: 'Add user',

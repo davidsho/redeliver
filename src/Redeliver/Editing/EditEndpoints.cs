@@ -11,24 +11,30 @@ public static class EditEndpoints
     {
         app.MapGet(
             "/api/failures/{id:long}/draft",
-            (long id, EditedCopies copies, CancellationToken cancellationToken) =>
-                copies.StartFromFailureAsync(id, cancellationToken))
+            (long id, EditedMessages messages, CancellationToken cancellationToken) =>
+                messages.StartFromFailureAsync(id, cancellationToken))
             .RequireRole(Role.Publisher);
         app.MapPost(
             "/api/failures/{id:long}/edited-copy",
-            (long id, FailureCopyRequest request, ClaimsPrincipal user, EditedCopies copies, CancellationToken cancellationToken) =>
-                copies.SendFromFailureAsync(id, request, user.Identity!.Name!, cancellationToken))
+            (long id, FailureCopyRequest request, ClaimsPrincipal user, EditedMessages messages, CancellationToken cancellationToken) =>
+                messages.SendFromFailureAsync(id, request, user.Identity!.Name!, cancellationToken))
             .RequireRole(Role.Publisher);
         app.MapGet(
             "/api/streams/{stream}/messages/{sequence:long}/draft",
-            (string stream, long sequence, EditedCopies copies, CancellationToken cancellationToken) =>
-                copies.StartFromStreamAsync(stream, sequence, cancellationToken))
+            (string stream, long sequence, EditedMessages messages, CancellationToken cancellationToken) =>
+                messages.StartFromStreamAsync(stream, sequence, cancellationToken))
             .RequireRole(Role.Publisher);
         app.MapPost(
             "/api/streams/{stream}/messages/{sequence:long}/edited-copy",
-            (string stream, long sequence, StoredCopyRequest request, ClaimsPrincipal user, EditedCopies copies,
+            (string stream, long sequence, StoredCopyRequest request, ClaimsPrincipal user, EditedMessages messages,
                 CancellationToken cancellationToken) =>
-                copies.SendFromStreamAsync(stream, sequence, request, user.Identity!.Name!, cancellationToken))
+                messages.SendFromStreamAsync(stream, sequence, request, user.Identity!.Name!, cancellationToken))
+            .RequireRole(Role.Publisher);
+        app.MapGet("/api/new-message/draft", (EditedMessages messages) => messages.StartNew()).RequireRole(Role.Publisher);
+        app.MapPost(
+            "/api/new-message",
+            (MessageEdit request, ClaimsPrincipal user, EditedMessages messages, CancellationToken cancellationToken) =>
+                messages.SendNewAsync(request, user.Identity!.Name!, cancellationToken))
             .RequireRole(Role.Publisher);
         app.MapGet("/api/receivers", FindReceiversAsync).RequireRole(Role.Publisher);
     }

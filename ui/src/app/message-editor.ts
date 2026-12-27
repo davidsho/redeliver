@@ -7,6 +7,7 @@ import {
   inject,
   Injector,
   input,
+  OnInit,
   signal,
   viewChild,
 } from '@angular/core';
@@ -17,9 +18,9 @@ import { OpenedFailure } from './opened-failure';
 import { Receivers } from './receivers';
 import { Requests } from './requests';
 import { MILLISECONDS_TO_SEND, SendResult, Stored } from './send-result';
-import { UnsentCopy } from './unsent-copy';
+import { UnsentMessage } from './unsent-message';
 
-/** The message to edit, as the server would send it if nothing were changed. */
+/** The message to edit, as the server would send it if nothing were changed. A new one is empty. */
 interface Draft {
   subject: string;
   headers: { name: string; value: string }[];
@@ -38,30 +39,33 @@ interface HeaderField {
   value: string;
 }
 
+const NEW_MESSAGE_URL = '/api/new-message';
+
 const NO_ANSWER =
   "Redeliver didn't say what happened, so the message may or may not have been stored. Look for " +
   'it in its stream before you send it again.';
 
-/** Lets the user change a copy of the open message and send it, after showing who would receive it. */
+/** Lets the user change a copy of a message, or write a new one, and send it after showing who would receive it. */
 @Component({
-  selector: 'app-edit-copy',
+  selector: 'app-message-editor',
   imports: [Receivers, SendResult],
   host: { '(window:beforeunload)': 'warnBeforeLeaving($event)' },
-  styleUrl: './edit-copy.css',
-  templateUrl: './edit-copy.html',
+  styleUrl: './message-editor.css',
+  templateUrl: './message-editor.html',
 })
-export class EditCopy {
+export class MessageEditor implements OnInit {
   private readonly requests = inject(Requests);
-  private readonly opened = inject(OpenedFailure);
+  /** Null on the page for a new message, which shows no failures. */
+  private readonly opened = inject(OpenedFailure, { optional: true });
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly unsent = inject(UnsentCopy);
+  private readonly unsent = inject(UnsentMessage);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly start = viewChild<ElementRef<HTMLElement>>('start');
   private keys = 0;
 
-  /** The message's address in the API. */
-  readonly url = input.required<string>();
+  /** The address in the API of the message to copy. Without one, the user writes a new message. */
+  readonly url = input<string>();
   /** The failure that the message is from, if any. */
   readonly failure = input<Failure>();
   /** When the message was stored, if it is from a stream. */
@@ -79,6 +83,8 @@ export class EditCopy {
   protected readonly draftProblem = signal<string | undefined>(undefined);
   protected readonly problem = signal<string | undefined>(undefined);
 
+  protected readonly isNew = computed(() => this.url() === undefined);
+  protected readonly noun = computed(() => (this.isNew() ? 'message' : 'copy'));
   protected readonly receiversUrl = computed(
     () => `/api/receivers?subject=${encodeURIComponent(this.subject())}`,
   );
@@ -126,6 +132,13 @@ export class EditCopy {
     this.destroyRef.onDestroy(() => this.unsent.state.set('none'));
   }
 
+  /** A new message has a page of its own, so there is nothing else to do first. */
+  ngOnInit(): void {
+    if (this.isNew()) {
+      this.edit();
+    }
+  }
+
   /** The browser then asks, when the user closes or reloads the page. */
   protected warnBeforeLeaving(event: Event): void {
     if (this.unsentState() !== 'none') {
@@ -139,7 +152,7 @@ export class EditCopy {
     this.draftProblem.set(undefined);
     this.isLoading.set(true);
     this.requests
-      .get<Draft>(`${this.url()}/draft`, this.draftProblem)
+      .get<Draft>(`${this.url() ?? NEW_MESSAGE_URL}/draft`, this.draftProblem)
       .pipe(finalize(() => this.isLoading.set(false)))
       .subscribe((draft) => {
         this.draft.set(draft);
@@ -186,11 +199,12 @@ export class EditCopy {
 
     const failure = this.failure();
     const seen = failure ? { version: failure.version } : { storedAt: this.storedAt() };
+    const message = this.describeMessage();
     this.isSending.set(true);
     this.requests
       .post<Stored>(
-        `${this.url()}/edited-copy`,
-        { ...seen, message: this.describeMessage() },
+        this.isNew() ? NEW_MESSAGE_URL : `${this.url()}/edited-copy`,
+        this.isNew() ? message : { ...seen, message },
         this.problem,
         { timeout: MILLISECONDS_TO_SEND, noAnswer: NO_ANSWER },
       )
@@ -204,7 +218,7 @@ export class EditCopy {
           }
           if (failure) {
             // Also after a problem, because the failure's version has changed, or someone else changed it.
-            this.opened.reload();
+            this.opened?.reload();
           }
         }),
       )

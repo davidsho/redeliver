@@ -89,6 +89,13 @@ Feature: Failures
             Then Redeliver refuses to send the copy
             And the failure is still open
 
+    Rule: A Publisher can write a message that never existed, and send it to a subject that an administrator allows
+
+        Scenario: A service should have published a message but didn't
+            Given the stream "ORDERS" with a consumer "billing" that allows 2 deliveries
+            When a Publisher writes the message "a missing order" and sends it to "ORDERS.created"
+            Then "billing" receives the message "a missing order"
+
     Rule: An Operator can discard a failure that doesn't need fixing, and change their mind
 
         Scenario: A failure is discarded

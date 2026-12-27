@@ -39,6 +39,8 @@ public sealed class RoleTests(AppWithAdmin fixture) : IClassFixture<AppWithAdmin
         ["POST /api/failures/{id:long}/edited-copy"] = Role.Publisher,
         ["GET /api/streams/{stream}/messages/{sequence:long}/draft"] = Role.Publisher,
         ["POST /api/streams/{stream}/messages/{sequence:long}/edited-copy"] = Role.Publisher,
+        ["GET /api/new-message/draft"] = Role.Publisher,
+        ["POST /api/new-message"] = Role.Publisher,
         ["GET /api/receivers"] = Role.Publisher,
         ["GET /api/streams"] = Role.Viewer,
         ["GET /api/streams/{stream}"] = Role.Viewer,

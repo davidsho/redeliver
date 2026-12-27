@@ -63,6 +63,9 @@ public enum AuditAction
     [JsonStringEnumMemberName("sendEditedCopy")]
     SendEditedCopy,
 
+    [JsonStringEnumMemberName("sendNewMessage")]
+    SendNewMessage,
+
     [JsonStringEnumMemberName("discard")]
     Discard,
 

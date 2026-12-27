@@ -9,6 +9,9 @@ namespace Redeliver.Editing;
 /// <summary>The message that an edited copy starts from. The headers and body are as NATS stored them.</summary>
 public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
 {
+    /// <summary>What a new message starts from.</summary>
+    public static readonly MessageToEdit Empty = new("", null, []);
+
     /// <summary>What the form starts with. Its headers have the names that they are sent with.</summary>
     public Draft ToDraft(AllowedSubjects allowed) =>
         new(
@@ -18,7 +21,7 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
             allowed.Filters);
 
     /// <summary>Returns the message to send. What the user left alone keeps its bytes.</summary>
-    public EditedCopy Apply(MessageEdit edit)
+    public EditedMessage Apply(MessageEdit edit)
     {
         AllowedSubjects.ValidateSyntax(edit.Subject);
         if (edit.Headers.Any(header => header is null))
@@ -27,7 +30,7 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
         }
 
         var originals = SentHeaders.Read(Headers);
-        return new EditedCopy(
+        return new EditedMessage(
             edit.Subject,
             [.. edit.Headers.Select(header => Apply(header, originals))],
             edit.Body is null ? Body : ReadBody(edit.Body));
@@ -36,7 +39,7 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
     private static HeaderToSend Apply(HeaderEdit edit, IReadOnlyList<HeaderToSend> originals)
     {
         var isNew = edit.Original is null;
-        ValidateHeader(edit, isNew, originals.Count);
+        ValidateHeader(edit, isNew, originals);
         var original = isNew ? new HeaderToSend("", null) : originals[edit.Original!.Value];
         var isUnchanged = edit.Name is null && edit.Value is null;
         return isUnchanged
@@ -44,9 +47,9 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
             : new HeaderToSend(edit.Name ?? original.Name, edit.Value is null ? original.Value ?? "" : EncodeUtf8(edit.Value));
     }
 
-    private static void ValidateHeader(HeaderEdit edit, bool isNew, int originals)
+    private static void ValidateHeader(HeaderEdit edit, bool isNew, IReadOnlyList<HeaderToSend> originals)
     {
-        if (isNew ? edit.Name is null || edit.Value is null : edit.Original < 0 || edit.Original >= originals)
+        if (isNew ? edit.Name is null || edit.Value is null : edit.Original < 0 || edit.Original >= originals.Count)
         {
             throw NotUnderstood();
         }
@@ -66,7 +69,8 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
 
         if (edit.Value?.AsSpan().ContainsAny('\r', '\n') == true)
         {
-            throw Refused("A header's value can't contain a line end.");
+            var name = edit.Name ?? DecodeUtf8(originals[edit.Original!.Value].Name);
+            throw Refused($"The value of the header \"{name}\" can't contain a line end.");
         }
     }
 
@@ -91,7 +95,7 @@ public sealed record MessageToEdit(string Subject, byte[]? Headers, byte[] Body)
 }
 
 /// <summary>A message with the user's changes, ready to send.</summary>
-public sealed record EditedCopy(string Subject, IReadOnlyList<HeaderToSend> Headers, byte[] Body)
+public sealed record EditedMessage(string Subject, IReadOnlyList<HeaderToSend> Headers, byte[] Body)
 {
     public NatsHeaders? BuildHeaders() => SentHeaders.Build(Headers);
 }

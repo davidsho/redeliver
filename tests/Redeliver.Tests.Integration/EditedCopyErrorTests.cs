@@ -11,7 +11,7 @@ using Xunit;
 namespace Redeliver.Tests.Integration;
 
 /// <summary>
-/// What an edited copy says when NATS or the database fails part way. Each test has an app and a database of its own,
+/// What an edited copy or a new message says when NATS or the database fails part way. Each test has an app and a database of its own,
 /// because it breaks them.
 /// </summary>
 public sealed class EditedCopyErrorTests : IAsyncLifetime
@@ -43,7 +43,7 @@ public sealed class EditedCopyErrorTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_copy_that_cannot_be_recorded_is_not_sent()
+    public async Task A_message_that_cannot_be_recorded_is_not_sent()
     {
         await using var services = new Services(_servers.App.Nats);
         await services.CreateStreamAsync("ORDERS");
@@ -53,6 +53,7 @@ public sealed class EditedCopyErrorTests : IAsyncLifetime
 
         (await Form.SendFromFailureAsync(id, Copy)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
         (await Form.SendFromStreamAsync("ORDERS", 1, Copy)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await Form.SendNewAsync(Copy)).Status.ShouldBe(HttpStatusCode.ServiceUnavailable);
 
         (await services.ReadAllAsync("ORDERS")).ShouldHaveSingleItem();
         (await List.OpenAsync(id)).Failure.Version.ShouldBe(0);
@@ -94,6 +95,21 @@ public sealed class EditedCopyErrorTests : IAsyncLifetime
         sent.Msgs.TryRead(out _).ShouldBeTrue("It should have been sent");
         (await List.OpenAsync(id)).Failure.Status.ShouldBe("open");
         (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendEditedCopy admin Unconfirmed");
+    }
+
+    [Fact]
+    public async Task Without_a_confirmation_a_new_message_is_not_reported_as_stored()
+    {
+        await _servers.App.Nats.RestartAsync(NatsServer.WithoutJetStream);
+        await using var standIn = new JetStreamStandIn(_servers.App.Nats);
+        await standIn.AnswerAsync(
+            "STREAM.NAMES", """{"total":1,"streams":["ORDERS"]}""", """{"total":1,"streams":[]}""");
+
+        var answer = await Form.SendNewAsync(Copy);
+
+        answer.Status.ShouldBe(HttpStatusCode.GatewayTimeout, answer.Body);
+        answer.Detail.ShouldNotBeNull().ShouldContain("may or may not have been stored");
+        (await _servers.Postgres.ReadAuditAsync())[^1].ShouldBe("SendNewMessage admin Unconfirmed");
     }
 
     private async Task FailOnAsync(string statement) =>

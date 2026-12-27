@@ -1,24 +1,39 @@
 @if (step() === 'closed') {
   <button #start type="button" [disabled]="isLoading()" (click)="edit()">
-    {{ isLoading() ? 'Loading…' : 'Edit and send' }}
+    {{
+      isLoading()
+        ? 'Loading…'
+        : !isNew()
+          ? 'Edit and send'
+          : stored()
+            ? 'Write another'
+            : 'Try again'
+    }}
   </button>
 } @else if (draft(); as draft) {
   @if (draft.allowedSubjects.length === 0) {
     <section aria-labelledby="edit-heading">
-      <h4 #heading id="edit-heading" tabindex="-1">Nothing can be sent yet</h4>
+      <h4 #heading [attr.aria-level]="isNew() ? 3 : 4" id="edit-heading" tabindex="-1">
+        Nothing can be sent yet
+      </h4>
       <p>
         An administrator must first set ALLOWED_SUBJECTS, in Redeliver's configuration, to the
-        subjects that edited messages may be sent to. The README explains how.
+        subjects that messages may be sent to. The README explains how.
       </p>
-      <button type="button" (click)="goTo('closed')">Close</button>
+      @if (!isNew()) {
+        <button type="button" (click)="goTo('closed')">Close</button>
+      }
     </section>
   } @else if (step() === 'editing') {
     <form aria-labelledby="edit-heading" (submit)="review($event)">
-      <h4 #heading id="edit-heading" tabindex="-1">Edit a copy of this message</h4>
+      <h4 #heading [attr.aria-level]="isNew() ? 3 : 4" id="edit-heading" tabindex="-1">
+        {{ isNew() ? 'Write a message' : 'Edit a copy of this message' }}
+      </h4>
       <label for="edit-subject">Subject</label>
       <input
         #subjectField
         id="edit-subject"
+        required
         class="wide"
         autocomplete="off"
         spellcheck="false"
@@ -92,12 +107,16 @@
       </div>
       <div class="actions">
         <button class="main">Review</button>
-        <button type="button" (click)="goTo('closed')">Cancel</button>
+        @if (!isNew()) {
+          <button type="button" (click)="goTo('closed')">Cancel</button>
+        }
       </div>
     </form>
   } @else {
     <section aria-labelledby="edit-heading">
-      <h4 #heading id="edit-heading" tabindex="-1">Send this copy to {{ subject() }}?</h4>
+      <h4 #heading [attr.aria-level]="isNew() ? 3 : 4" id="edit-heading" tabindex="-1">
+        Send this {{ noun() }} to {{ subject() }}?
+      </h4>
       @let status = failure()?.status ?? 'open';
       @if (status !== 'open') {
         <p class="bad">
@@ -110,8 +129,10 @@
       <app-receivers #receivers [url]="receiversUrl()" />
       @if (!receivers.willBeRefused()) {
         <p>
-          This sends the copy to every consumer of this subject. The original message stays in its
-          stream if it is still there.
+          This sends the {{ noun() }} to every consumer of this subject.
+          @if (!isNew()) {
+            The original message stays in its stream if it is still there.
+          }
         </p>
       }
       <div class="actions">
@@ -139,5 +160,11 @@
       : 'Redeliver couldn\'t save this, so the audit log shows the result as unknown. Don\'t send it again.'
   "
   [problem]="draftProblem() ?? problem()"
-  [problemTitle]="draftProblem() ? 'This message can\'t be edited' : 'The copy wasn\'t confirmed'"
+  [problemTitle]="
+    !draftProblem()
+      ? 'The ' + noun() + ' wasn\'t confirmed'
+      : isNew()
+        ? 'A message can\'t be written now'
+        : 'This message can\'t be edited'
+  "
 />

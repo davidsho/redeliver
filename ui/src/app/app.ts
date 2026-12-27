@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { catchError, exhaustMap, of, timer } from 'rxjs';
 import { AccountPanel } from './account';
+import { SignedInUser } from './signed-in-user';
 
 interface Connections {
   nats: {
@@ -30,6 +31,8 @@ const MILLISECONDS_TO_ANSWER = 5000;
 })
 export class App {
   private readonly http = inject(HttpClient);
+
+  protected readonly canEditAndSend = inject(SignedInUser).canEditAndSend;
 
   protected readonly connections = toSignal(
     timer(0, MILLISECONDS_BETWEEN_CHECKS).pipe(exhaustMap(() => this.checkConnections())),
