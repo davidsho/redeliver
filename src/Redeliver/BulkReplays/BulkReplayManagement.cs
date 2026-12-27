@@ -1,0 +1,226 @@
+using System.Globalization;
+
+using Microsoft.EntityFrameworkCore;
+
+using Redeliver.Accounts;
+using Redeliver.Failures;
+using Redeliver.Receivers;
+
+namespace Redeliver.BulkReplays;
+
+/// <summary>
+/// Shows what a bulk replay would do, and starts and cancels them. <see cref="BulkReplayRunner"/> does the sending.
+/// </summary>
+public sealed class BulkReplayManagement(
+    UsableDatabase database, FailureSettings settings, ReceiverFinder receivers, BulkReplayRunner runner)
+{
+    private const int MostFailures = 10_000;
+    private const int HighestRate = 50;
+
+    /// <summary>Only one job may run, so those who start one take turns.</summary>
+    private const string Turn = "bulk-replays";
+
+    public async Task<BulkReplayPreview> PreviewAsync(FailureFilter filter, CancellationToken cancellationToken)
+    {
+        await using var context = await database.OpenAsync(cancellationToken);
+        var lastId = await context.Failures.MaxAsync(failure => (long?)failure.Id, cancellationToken) ?? 0;
+        var matching = FindOpen(context, filter, lastId);
+        var unavailable = await matching.CountAsync(failure => failure.Subject == null, cancellationToken);
+        var subjects = await matching.Where(failure => failure.Subject != null)
+            .GroupBy(failure => failure.Subject!)
+            .Select(same => new { Subject = same.Key, Count = same.Count() })
+            .OrderBy(same => same.Subject)
+            .ToListAsync(cancellationToken);
+        var count = subjects.Sum(same => same.Count);
+        ValidateNotTooMany(count);
+
+        var allowed = subjects.Select(same => same.Subject).Where(subject => !MessageSender.IsReserved(subject)).ToList();
+        var found = allowed.Count == 0
+            ? new FoundReceivers([], [])
+            : await receivers.FindForAllAsync(allowed, cancellationToken);
+        var stored = allowed.Except(found.UnstoredSubjects).ToHashSet();
+        var willFail = subjects.Where(same => !stored.Contains(same.Subject)).Sum(same => same.Count);
+        return new BulkReplayPreview(count, unavailable, willFail, lastId, found.Receivers);
+    }
+
+    /// <summary>Returns the job's ID. Saves the job together with its audit entry, so neither exists without the other.</summary>
+    public async Task<long> StartAsync(
+        FailureFilter filter, StartBulkReplayRequest request, string username, CancellationToken cancellationToken)
+    {
+        ValidateRate(request.Rate);
+
+        await using var context = await database.OpenAsync(cancellationToken);
+        await runner.WaitUntilReadyAsync(cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.WaitForTurnAsync(Turn, cancellationToken);
+        await ValidateNoneRunsAsync(context, cancellationToken);
+        var chosen = await FindOpen(context, filter, request.LastId)
+            .Where(failure => failure.Subject != null)
+            .OrderBy(failure => failure.AnnouncedAt).ThenBy(failure => failure.Id)
+            .Take(MostFailures + 1)
+            .Select(failure => new { failure.Id, failure.Version })
+            .ToListAsync(cancellationToken);
+        ValidateNotTooMany(chosen.Count);
+        ValidateAny(chosen.Count);
+        ValidateNotMoreThanSeen(chosen.Count, request.Count);
+
+        var job = new BulkReplay
+        {
+            Username = username,
+            Rate = request.Rate,
+            Stream = NullIfEmpty(filter.Stream),
+            Consumer = NullIfEmpty(filter.Consumer),
+            Subject = NullIfEmpty(filter.Subject),
+            From = filter.From?.ToUniversalTime(),
+            Until = filter.Until?.ToUniversalTime(),
+            Total = chosen.Count,
+            Items =
+            [
+                .. chosen.Select((failure, index) => new BulkReplayItem
+                {
+                    Position = index + 1,
+                    FailureId = failure.Id,
+                    Version = failure.Version
+                })
+            ]
+        };
+        context.Add(job);
+        await context.SaveChangesAsync(cancellationToken);
+        context.Add(Describe(AuditAction.StartBulkReplay, job, username));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return job.Id;
+    }
+
+    /// <summary>
+    /// The runner reads the state before each message, so once this is saved it starts no other. One that it has already
+    /// started is still counted.
+    /// </summary>
+    public async Task CancelAsync(long id, string username, CancellationToken cancellationToken)
+    {
+        await using var context = await database.OpenAsync(cancellationToken);
+        await runner.WaitUntilReadyAsync(cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var cancelled = await context.BulkReplays
+            .Where(job => job.Id == id
+                && (job.State == BulkReplayState.Running || job.State == BulkReplayState.Interrupted))
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(job => job.State, BulkReplayState.Cancelled)
+                    .SetProperty(job => job.EndedAt, DateTimeOffset.UtcNow),
+                cancellationToken);
+        var job = await context.BulkReplays.AsNoTracking().SingleOrDefaultAsync(found => found.Id == id, cancellationToken)
+            ?? throw NotFound();
+        ValidateCancelled(cancelled);
+
+        context.Add(Describe(AuditAction.CancelBulkReplay, job, username));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public static RefusedException NotFound() =>
+        new(StatusCodes.Status404NotFound, "There is no such bulk replay. They are deleted after as long as failures are.");
+
+    /// <summary>Leaves out those saved after the user looked.</summary>
+    private IQueryable<Failure> FindOpen(RedeliverDbContext context, FailureFilter filter, long lastId)
+    {
+        ValidateOpen(filter.Status);
+        return (filter with { Status = nameof(FailureStatus.Open) }).Apply(KeptFailures.In(context, settings))
+            .Where(failure => failure.Id <= lastId);
+    }
+
+    private static AuditEntry Describe(AuditAction action, BulkReplay job, string username) =>
+        new()
+        {
+            Action = action,
+            Username = username,
+            NormalisedUsername = Usernames.Normalise(username),
+            BulkReplayId = job.Id,
+            Result = AuditResult.Succeeded,
+            Detail = job.Describe()
+        };
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    private static void ValidateOpen(string? status)
+    {
+        if (!string.IsNullOrEmpty(status) && !status.Equals(nameof(FailureStatus.Open), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new RefusedException(StatusCodes.Status400BadRequest, "Only open failures can be replayed together.");
+        }
+    }
+
+    private static void ValidateRate(int rate)
+    {
+        if (rate is < 1 or > HighestRate)
+        {
+            throw new RefusedException(
+                StatusCodes.Status400BadRequest, $"Choose a rate from 1 to {HighestRate} messages a second.");
+        }
+    }
+
+    private static void ValidateNotTooMany(int count)
+    {
+        if (count > MostFailures)
+        {
+            var most = MostFailures.ToString("N0", CultureInfo.InvariantCulture);
+            throw new RefusedException(
+                StatusCodes.Status422UnprocessableEntity,
+                $"More than {most} failures match, which is the most that can be replayed together. Narrow the filter, "
+                + "such as to one consumer or a shorter time.");
+        }
+    }
+
+    private static void ValidateAny(int count)
+    {
+        if (count == 0)
+        {
+            throw new RefusedException(
+                StatusCodes.Status422UnprocessableEntity,
+                "No open failure that matches has a message to send. Nothing was started.");
+        }
+    }
+
+    /// <summary>A failure that was reopened meanwhile can match again. The user hasn't agreed to send that one.</summary>
+    private static void ValidateNotMoreThanSeen(int count, int seen)
+    {
+        if (count > seen)
+        {
+            throw new RefusedException(
+                StatusCodes.Status412PreconditionFailed,
+                "More failures match than when you looked, so nothing was started. Check again what would be sent.");
+        }
+    }
+
+    private static async Task ValidateNoneRunsAsync(RedeliverDbContext context, CancellationToken cancellationToken)
+    {
+        var running = await context.BulkReplays.AsNoTracking()
+            .FirstOrDefaultAsync(job => job.State == BulkReplayState.Running, cancellationToken);
+        if (running is not null)
+        {
+            throw new RefusedException(
+                StatusCodes.Status409Conflict,
+                $"{running.Username} has started bulk replay {running.Id}, which is still running. Only one can run at a "
+                + "time, so wait until it ends, or cancel it.");
+        }
+    }
+
+    private static void ValidateCancelled(int cancelled)
+    {
+        if (cancelled == 0)
+        {
+            throw new RefusedException(StatusCodes.Status409Conflict, "This bulk replay has already ended.");
+        }
+    }
+}
+
+/// <summary>
+/// What a bulk replay would do. Count is how many it would send, of which WillFail have a subject that no stream stores
+/// or that NATS uses itself. Unavailable is how many more match, but have no message to send. LastId is the last failure
+/// saved before this was read, whether or not it matches.
+/// </summary>
+public sealed record BulkReplayPreview(
+    int Count, int Unavailable, int WillFail, long LastId, IReadOnlyList<Receiver> Receivers);
+
+/// <summary>LastId and Count are those of the preview that the user saw.</summary>
+public sealed record StartBulkReplayRequest(int Rate, long LastId, int Count);

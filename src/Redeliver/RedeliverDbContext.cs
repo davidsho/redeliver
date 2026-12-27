@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using Redeliver.Accounts;
+using Redeliver.BulkReplays;
 using Redeliver.Failures;
 
 namespace Redeliver;
@@ -15,6 +16,10 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     public DbSet<Failure> Failures => Set<Failure>();
+
+    public DbSet<BulkReplay> BulkReplays => Set<BulkReplay>();
+
+    public DbSet<BulkReplayItem> BulkReplayItems => Set<BulkReplayItem>();
 
     /// <summary>
     /// Makes transactions that use the same name take turns, for a check that must still hold when what depends on it
@@ -44,6 +49,16 @@ public sealed class RedeliverDbContext(DbContextOptions<RedeliverDbContext> opti
             failure.HasIndex(f => new { f.AnnouncedAt, f.Id });
             failure.Property(f => f.Kind).HasConversion<string>();
             failure.Property(f => f.Status).HasConversion<string>().HasDefaultValue(FailureStatus.Open);
+        });
+        modelBuilder.Entity<BulkReplay>(job =>
+        {
+            job.Property(j => j.State).HasConversion<string>();
+            job.HasMany(j => j.Items).WithOne().HasForeignKey(item => item.BulkReplayId);
+        });
+        modelBuilder.Entity<BulkReplayItem>(item =>
+        {
+            item.HasKey(i => new { i.BulkReplayId, i.Position });
+            item.Property(i => i.Outcome).HasConversion<string>();
         });
     }
 }

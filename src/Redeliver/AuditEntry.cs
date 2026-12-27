@@ -28,6 +28,11 @@ public sealed class AuditEntry
     /// <summary>What it was about, if a failure. The failure is deleted before this entry is.</summary>
     public long? FailureId { get; init; }
 
+    /// <summary>
+    /// The bulk replay that was started or cancelled, or that a replay belongs to. It is deleted before this entry is.
+    /// </summary>
+    public long? BulkReplayId { get; init; }
+
     /// <summary>The stream that the original of an edited copy was read from, unless it was a failure's.</summary>
     public string? OriginalStream { get; init; }
 
@@ -40,7 +45,7 @@ public sealed class AuditEntry
 
     /// <summary>
     /// More about the result, such as where a message was stored or why it wasn't. For a discard, the reason the user
-    /// gave, if any. For a role, what it was and is. Never a password.
+    /// gave, if any. For a role, what it was and is. For a bulk replay, which failures it was for. Never a password.
     /// </summary>
     public string? Detail { get; set; }
 }
@@ -88,7 +93,13 @@ public enum AuditAction
     EnableUser,
 
     [JsonStringEnumMemberName("changePassword")]
-    ChangePassword
+    ChangePassword,
+
+    [JsonStringEnumMemberName("startBulkReplay")]
+    StartBulkReplay,
+
+    [JsonStringEnumMemberName("cancelBulkReplay")]
+    CancelBulkReplay
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AuditResult>))]
