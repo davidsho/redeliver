@@ -1,8 +1,79 @@
 # Checking Redeliver with Lightdash
 
-On 24 December 2026 we ran the published Redeliver 0.1.0 image next to [Lightdash](https://github.com/lightdash/lightdash) 3.554.0, an app we didn't write, on the same NATS server. **Redeliver captured every failure we caused, and Lightdash's stream and consumer settings didn't change.**
+We have run Redeliver next to [Lightdash](https://github.com/lightdash/lightdash), an app we didn't write, twice:
 
-## Results
+- **28 December 2026, 0.23.0:** [replaying failures](#replaying-failures). Replays recovered queries that Lightdash still had as waiting, for up to 3 minutes, and couldn't recover one that it had started.
+- **24 December 2026, 0.1.0:** [capturing failures](#capturing-failures), before Redeliver could replay.
+
+## Replaying failures
+
+On 28 December 2026 we ran Redeliver 0.23.0 next to Lightdash 3.556.1 and replayed what failed. **Every replay reached Lightdash's worker. Lightdash then ran 7 of the 9 queries. It refused one that had already started and one that had waited longer than its limit.**
+
+| What failed | Lightdash's status for the query | After the replay |
+|---|---|---|
+| The worker was killed with a query it had received but not started | `queued` | The query ran and returned its result |
+| Lightdash's database was down, so the worker terminated the message | `queued` | The query ran and returned its result, once the database was back |
+| The same, with 5 queries, replayed together in one bulk replay at 5 a second | `queued` | All 5 ran and returned their results |
+| The same, with 1 query, replayed from Redeliver's page 3 minutes and 6 seconds after it was asked for | `queued` | Lightdash marked it `expired`, because its limit is 3 minutes, and terminated the message |
+| The worker was killed in the middle of a query | `executing` | Lightdash skipped it "because status is executing" and terminated the message. The query stayed `executing` |
+
+- **Lightdash decides whether a replay does anything.** Before it runs a query, it checks in its own database that the query is still waiting and isn't too old. That also stops a replay from running a query twice.
+- **The queries that failed while the database was down could run only because it was still down when the worker gave up.** The worker first tries to mark such a query as `error` (`failUnclaimedQuery` in [`NatsWorker.ts`](https://github.com/lightdash/lightdash/blob/3.556.1/packages/backend/src/nats/NatsWorker.ts)). Here that failed too, so the query stayed `queued`. After a shorter outage the query could be marked `error`, and Lightdash would then skip a replay. We read this in the code and didn't try it.
+- **"Replayed" means that JetStream stored the message**, not that the service handled it. Both refused replays show as **Replayed**, and each led to a new failure, "Terminated, no reason given".
+- **The terminated messages could be replayed only because Redeliver kept a copy.** Lightdash's stream is a work queue, so we set `COPY_STREAMS=WAREHOUSE_QUERY_JOBS`. Before we did, a terminated message was listed as no longer available.
+- **Redeliver listed all 11 failures**: the 9 we caused, and the 2 that came from refused replays.
+- **Lightdash's stream and consumer settings didn't change**, with the copy on, after it was turned off, or after Redeliver was stopped. While it was on, the stream had one more consumer, which NATS creates to fill the copy. A query still completed after Redeliver was stopped.
+
+### How this run differed
+
+- **We built the image from the source of the `v0.23.0` tag** instead of pulling the published one, because the machine couldn't reach the server that holds it. It was an amd64 Linux machine, so Lightdash ran without emulation.
+- **Lightdash was `lightdash/lightdash:3.556.1`**, digest `sha256:033488004c34726dc4a340249ad95124f496051231391c09f6fcd3bdea0250c3`. NATS was 2.15.4 and PostgreSQL 19.0, as before.
+- **We made the failures happen at the right moment by pausing the worker.** A paused worker still receives a query, but doesn't start it.
+- **We ran each case once.** We replayed the query that expired from Redeliver's page, and all the others through its API.
+
+### Steps for the replays
+
+Follow steps 1 to 5 [below](#steps), with the versions above. Sign in, and open <http://localhost:8080> to replay.
+
+1. **Killed before it started.** Pause the worker, ask for a query, and kill the worker:
+
+   ```bash
+   docker compose pause lightdash-worker
+   id=$(query 'select 2 as never_started')
+   docker compose kill lightdash-worker
+   ```
+
+   When the failure appears, about 30 seconds later, start the worker with `docker compose up -d --no-deps lightdash-worker`. Replay the failure within 3 minutes of asking for the query, and check it with `result "$id"`.
+
+2. **Killed in the middle.** Do the same without the pause, with `select pg_sleep(20)`, and kill the worker 6 seconds after `query` returns.
+
+3. **Database down.** Add `COPY_STREAMS: WAREHOUSE_QUERY_JOBS` to Redeliver's `environment` and run `docker compose up -d redeliver`. Then:
+
+   ```bash
+   docker compose pause lightdash-worker
+   id=$(query 'select 3 as db_was_down')
+   docker compose stop -t 2 lightdash-db
+   docker compose unpause lightdash-worker
+   ```
+
+   When the failure appears, run `docker compose start lightdash-db`, and replay it. For a bulk replay, ask for several queries before stopping the database. To see one expire, wait more than 3 minutes before replaying it.
+
+4. **Settings.** Compare them while the copy is on. `diff` should print nothing:
+
+   ```bash
+   settings > with-copy.json
+   diff before.json with-copy.json
+   ```
+
+   Then remove `COPY_STREAMS`, run `docker compose up -d redeliver`, and wait until `nats stream ls --all` no longer lists `REDELIVER_COPY_WAREHOUSE_QUERY_JOBS`. Compare them again in the same way.
+
+5. Stop Redeliver, compare the settings once more and remove everything, as in steps 9 and 10 [below](#steps).
+
+## Capturing failures
+
+On 24 December 2026 we ran the published Redeliver 0.1.0 image next to Lightdash 3.554.0 on the same NATS server. **Redeliver captured every failure we caused, and Lightdash's stream and consumer settings didn't change.**
+
+### Results
 
 | Check | Result |
 |---|---|
@@ -14,7 +85,7 @@ On 24 December 2026 we ran the published Redeliver 0.1.0 image next to [Lightdas
 
 Nothing differed from what we expected, but one open question was settled: we thought NATS might announce a killed query only when the restarted worker asked for messages. It announced it while the worker was still down.
 
-### How long each failure took to appear
+#### How long each failure took to appear
 
 | Failure | What happened (UTC) | Announced by NATS | Delay |
 |---|---|---|---|
@@ -26,7 +97,7 @@ Nothing differed from what we expected, but one open question was settled: we th
 - **Kill times are to the nearest second**, from `date` straight after the kill. Announcement times are NATS's own, which Redeliver lists as `announcedAt`.
 - **Redeliver listed failures 1 and 3 within about a second** of the announcement. We asked for its list every half second, with `watch_failures` in the steps below. We didn't time failure 2, which was there when we next looked.
 
-## Versions
+### Versions
 
 | Part | Version |
 |---|---|
@@ -41,7 +112,7 @@ Nothing differed from what we expected, but one open question was settled: we th
 
 The Redeliver image wasn't a local build: its ID, `496052e071e6…`, is the one the registry gives for 0.1.0 on arm64.
 
-## Steps
+### Steps
 
 You need Docker, `curl` and `jq`. The passwords are only for this check.
 
@@ -233,7 +304,7 @@ You need Docker, `curl` and `jq`. The passwords are only for this check.
 
 We sent the queries over HTTP, to the address that takes SQL queries, rather than typing them into Lightdash's page.
 
-## What Redeliver showed
+### What Redeliver showed
 
 | Time | Subject | Sequence | Deliveries | What happened | Status |
 |---|---|---|---|---|---|
@@ -243,7 +314,9 @@ We sent the queries over HTTP, to the address that takes SQL queries, rather tha
 
 Opening a killed query showed no headers and a JSON body of 936 bytes, with the job's ID and the query's ID but not its SQL. Opening the terminated one said "It was removed from its stream before Redeliver could copy it, so its subject, headers and body can't be shown."
 
-## Confusing or wrong
+### Confusing or wrong
+
+This is what we found in 0.1.0. By 0.23.0, items 2 to 5 were fixed, and the page for a replay says that the original stays in its stream (item 8). We haven't checked items 1 and 6 again.
 
 In Redeliver:
 
@@ -256,5 +329,5 @@ In Redeliver:
 
 In Lightdash, which matters for replay:
 
-7. **Replaying a killed query probably won't run it.** Lightdash still showed the first one as "executing" 10 minutes after the kill. Its code runs only jobs that are still waiting and terminates others, so a replay should lead to a new failure, "Terminated". We read this in the code and haven't tried it, because replay doesn't exist yet.
+7. **Replaying a query that was killed part way doesn't run it.** Lightdash still showed the first one as "executing" 10 minutes after the kill, and it runs only queries that are still waiting. We read this in the code, and [the later run](#replaying-failures) confirmed it.
 8. **Killed queries stay in Lightdash's stream.** Both were still there at the end, 10 minutes after the first kill. Redeliver doesn't mention that an original is still in its stream.
